@@ -44,7 +44,8 @@ back on the very next frame. The engine work is: (a) no blank frame or hitch whi
   the older unpacker script style.
   **Reuse:** its arrival logic is close to #4 and its power-up carry-over goes into #4 too.
   Add the globals through game.xml instead of a replacement GameConfig.bin.
-- **Neither mod** is actually instant: both still fade to white and reload on a blank frame.
+- **Sonic CD Restored** (gamebanana 534792; warp by TheStoneBanana): only a Peel Out, Spindash or Drop Dash starts the warp timer, which fires at 83 frames, then a short white fade and a normal reload. See #5.
+- **None of these mods** is actually instant: both still fade to white and reload on a blank frame.
   Neither has a debug hotkey. Our own work is #2 (same-frame swap), #3 (debug realtime swap),
   #7 (music) and #8 (zero-hitch preload). Credit both mods for any idea we port. Don't vendor
   their files.
