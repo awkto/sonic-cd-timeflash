@@ -51,7 +51,7 @@ extern ScriptFunction scriptFunctionList[FUNCTION_COUNT];
 extern int scriptFunctionCount;
 
 extern int scriptCode[SCRIPTDATA_COUNT];
-extern int jumpTableData[JUMPTABLE_COUNT];
+extern int jumpTable[JUMPTABLE_COUNT];
 
 extern int jumpTableStack[JUMPSTACK_COUNT];
 extern int functionStack[FUNCSTACK_COUNT];
