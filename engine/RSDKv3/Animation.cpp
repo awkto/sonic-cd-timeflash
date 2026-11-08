@@ -124,7 +124,17 @@ AnimationFile *AddAnimationFile(const char *filePath)
     for (int a = 0; a < 0x100; ++a) {
         if (StrLength(animationFileList[a].fileName) <= 0) {
             StrCopy(animationFileList[a].fileName, filePath);
+#if !RETRO_USE_ORIGINAL_CODE
+            if (TF_AnimReplay(filePath)) {
+                ++animationFileCount;
+                return &animationFileList[a];
+            }
+            TF_AnimRecordBegin();
+#endif
             LoadAnimationFile(path);
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_AnimRecordEnd(filePath, a);
+#endif
             ++animationFileCount;
             return &animationFileList[a];
         }

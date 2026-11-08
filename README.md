@@ -50,5 +50,26 @@ The engine writes the mod global `TimeFlash.Request` (declared in `mod/TimeFlash
 `TF: swap ... load=NN ms`. Every `TitleCards/R?_TitleCard.txt` ends its startup with `TimeFlash_Arrive`, which restores the
 player and skips the fade and title card. Tests: `tests/r11a_debug_swap.input`, `tests/r31a_debug_swap.input`,
 `tests/check_swap_determinism.sh`.
+
+### Zero-hitch swap: per-period snapshots (issue #8)
+A swap used to reload the target period from Data.rsdk (about 55 ms on the 2 vCPU droplet: ~25 ms parsing the global scripts,
+~12 ms the stage scripts, ~10 ms startup objects, plus SFX, tileset, a mod-folder rescan). Now, when a normal stage load starts for
+an act with several periods (R11A-D, R13C/D, ...), every other period of the act is loaded once through the slow path ("act start",
+about +200 ms once per act) and the loaded state is copied out (`engine/RSDKv3/TimeFlash.cpp`, "Per-period stage snapshots"):
+tileset, collision masks, 128x128 chunks, layouts and parallax, palette bank 0, compiled script code/jump tables/function and object
+tables/type names, object placement, boundaries, title card text, stage SFX buffers (adopted, not copied), sprite-sheet surfaces and
+pixels, and caches of the animation files, the static text file and the music file bytes that the startup scripts read.
+A swap restores that with memcpy and still runs `ProcessStartupObjects` live (its disk reads are now cache hits), so object state,
+`TimeFlash_Arrive` and the camera behave as before. Snapshots are only built when DebugSwap is on, and only for the act being played
+(about 7.4 MB + 3-4 MB SFX + 3-5 MB music files for a four-period act). The mod folder is no longer rescanned during a swap.
+- `RSDK_SWAP_RELOAD=1` keeps the old reload path (for comparisons).
+- `RSDK_SWAP_HASH=1` prints FNV hashes of all loaded state before/after the startup scripts of every swap.
+- `tests/check_swap_snapshot.sh` runs R11A, R31A, R13C (act 3) and a 110-swap stress run in both modes and compares trace, screenshots
+  and state hashes. `tests/swap_perf.sh <r11a|r31a> [runs]` prints per-swap load time and swap-frame wall time.
+- The run log has `TF: prof ...` (per-phase ms of every load) and, at exit, `TF: frametime ...` (swap frame vs neighbours).
+Limits: snapshots are of the freshly loaded state, so runtime edits made by scripts (tiles, palette, layouts) in the period you left
+are not carried over; they are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
+runs on every swap (not measured on the droplet, which has no GPU). Music still restarts (issue #7).
+
 Known limits: R11A is 2048 px tall but R11B/C/D are 1024 px, so swapping in R11A's start area (y ~1900) puts Sonic out of the
 target layout (he dies); other layouts in R11/R12/R31 match.

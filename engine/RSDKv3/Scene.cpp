@@ -116,6 +116,7 @@ void InitFirstStage()
 
 static void ProcessStageLoad(void)
 {
+    TF_ProfReset();
     fadeMode = 0;
     SetActivePalette(0, 0, 256);
 
@@ -178,9 +179,17 @@ static void ProcessStageLoad(void)
     Engine.frameCount = 0;
     stageMode         = STAGEMODE_NORMAL;
 #if RETRO_USE_MOD_LOADER
-    for (int m = 0; m < modList.size(); ++m) ScanModFolder(&modList[m]);
+    TF_ProfMark("setup");
+    if (!tfSwapLoading) // a TimeFlash swap does not need the mod file map rebuilt
+        for (int m = 0; m < modList.size(); ++m) ScanModFolder(&modList[m]);
+    TF_ProfMark("modscan");
 #endif
     ResetBackgroundSettings();
+#if !RETRO_USE_ORIGINAL_CODE
+    if (!tfSwapLoading)
+        TF_PrepareAct(); // build the snapshots of the other periods of this act
+    TF_ProfMark("actstart");
+#endif
     LoadStageFiles();
 
     if (renderType == RENDER_HW) {
@@ -218,7 +227,9 @@ static void ProcessStageLoad(void)
             }
         }
 
+        TF_ProfMark("hwprep");
         UpdateHardwareTextures();
+        TF_ProfMark("hwtextures");
         gfxIndexSize        = 0;
         gfxVertexSize       = 0;
         gfxIndexSizeOpaque  = 0;
@@ -226,6 +237,8 @@ static void ProcessStageLoad(void)
     }
 #if !RETRO_USE_ORIGINAL_CODE
     TF_LogLoad();
+    TF_ProfDump(tfSwapLoading ? "swap" : "load");
+    TF_PostActLoad();
 #endif
 }
 
@@ -284,8 +297,11 @@ void ProcessStage(void)
                 tfSwapPending = false;
                 if (stageMode == STAGEMODE_LOAD) {
                     unsigned long long t0 = SDL_GetPerformanceCounter();
+                    tfFrameIsSwap = true;
+                    tfSwapLoading = true;
                     TF_SaveCarryState();
                     ProcessStageLoad();
+                    tfSwapLoading = false;
                     if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL) {
                         TF_RestoreCarryState();
                         TF_LogSwap((SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
@@ -375,14 +391,29 @@ void LoadStageFiles(void)
     int scriptID     = 1;
     char strBuffer[0x100];
 
+    bool tfFullLoad = false;
+    bool tfRestored = false;
     if (!CheckCurrentStageFolder(stageListPosition)) {
         PrintLog("Loading Scene %s - %s", stageListNames[activeStageList], stageList[activeStageList][stageListPosition].name);
+#if !RETRO_USE_ORIGINAL_CODE
+        // TimeFlash: a swap restores the snapshot of the target period instead of loading it from Data.rsdk
+        if (tfSwapLoading && TF_SnapCanRestore(stageListPosition)) {
+            TF_SnapRestore(stageListPosition);
+            tfRestored = true;
+            TF_ProfMark("restore");
+        }
+        else
+#endif
+        {
+        tfFullLoad = true;
         ReleaseStageSfx();
         LoadPalette("MasterPalette.act", 0, 0, 0, 256);
 #if RETRO_USE_MOD_LOADER
         Engine.LoadXMLPalettes();
 #endif
+        TF_ProfMark("palette");
         ClearScriptData();
+        TF_ProfMark("clearscript");
         for (int i = SURFACE_COUNT; i > 0; i--) RemoveGraphicsFile((char *)"", i - 1);
 
 #if RETRO_USE_MOD_LOADER
@@ -485,6 +516,7 @@ void LoadStageFiles(void)
 #endif
         }
 
+        TF_ProfMark("globalscripts");
         if (LoadStageFile("StageConfig.bin", stageListPosition, &info)) {
             FileRead(&fileBuffer, 1); // Load Globals
             for (int i = 96; i < 128; ++i) {
@@ -580,6 +612,7 @@ void LoadStageFiles(void)
             SetFileInfo(&infoStore);
 #endif
 
+            TF_ProfMark("stagescripts");
             FileRead(&fileBuffer2, 1);
             stageSFXCount = fileBuffer2;
             for (int i = 0; i < stageSFXCount; ++i) {
@@ -596,6 +629,7 @@ void LoadStageFiles(void)
             }
             CloseFile();
         }
+        TF_ProfMark("sfx");
         FileInfo info;
         if (LoadStageFile("16x16Tiles.gif", stageListPosition, &info)) {
             CloseFile();
@@ -604,23 +638,50 @@ void LoadStageFiles(void)
         else {
             LoadStageGFXFile(stageListPosition);
         }
+        TF_ProfMark("tilesgif");
         LoadStageCollisions();
+        TF_ProfMark("collisions");
         LoadStageBackground();
+        TF_ProfMark("background");
+        }
     }
     else {
         PrintLog("Reloading Scene %s - %s", stageListNames[activeStageList], stageList[activeStageList][stageListPosition].name);
     }
-    LoadStageChunks();
+    if (!tfRestored)
+        LoadStageChunks();
+    TF_ProfMark("chunks");
     for (int i = 0; i < TRACK_COUNT; ++i) SetMusicTrack((char *)"", i, 0, 0);
-    for (int i = 0; i < ENTITY_COUNT; ++i) {
-        memset(&objectEntityList[i], 0, sizeof(objectEntityList[i]));
+    if (!tfRestored) {
+        for (int i = 0; i < ENTITY_COUNT; ++i) {
+            memset(&objectEntityList[i], 0, sizeof(objectEntityList[i]));
 
-        objectEntityList[i].drawOrder = 3;
-        objectEntityList[i].scale     = 512;
+            objectEntityList[i].drawOrder = 3;
+            objectEntityList[i].scale     = 512;
+        }
+        TF_ProfMark("entreset");
+        LoadActLayout();
+        TF_ProfMark("actlayout");
+        Init3DFloorBuffer(0);
+        TF_ProfMark("floor3d");
     }
-    LoadActLayout();
-    Init3DFloorBuffer(0);
+#if !RETRO_USE_ORIGINAL_CODE
+    if (tfFullLoad && TF_SnapWantsCapture(activeStageList, stageListPosition)) {
+        TF_SnapCaptureLoaded(stageListPosition);
+        TF_ProfMark("snapcapture");
+    }
+    TF_StateHash("preStartup");
+#endif
     ProcessStartupObjects();
+    TF_ProfMark("startupobjs");
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_SnapEndStartup();
+    if (Engine.gameMode == ENGINE_SCRIPTERROR)
+        TF_SnapAbortCapture();
+    TF_SnapCaptureResources();
+    TF_ProfMark("snapcapture");
+    TF_StateHash("postStartup");
+#endif
     xScrollA = (playerList[0].XPos >> 16) - SCREEN_CENTERX;
     xScrollB = (playerList[0].XPos >> 16) - SCREEN_CENTERX + SCREEN_XSIZE;
     yScrollA = (playerList[0].YPos >> 16) - SCREEN_SCROLL_UP;

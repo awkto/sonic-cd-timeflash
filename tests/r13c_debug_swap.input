@@ -1,0 +1,6 @@
+# R13C (act 3, only Good/Bad Future exist): run right, swap to Bad Future (F4) and back (F3). Start with STAGE_LIST=1 STAGE_POS=8.
+200 right down
+260 F4 down
+261 F4 up
+330 F3 down
+331 F3 up
