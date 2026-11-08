@@ -115,6 +115,8 @@ void ProcessMusicStream(void *data, Sint16 *stream, int len);
 void ProcessAudioPlayback(void *data, Uint8 *stream, int len);
 void ProcessAudioMixing(Sint32 *dst, const Sint16 *src, int len, int volume, sbyte pan);
 
+byte *TF_MusicCached(const char *fileName, size_t *size);
+bool TF_MusicRelease(byte *p); // true if the buffer belongs to the TimeFlash music cache (do not free)
 inline void FreeMusInfo()
 {
     LockAudioDevice();
@@ -127,7 +129,7 @@ inline void FreeMusInfo()
 #if RETRO_USING_SDL2
     streamInfo[currentStreamIndex].stream = nullptr;
 #endif
-    if (streamFile[currentStreamIndex].buffer)
+    if (streamFile[currentStreamIndex].buffer && !TF_MusicRelease(streamFile[currentStreamIndex].buffer))
         free(streamFile[currentStreamIndex].buffer);
     streamFile[currentStreamIndex].buffer = NULL;
 
@@ -210,12 +212,14 @@ inline void ReleaseGlobalSfx()
     }
     globalSFXCount = 0;
 }
+bool TF_SfxOwned(void *p);
 inline void ReleaseStageSfx()
 {
     for (int i = stageSFXCount + globalSFXCount; i >= globalSFXCount; --i) {
         if (sfxList[i].loaded) {
             StrCopy(sfxList[i].name, "");
-            free(sfxList[i].buffer);
+            if (!TF_SfxOwned(sfxList[i].buffer)) // buffers adopted by a TimeFlash snapshot outlive the slot
+                free(sfxList[i].buffer);
             sfxList[i].length = 0;
             sfxList[i].loaded = false;
         }

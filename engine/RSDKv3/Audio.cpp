@@ -562,16 +562,25 @@ void LoadMusic()
         FreeMusInfo();
 
     FileInfo info;
-    if (LoadFile(musicTracks[currentMusicTrack].fileName, &info)) {
+    // TimeFlash: the ogg bytes of every period's tracks are kept in memory (see TimeFlash.cpp) so a swap does not read the file
+    size_t tfCachedSize = 0;
+    byte *tfCached      = TF_MusicCached(musicTracks[currentMusicTrack].fileName, &tfCachedSize);
+    if (tfCached || LoadFile(musicTracks[currentMusicTrack].fileName, &info)) {
         StreamInfo *strmInfo = &streamInfo[currentStreamIndex];
 
-        StreamFile *musFile                   = &streamFile[currentStreamIndex];
-        musFile->filePos                      = 0;
-        musFile->fileSize                     = info.vFileSize;
-        streamFile[currentStreamIndex].buffer = (byte *)malloc(musFile->fileSize);
+        StreamFile *musFile = &streamFile[currentStreamIndex];
+        musFile->filePos    = 0;
+        if (tfCached) {
+            musFile->fileSize                     = tfCachedSize;
+            streamFile[currentStreamIndex].buffer = tfCached;
+        }
+        else {
+            musFile->fileSize                     = info.vFileSize;
+            streamFile[currentStreamIndex].buffer = (byte *)malloc(musFile->fileSize);
 
-        FileRead(streamFile[currentStreamIndex].buffer, musFile->fileSize);
-        CloseFile();
+            FileRead(streamFile[currentStreamIndex].buffer, musFile->fileSize);
+            CloseFile();
+        }
 
         ov_callbacks callbacks;
 

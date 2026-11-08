@@ -407,6 +407,7 @@ void RetroEngine::Run()
         }
 #endif
 #if !RETRO_USE_ORIGINAL_CODE
+        TF_FrameBegin();
         TH_BeginFrame();
 #endif
         running = ProcessEvents();
@@ -541,6 +542,9 @@ void RetroEngine::Run()
         if (TH_ShouldExit())
             running = false;
 #endif
+#if !RETRO_USE_ORIGINAL_CODE
+        TF_FrameEnd();
+#endif
         frameStep      = false;
         Engine.message = MESSAGE_NONE;
 
@@ -556,6 +560,7 @@ void RetroEngine::Run()
     }
 
 #if !RETRO_USE_ORIGINAL_CODE
+    TF_FrameReport();
     TH_Shutdown();
 #endif
     ReleaseAudioDevice();

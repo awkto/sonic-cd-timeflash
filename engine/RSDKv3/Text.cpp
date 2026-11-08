@@ -82,12 +82,29 @@ void LoadFontFile(const char *filePath)
         CloseFile();
     }
 }
+static bool tfTextLoaded = false;
+static void LoadTextFileRaw(TextMenu *menu, const char *filePath, byte mapCode);
 void LoadTextFile(TextMenu *menu, const char *filePath, byte mapCode)
+{
+#if !RETRO_USE_ORIGINAL_CODE
+    // TimeFlash: during a snapshot restore the startup scripts re-read static text files; serve them from the cache
+    if (TF_TextReplay(menu, filePath, mapCode))
+        return;
+    tfTextLoaded = false;
+    LoadTextFileRaw(menu, filePath, mapCode);
+    if (tfTextLoaded)
+        TF_TextRecord(menu, filePath, mapCode);
+#else
+    LoadTextFileRaw(menu, filePath, mapCode);
+#endif
+}
+static void LoadTextFileRaw(TextMenu *menu, const char *filePath, byte mapCode)
 {
     bool finished = false;
     FileInfo info;
     byte fileBuffer = 0;
     if (LoadFile(filePath, &info)) {
+        tfTextLoaded = true;
         menu->textDataPos                = 0;
         menu->rowCount                   = 0;
         menu->entryStart[menu->rowCount] = menu->textDataPos;
