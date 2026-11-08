@@ -373,14 +373,25 @@ void RetroEngine::Run()
     unsigned long long curTicks   = 0;
     unsigned long long prevTicks  = 0;
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TH_Init();
+#endif
+
     while (running) {
 #if !RETRO_USE_ORIGINAL_CODE
-        if (!vsync) {
+        if (TH_Paced()) {
+            if (TH_Pace())
+                continue;
+        }
+        else if (!vsync) {
             curTicks = SDL_GetPerformanceCounter();
             if (curTicks < prevTicks + targetFreq)
                 continue;
             prevTicks = curTicks;
         }
+#endif
+#if !RETRO_USE_ORIGINAL_CODE
+        TH_BeginFrame();
 #endif
         running = ProcessEvents();
 
@@ -502,10 +513,17 @@ void RetroEngine::Run()
             }
         }
 
+#if !RETRO_USE_ORIGINAL_CODE
+        TH_EndFrame();
+#endif
         FlipScreen();
 
 #if RETRO_USING_OPENGL && RETRO_USING_SDL2
         SDL_GL_SwapWindow(Engine.window);
+#endif
+#if !RETRO_USE_ORIGINAL_CODE
+        if (TH_ShouldExit())
+            running = false;
 #endif
         frameStep      = false;
         Engine.message = MESSAGE_NONE;
@@ -521,6 +539,9 @@ void RetroEngine::Run()
 #endif
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TH_Shutdown();
+#endif
     ReleaseAudioDevice();
     StopVideoPlayback();
     ReleaseRenderDevice();
