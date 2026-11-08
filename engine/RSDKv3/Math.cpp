@@ -19,7 +19,11 @@ byte arcTan256LookupTable[0x100 * 0x100];
 
 void CalculateTrigAngles()
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    srand(TH_Seed());
+#else
     srand((unsigned)time(NULL));
+#endif
 
     for (int i = 0; i < 0x200; ++i) {
         sinMLookupTable[i] = (sin((i / 256.0) * M_PI) * 4096.0);

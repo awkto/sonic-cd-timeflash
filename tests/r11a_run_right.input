@@ -1,0 +1,7 @@
+# R11A (list 1 pos 0). Frames are engine frames since boot; Sonic gains control at ~frame 196.
+# Hold right for 120 frames, then jump (A) for 20 frames.
+200 right down
+320 A down
+340 A up
+# keep running right a bit after landing, then release
+400 right up

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Sync this repo (incl. game/Data.rsdk) to the build droplet, run a command there, pull shots/ back.
 # usage: tools/remote.sh '<command run in repo root on the droplet>'
+# Outputs written under shots/ (traces, logs, PNGs) are pulled back; use e.g. tools/play.sh shots/run1 ...
 #   e.g. tools/remote.sh 'tools/setup.sh && tools/run.sh 8 shots/smoke'
 # Env: TF_HOST (default from tools/.remote-host)
 set -euo pipefail
