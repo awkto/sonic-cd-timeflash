@@ -89,7 +89,26 @@ back on the very next frame. The engine work is: (a) no blank frame or hitch whi
 9. **Object continuity (stretch)**: carry over destroyed badniks and collected rings or
    monitors by position between periods, beyond what `StageSetup_SaveStageState` already does.
 
+## Release phase: user-test builds (start once the debug swap and instant arrival are solid)
+10. **WASM build.** Emscripten port of the engine: SDL2 and GLES via emscripten ports
+    (`-sUSE_SDL=2 -sUSE_OGG=1 -sUSE_VORBIS=1`, theora built from source or videos disabled), and
+    the main loop through `emscripten_set_main_loop`. The mod scripts and settings.ini go into
+    the preload FS. Keyboard plus the F1-F4 debug keys, and gamepad if it's easy.
+    Look at existing community web ports of the RSDK decomps first.
+11. **GitHub Action and GitHub Pages.** On a push to main or a tag, build the WASM and publish
+    to Pages. **Pages is public, so no game data is bundled.** The page asks the user for their
+    own `Data.rsdk` once and stores it in IndexedDB. The engine license applies: Plus DLC
+    disabled and non-commercial.
+12. **soniccd.pro.dnsif.ca.** The same WASM build with Data.rsdk **bundled**. It's only
+    reachable inside the LAN/VPN: wildcard DNS resolves to 10.33.11.61, a private address.
+    Use the standard pro pattern: a static-file container (nginx or caddy) on `127.0.0.1:50xx`,
+    and an nginx vhost `/etc/nginx/sites-enabled/soniccd.pro.dnsif.ca` with the wildcard cert
+    `/etc/nginx/ssl/pro.dnsif.ca.{crt,key}` (copy duke.pro.dnsif.ca). Never put the bundled
+    image or data on Docker Hub or GitHub. Build it locally on pro or the droplet. If the
+    subdomain is ever made public, add auth first.
+
 ## Rules for agents
+- The lead works in a separate worktree (../tf-lead), so the main checkout belongs to the agent.
 - Work on one issue, on a branch named `issue-<n>-slug`, then open a PR to `main` on GitHub.
 - Verify in the real game using `tools/run.sh` with screenshots or logs, and attach the evidence
   to the GitLab issue.
