@@ -1,0 +1,13 @@
+#!/bin/bash
+# Sync this repo (incl. game/Data.rsdk) to the build droplet, run a command there, pull shots/ back.
+# usage: tools/remote.sh '<command run in repo root on the droplet>'
+#   e.g. tools/remote.sh 'tools/setup.sh && tools/run.sh 8 shots/smoke'
+# Env: TF_HOST (default from tools/.remote-host)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${TF_HOST:-$(cat "$ROOT/tools/.remote-host" 2>/dev/null)}"
+[ -n "$HOST" ] || { echo "set TF_HOST or tools/.remote-host"; exit 1; }
+rsync -az --delete --exclude engine/build --exclude shots --exclude 'game/RSDKv3' --exclude 'game/mods' \
+  --exclude 'game/*.bin' "$ROOT/" "$HOST:~/tf/"
+ssh "$HOST" "cd ~/tf && $1"
+mkdir -p "$ROOT/shots"; rsync -az "$HOST:~/tf/shots/" "$ROOT/shots/" 2>/dev/null || true

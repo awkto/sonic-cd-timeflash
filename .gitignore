@@ -5,3 +5,4 @@ game/
 *.zip
 *.log
 shots/
+tools/.remote-host
