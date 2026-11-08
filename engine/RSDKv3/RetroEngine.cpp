@@ -1144,6 +1144,16 @@ bool RetroEngine::LoadGameConfig(const char *filePath)
 
         CloseFile();
 
+#if !RETRO_USE_ORIGINAL_CODE
+        if (getenv("RSDK_DUMP")) { // timewarp dev tooling: dump stage lists + global vars
+            for (int c = 0; c < 4; ++c)
+                for (int s = 0; s < stageListCount[c]; ++s)
+                    printf("STAGE %d %d %s %s %s\n", c, s, stageList[c][s].folder, stageList[c][s].id, stageList[c][s].name);
+            for (int v = 0; v < globalVariablesCount; ++v) printf("GVAR %d %s = %d\n", v, globalVariableNames[v], globalVariables[v]);
+            fflush(stdout);
+        }
+#endif
+
 #if RETRO_USE_MOD_LOADER
         LoadXMLWindowText();
         LoadXMLVariables();
