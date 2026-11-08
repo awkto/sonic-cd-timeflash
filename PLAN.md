@@ -29,6 +29,26 @@
 back on the very next frame. The engine work is: (a) no blank frame or hitch while loading,
 (b) a debug hotkey hook, and (c) optionally preloading all four periods for a zero-ms swap.
 
+## Prior art (reviewed 2026-11-09, zips kept outside the repo in ../ref/)
+- **Insta-travel** by CompositeGenesis (gamebanana 576343): needs all 7 Time Stones. Up+Jump opens
+  a spinning time-stone menu, you pick Past or Future, then a white fade of about 76 frames and the
+  vanilla `LoadStage()`. Arrival is the vanilla title-card fade. **Reuse:** the `Data/Game/game.xml`
+  pattern for adding objects (`forceLoad="true"`) and global variables without replacing
+  GameConfig.bin. Its `InstTravel_FinishWarp` ListPos maths is the same as vanilla TimeWarp.
+- **Time Travel Overhaul** by TheStoneBanana (gamebanana 50080): keeps the post and run rule, but
+  replaces the cutscene with a short white flash (about 14 frames) and `LoadStage()`. On arrival
+  the title card skips its fade-in (`FadeA=0`) and **carries invincibility, speed shoes and the
+  shield** across through the new globals `Warp.Invincible`, `Warp.SpeedShoes` and `Warp.Shield`.
+  Music keeps playing if a power-up is active. It also adds a "fire trail" WarpStar effect while
+  charging. It ships a full replacement GameConfig.bin to add those globals, and it is written in
+  the older unpacker script style.
+  **Reuse:** its arrival logic is close to #4 and its power-up carry-over goes into #4 too.
+  Add the globals through game.xml instead of a replacement GameConfig.bin.
+- **Neither mod** is actually instant: both still fade to white and reload on a blank frame.
+  Neither has a debug hotkey. Our own work is #2 (same-frame swap), #3 (debug realtime swap),
+  #7 (music) and #8 (zero-hitch preload). Credit both mods for any idea we port. Don't vendor
+  their files.
+
 ## Layout
 - `engine/` holds the vendored RSDKv3 decomp (upstream @2a7fd8b) and our engine changes.
 - `mod/TimeFlash/` holds the vendored script decomp (upstream @dad641a), loaded as `.txt`
