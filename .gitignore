@@ -1,0 +1,7 @@
+build/
+engine/build/
+game/
+*.rsdk
+*.zip
+*.log
+shots/
