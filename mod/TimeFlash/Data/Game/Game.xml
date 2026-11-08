@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<game>
+  <variables>
+    <!-- Set by the engine hotkeys (F1-F4): 1 Present, 2 Past, 3 Good Future, 4 Bad Future. Cleared by the swap script. -->
+    <variable name="TimeFlash.Request" value="0" />
+    <!-- 1 while a TimeFlash swap is in flight (set before LoadStage(), cleared by the arrival code). The engine reads it. -->
+    <variable name="TimeFlash.Active" value="0" />
+    <!-- Player state that vanilla Warp.* does not carry -->
+    <variable name="TimeFlash.Direction" value="0" />
+    <variable name="TimeFlash.Plane" value="0" />
+    <variable name="TimeFlash.AniTimer" value="0" />
+    <variable name="TimeFlash.AniSpeed" value="0" />
+    <variable name="TimeFlash.Invincible" value="0" />
+    <variable name="TimeFlash.SpeedShoes" value="0" />
+    <!-- 0 none, 1 blue shield, 2 invincibility stars -->
+    <variable name="TimeFlash.Power" value="0" />
+    <variable name="TimeFlash.Shield" value="0" />
+  </variables>
+</game>

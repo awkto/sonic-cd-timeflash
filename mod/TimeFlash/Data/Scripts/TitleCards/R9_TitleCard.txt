@@ -308,6 +308,9 @@ sub ObjectStartup
 	
 	// This script doesn't have the Origins Mission/Boss Rush code since this file doesn't even exist in that version
 	// (It's likely that it's there in the original source though, given R2 and SS have it too, but we can't really verify that since they didn't include any R91C folder in Origins...)
+
+	// TimeFlash: arriving from an instant swap restores the player and skips the title card
+	CallFunction(TimeFlash_Arrive)
 end sub
 
 

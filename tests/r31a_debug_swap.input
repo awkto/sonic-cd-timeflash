@@ -1,0 +1,7 @@
+# R31A (list 1 pos 10): run right, swap to Past (F2) mid-run, then back to Present (F1).
+200 right down
+260 F2 down
+261 F2 up
+330 F1 down
+331 F1 up
+420 right up

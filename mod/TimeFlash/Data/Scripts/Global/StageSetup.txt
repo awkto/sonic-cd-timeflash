@@ -13,6 +13,8 @@
 
 // Player Aliases
 #alias Player.Value0			:	Player.Rings
+#alias Player.Value3			:	Player.SpeedShoesTimer
+#alias Player.Value4			:	Player.InvincibleTimer
 #alias Player.Value6			:	Player.MinRollSpeed
 
 // Flower States
@@ -41,6 +43,7 @@
 
 // Control Mode
 #alias -1	:	CONTROLMODE_NONE
+#alias 0	:	CONTROLMODE_NORMAL
 
 // Soundtrack
 #alias 0	:	OST_JP
@@ -68,6 +71,8 @@
 #function StageSetup_CheckGoodFuture
 #function StageSetup_SaveStageState
 #function StageSetup_LoadStageState
+#function TimeFlash_Swap
+#function TimeFlash_Arrive
 
 
 function StageSetup_CheckGoodFuture
@@ -185,6 +190,192 @@ function StageSetup_LoadStageState
 		ArrayPos0++
 		ArrayPos1++
 	loop
+end function
+
+
+// ---------------------------------------------------------------------------
+// TimeFlash: instant time-period swap (debug hotkeys F1-F4 set TimeFlash.Request = 1..4)
+// Called from the top of the player's ObjectMain, i.e. before the player is updated this frame.
+// ---------------------------------------------------------------------------
+function TimeFlash_Swap
+	TempValue4 = TimeFlash.Request
+	TimeFlash.Request = 0
+	TempValue4--			// target period 0..3
+
+	TempValue5 = true		// still allowed?
+	if Stage.ActiveList != 1
+		TempValue5 = false
+	end if
+	if TempValue4 == HUD.CurrentTimePeriod
+		TempValue5 = false
+	end if
+	if Stage.TimeEnabled == false
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_Death
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_Drown
+		TempValue5 = false
+	end if
+	if Player.XPos < 1
+		TempValue5 = false
+	end if
+
+	// Work out the target list position. Acts 1 and 2 have A/B/C/D, act 3 only C/D.
+	TempValue6 = Stage.ListPos
+	TempValue6 -= HUD.CurrentTimePeriod
+	if Stage.ActNo == 3
+		if TempValue4 < TIME_GOOD_FUTURE
+			TempValue5 = false
+		end if
+		TempValue6 += 2		// C of act 3 is the first entry
+	end if
+	TempValue6 += TempValue4
+	if Stage.ActNo == 3
+		TempValue6 -= 2
+	end if
+
+	if TempValue5 == true
+		// Same data TimeWarp SETUP saves
+		Warp.XPos = Player.XPos
+		Warp.YPos = Player.YPos
+		Warp.XVelocity 		= Player.XVelocity
+		Warp.YVelocity		= Player.YVelocity
+		Warp.Speed 			= Player.Speed
+		Warp.MinRollSpeed	= Player.MinRollSpeed
+		Warp.CollisionMode	= Player.CollisionMode
+		Warp.Gravity		= Player.Gravity
+		if Player.State == Player_State_Static
+			Warp.State = Player_State_Air
+		else
+			if Player.State == Player_State_SpinningTop
+				Warp.State = Player_State_Air
+			else
+				if Player.State == Player_State_WaterCurrent
+					Warp.State = Player_State_Air
+				else
+					Warp.State = Player.State
+				end if
+			end if
+		end if
+		Warp.Animation	 = Player.Animation
+		Warp.Angle		 = Player.Angle
+		Warp.PlayerFrame = Player.Frame
+		Warp.Rings		 = Player.Rings
+
+		// Extra state for a seamless swap
+		TimeFlash.Direction = Player.Direction
+		TimeFlash.Plane		= Player.CollisionPlane
+		TimeFlash.AniTimer	= Player.AnimationTimer
+		TimeFlash.AniSpeed	= Player.AnimationSpeed
+		TimeFlash.Invincible = Player.InvincibleTimer
+		TimeFlash.SpeedShoes = Player.SpeedShoesTimer
+		TimeFlash.Power = 0
+		TimeFlash.Shield = 0
+		if Object[2].Type == TypeName[Blue Shield]
+			TimeFlash.Power = 1
+			TimeFlash.Shield = Object[2].PropertyValue
+		end if
+		if Object[2].Type == TypeName[Invincibility]
+			TimeFlash.Power = 2
+			TimeFlash.Shield = Object[2].PropertyValue
+		end if
+
+		// Remember object state of this period and the stage time
+		CallFunction(StageSetup_SaveStageState)
+		Rec_Milliseconds = Stage.MilliSeconds
+		Rec_Seconds		 = Stage.Seconds
+		Rec_Minutes		 = Stage.Minutes
+
+		TimeFlash.Active = 1
+		Stage.ListPos = TempValue6
+		LoadStage()
+	end if
+end function
+
+
+// Called at the end of every zone title card's ObjectStartup (after the player's own startup has run).
+// When arriving from a TimeFlash swap, put everything back and give control back immediately.
+function TimeFlash_Arrive
+	if TimeFlash.Active == true
+		Player.XPos			 = Warp.XPos
+		Player.YPos			 = Warp.YPos
+		Player.XVelocity 	 = Warp.XVelocity
+		Player.YVelocity 	 = Warp.YVelocity
+		Player.Speed	 	 = Warp.Speed
+		Player.CollisionMode = Warp.CollisionMode
+		Player.CollisionPlane = TimeFlash.Plane
+		Player.Gravity		 = Warp.Gravity
+		Player.State 		 = Warp.State
+		Player.Animation 	 = Warp.Animation
+		Player.PrevAnimation = Warp.Animation
+		Player.Frame	 	 = Warp.PlayerFrame
+		Player.AnimationTimer = TimeFlash.AniTimer
+		Player.AnimationSpeed = TimeFlash.AniSpeed
+		Player.Angle	 	 = Warp.Angle
+		Player.Rings	 	 = Warp.Rings
+		Player.MinRollSpeed  = Warp.MinRollSpeed
+		Player.Direction	 = TimeFlash.Direction
+		Player.Left			 = false
+		Player.Right		 = false
+
+		Stage.MilliSeconds	= Rec_Milliseconds
+		Stage.Seconds		= Rec_Seconds
+		Stage.Minutes		= Rec_Minutes
+
+		// Shield / invincibility / speed shoes carry over (no 8000-frame arrival invincibility)
+		Player.InvincibleTimer = TimeFlash.Invincible
+		if TimeFlash.Power == 1
+			Object[2].PropertyValue = TimeFlash.Shield
+			Object[2].Type		= TypeName[Blue Shield]
+			Object[2].Priority	= PRIORITY_ACTIVE
+			Object[2].DrawOrder = 4
+			Object[2].InkEffect = 2
+			Object[2].Alpha		= 160
+			Object[2].XPos		= Player.XPos
+			Object[2].YPos		= Player.YPos
+		end if
+		if TimeFlash.Power == 2
+			Object[2].PropertyValue = TimeFlash.Shield
+			Object[2].Type		= TypeName[Invincibility]
+			Object[2].Priority	= PRIORITY_ACTIVE
+			Object[2].DrawOrder = 4
+			Object[2].XPos		= Player.XPos
+			Object[2].YPos		= Player.YPos
+		end if
+		if TimeFlash.SpeedShoes > 0
+			Player.Acceleration		= 0x1800
+			Player.AirAcceleration	= 0x3000
+			Player.TopSpeed			= 0xC0000
+			Player.SpeedShoesTimer	= TimeFlash.SpeedShoes
+		end if
+
+		CallFunction(StageSetup_LoadStageState)
+
+		// No title card, no fade, control straight away
+		ResetObjectEntity(20, TypeName[Blank Object], 0, 0, 0)
+		Fade_Colour = 0
+		Player.ControlMode = CONTROLMODE_NORMAL
+		Stage.TimeEnabled  = true
+
+		// The new period's music just starts for now
+		if TimeFlash.Power == 2
+			PlayMusic(TRACK_INVINCIBILITY)
+		else
+			if TimeFlash.SpeedShoes > 0
+				PlayMusic(TRACK_SPEEDSHOES)
+			else
+				PlayMusic(TRACK_STAGE)
+			end if
+		end if
+
+		Warp.XPos = 0
+		Warp.Timer = 0
+		Warp.Frame = 0
+		TimeFlash.Active = 0
+		TimeFlash.Request = 0
+	end if
 end function
 
 

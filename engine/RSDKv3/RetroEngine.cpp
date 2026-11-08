@@ -144,6 +144,10 @@ bool ProcessEvents()
                         break;
 
                     case SDLK_F1:
+                        if (tfDebugSwap) {
+                            TF_HotkeyRequest(1);
+                            break;
+                        }
                         if (Engine.devMenu) {
                             activeStageList   = 0;
                             stageListPosition = 0;
@@ -155,6 +159,10 @@ bool ProcessEvents()
                         break;
 
                     case SDLK_F2:
+                        if (tfDebugSwap) {
+                            TF_HotkeyRequest(2);
+                            break;
+                        }
                         if (Engine.devMenu) {
                             stageListPosition--;
                             if (stageListPosition < 0) {
@@ -175,6 +183,10 @@ bool ProcessEvents()
                         break;
 
                     case SDLK_F3:
+                        if (tfDebugSwap) {
+                            TF_HotkeyRequest(3);
+                            break;
+                        }
                         if (Engine.devMenu) {
                             stageListPosition++;
                             if (stageListPosition >= stageListCount[activeStageList]) {
@@ -196,6 +208,10 @@ bool ProcessEvents()
                         break;
 
                     case SDLK_F4:
+                        if (tfDebugSwap) {
+                            TF_HotkeyRequest(4);
+                            break;
+                        }
                         Engine.isFullScreen ^= 1;
                         SetFullScreen(Engine.isFullScreen);
                         break;

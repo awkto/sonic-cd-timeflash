@@ -159,6 +159,7 @@
 // Function declarations
 
 // Main functions
+#function TimeFlash_Swap
 #function Player_BadnikBreak
 #function Player_Hit
 #function Player_Kill
@@ -4577,6 +4578,11 @@ function Player_Setup_Startup
 end function
 
 sub ObjectMain
+	// TimeFlash: handle a pending period-swap request before this frame's player update
+	if TimeFlash.Request > 0
+		CallFunction(TimeFlash_Swap)
+	end if
+
 	// Only PC had access to debug mode, so here's a hack to prevent it on mobile
 	TempValue0 = false
 #platform: Standard

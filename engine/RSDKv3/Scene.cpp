@@ -114,6 +114,121 @@ void InitFirstStage()
 #endif
 }
 
+static void ProcessStageLoad(void)
+{
+    fadeMode = 0;
+    SetActivePalette(0, 0, 256);
+
+    cameraEnabled = true;
+    cameraTarget  = -1;
+    cameraAdjustY = 0;
+    xScrollOffset = 0;
+    yScrollOffset = 0;
+    yScrollA      = 0;
+    yScrollB      = SCREEN_YSIZE;
+    xScrollA      = 0;
+    xScrollB      = SCREEN_XSIZE;
+    yScrollMove   = 0;
+    cameraShakeX  = 0;
+    cameraShakeY  = 0;
+
+    vertexCount = 0;
+    faceCount   = 0;
+
+#if RSDK_AUTOBUILD
+    // Prevent playing as Knuckles or Amy if on autobuilds
+    if (GetGlobalVariableByName("PLAYER_KNUCKLES") && playerListPos == GetGlobalVariableByName("PLAYER_KNUCKLES"))
+        playerListPos = 0;
+    else if (GetGlobalVariableByName("PLAYER_KNUCKLES_TAILS") && playerListPos == GetGlobalVariableByName("PLAYER_KNUCKLES_TAILS"))
+        playerListPos = 0;
+    else if (GetGlobalVariableByName("PLAYER_AMY") && playerListPos == GetGlobalVariableByName("PLAYER_AMY"))
+        playerListPos = 0;
+    else if (GetGlobalVariableByName("PLAYER_AMY_TAILS") && playerListPos == GetGlobalVariableByName("PLAYER_AMY_TAILS"))
+        playerListPos = 0;
+#endif
+
+    for (int i = 0; i < PLAYER_COUNT; ++i) {
+        playerList[i].XPos               = 0;
+        playerList[i].YPos               = 0;
+        playerList[i].XVelocity          = 0;
+        playerList[i].YVelocity          = 0;
+        playerList[i].angle              = 0;
+        playerList[i].visible            = true;
+        playerList[i].collisionPlane     = 0;
+        playerList[i].collisionMode      = 0;
+        playerList[i].gravity            = 1; // Air
+        playerList[i].speed              = 0;
+        playerList[i].tileCollisions     = true;
+        playerList[i].objectInteractions = true;
+        playerList[i].values[0]          = 0;
+        playerList[i].values[1]          = 0;
+        playerList[i].values[2]          = 0;
+        playerList[i].values[3]          = 0;
+        playerList[i].values[4]          = 0;
+        playerList[i].values[5]          = 0;
+        playerList[i].values[6]          = 0;
+        playerList[i].values[7]          = 0;
+    }
+    pauseEnabled      = false;
+    timeEnabled       = false;
+    frameCounter      = 0;
+    stageMilliseconds = 0;
+    stageSeconds      = 0;
+    stageMinutes      = 0;
+    Engine.frameCount = 0;
+    stageMode         = STAGEMODE_NORMAL;
+#if RETRO_USE_MOD_LOADER
+    for (int m = 0; m < modList.size(); ++m) ScanModFolder(&modList[m]);
+#endif
+    ResetBackgroundSettings();
+    LoadStageFiles();
+
+    if (renderType == RENDER_HW) {
+        texBufferMode = 0;
+        for (int i = 0; i < LAYER_COUNT; i++) {
+            if (stageLayouts[i].type == LAYER_3DSKY)
+                texBufferMode = 1;
+        }
+        for (int i = 0; i < hParallax.entryCount; i++) {
+            if (hParallax.deform[i])
+                texBufferMode = 1;
+        }
+
+        if (tilesetGFXData[0x32002] > 0)
+            texBufferMode = 0;
+
+        if (texBufferMode) {  // 3D Sky/HParallax version
+            for (int i = 0; i < TILEUV_SIZE; i += 4) {
+                tileUVArray[i + 0] = ((i >> 2) % 28) * 18 + 1;
+                tileUVArray[i + 1] = ((i >> 2) / 28) * 18 + 1;
+                tileUVArray[i + 2] = tileUVArray[i + 0] + 16;
+                tileUVArray[i + 3] = tileUVArray[i + 1] + 16;
+            }
+            tileUVArray[TILEUV_SIZE - 4] = 487;
+            tileUVArray[TILEUV_SIZE - 3] = 487;
+            tileUVArray[TILEUV_SIZE - 2] = 503;
+            tileUVArray[TILEUV_SIZE - 1] = 503;
+        }
+        else { // Regular tileset version
+            for (int i = 0; i < TILEUV_SIZE; i += 4) {
+                tileUVArray[i + 0] = (i >> 2 & 31) * 16;
+                tileUVArray[i + 1] = (i >> 2 >> 5) * 16;
+                tileUVArray[i + 2] = tileUVArray[i + 0] + 16;
+                tileUVArray[i + 3] = tileUVArray[i + 1] + 16;
+            }
+        }
+
+        UpdateHardwareTextures();
+        gfxIndexSize        = 0;
+        gfxVertexSize       = 0;
+        gfxIndexSizeOpaque  = 0;
+        gfxVertexSizeOpaque = 0;
+    }
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_LogLoad();
+#endif
+}
+
 void ProcessStage(void)
 {
 #if !RETRO_USE_ORIGINAL_CODE
@@ -122,114 +237,7 @@ void ProcessStage(void)
 
     switch (stageMode) {
         case STAGEMODE_LOAD: // Startup
-            fadeMode = 0;
-            SetActivePalette(0, 0, 256);
-
-            cameraEnabled = true;
-            cameraTarget  = -1;
-            cameraAdjustY = 0;
-            xScrollOffset = 0;
-            yScrollOffset = 0;
-            yScrollA      = 0;
-            yScrollB      = SCREEN_YSIZE;
-            xScrollA      = 0;
-            xScrollB      = SCREEN_XSIZE;
-            yScrollMove   = 0;
-            cameraShakeX  = 0;
-            cameraShakeY  = 0;
-
-            vertexCount = 0;
-            faceCount   = 0;
-
-#if RSDK_AUTOBUILD
-            // Prevent playing as Knuckles or Amy if on autobuilds
-            if (GetGlobalVariableByName("PLAYER_KNUCKLES") && playerListPos == GetGlobalVariableByName("PLAYER_KNUCKLES"))
-                playerListPos = 0;
-            else if (GetGlobalVariableByName("PLAYER_KNUCKLES_TAILS") && playerListPos == GetGlobalVariableByName("PLAYER_KNUCKLES_TAILS"))
-                playerListPos = 0;
-            else if (GetGlobalVariableByName("PLAYER_AMY") && playerListPos == GetGlobalVariableByName("PLAYER_AMY"))
-                playerListPos = 0;
-            else if (GetGlobalVariableByName("PLAYER_AMY_TAILS") && playerListPos == GetGlobalVariableByName("PLAYER_AMY_TAILS"))
-                playerListPos = 0;
-#endif
-
-            for (int i = 0; i < PLAYER_COUNT; ++i) {
-                playerList[i].XPos               = 0;
-                playerList[i].YPos               = 0;
-                playerList[i].XVelocity          = 0;
-                playerList[i].YVelocity          = 0;
-                playerList[i].angle              = 0;
-                playerList[i].visible            = true;
-                playerList[i].collisionPlane     = 0;
-                playerList[i].collisionMode      = 0;
-                playerList[i].gravity            = 1; // Air
-                playerList[i].speed              = 0;
-                playerList[i].tileCollisions     = true;
-                playerList[i].objectInteractions = true;
-                playerList[i].values[0]          = 0;
-                playerList[i].values[1]          = 0;
-                playerList[i].values[2]          = 0;
-                playerList[i].values[3]          = 0;
-                playerList[i].values[4]          = 0;
-                playerList[i].values[5]          = 0;
-                playerList[i].values[6]          = 0;
-                playerList[i].values[7]          = 0;
-            }
-            pauseEnabled      = false;
-            timeEnabled       = false;
-            frameCounter      = 0;
-            stageMilliseconds = 0;
-            stageSeconds      = 0;
-            stageMinutes      = 0;
-            Engine.frameCount = 0;
-            stageMode         = STAGEMODE_NORMAL;
-#if RETRO_USE_MOD_LOADER
-            for (int m = 0; m < modList.size(); ++m) ScanModFolder(&modList[m]);
-#endif
-            ResetBackgroundSettings();
-            LoadStageFiles();
-
-            if (renderType == RENDER_HW) {
-                texBufferMode = 0;
-                for (int i = 0; i < LAYER_COUNT; i++) {
-                    if (stageLayouts[i].type == LAYER_3DSKY)
-                        texBufferMode = 1;
-                }
-                for (int i = 0; i < hParallax.entryCount; i++) {
-                    if (hParallax.deform[i])
-                        texBufferMode = 1;
-                }
-
-                if (tilesetGFXData[0x32002] > 0)
-                    texBufferMode = 0;
-
-                if (texBufferMode) {  // 3D Sky/HParallax version
-                    for (int i = 0; i < TILEUV_SIZE; i += 4) {
-                        tileUVArray[i + 0] = ((i >> 2) % 28) * 18 + 1;
-                        tileUVArray[i + 1] = ((i >> 2) / 28) * 18 + 1;
-                        tileUVArray[i + 2] = tileUVArray[i + 0] + 16;
-                        tileUVArray[i + 3] = tileUVArray[i + 1] + 16;
-                    }
-                    tileUVArray[TILEUV_SIZE - 4] = 487;
-                    tileUVArray[TILEUV_SIZE - 3] = 487;
-                    tileUVArray[TILEUV_SIZE - 2] = 503;
-                    tileUVArray[TILEUV_SIZE - 1] = 503;
-                }
-                else { // Regular tileset version
-                    for (int i = 0; i < TILEUV_SIZE; i += 4) {
-                        tileUVArray[i + 0] = (i >> 2 & 31) * 16;
-                        tileUVArray[i + 1] = (i >> 2 >> 5) * 16;
-                        tileUVArray[i + 2] = tileUVArray[i + 0] + 16;
-                        tileUVArray[i + 3] = tileUVArray[i + 1] + 16;
-                    }
-                }
-
-                UpdateHardwareTextures();
-                gfxIndexSize        = 0;
-                gfxVertexSize       = 0;
-                gfxIndexSizeOpaque  = 0;
-                gfxVertexSizeOpaque = 0;
-            }
+            ProcessStageLoad();
             break;
 
         case STAGEMODE_NORMAL:
@@ -268,6 +276,25 @@ void ProcessStage(void)
 
             // Update
             ProcessObjects();
+
+#if !RETRO_USE_ORIGINAL_CODE
+            // TimeFlash: a script called LoadStage() with TimeFlash.Active set. Load the new stage right now and run its
+            // first update, camera and draw in this very frame, so no blank/stale frame is shown.
+            if (tfSwapPending) {
+                tfSwapPending = false;
+                if (stageMode == STAGEMODE_LOAD) {
+                    unsigned long long t0 = SDL_GetPerformanceCounter();
+                    TF_SaveCarryState();
+                    ProcessStageLoad();
+                    if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL) {
+                        TF_RestoreCarryState();
+                        TF_LogSwap((SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
+                        // First update of the new stage (the timer was already advanced this frame)
+                        ProcessObjects();
+                    }
+                }
+            }
+#endif
 
             if (cameraTarget > -1) {
                 if (cameraEnabled == 1) {
