@@ -3553,6 +3553,9 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
             case FUNC_LOADSTAGE:
                 opcodeSize = 0;
                 stageMode  = STAGEMODE_LOAD;
+#if !RETRO_USE_ORIGINAL_CODE
+                TF_OnLoadStage();
+#endif
                 break;
             case FUNC_DRAWRECT:
                 opcodeSize = 0;

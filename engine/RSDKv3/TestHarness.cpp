@@ -121,7 +121,7 @@ void TH_Init()
 
     if (thTraceStdout || thTraceFile) {
         FILE *o = thTraceFile ? thTraceFile : stdout;
-        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state\n", thTraceFile ? "" : "TRACE ");
+        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings\n", thTraceFile ? "" : "TRACE ");
     }
     printf("TH: active fps=%d turbo=%d exit=%d events=%d shots=%d\n", thFixedFps, (int)thTurbo, thExitFrame, (int)thEvents.size(),
            (int)thShotFrames.size());
@@ -273,9 +273,9 @@ void TH_EndFrame()
         FILE *o = thTraceFile ? thTraceFile : stdout;
         Player &p = playerList[0];
         Entity &e0 = objectEntityList[0];
-        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
+        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
                 currentStageFolder, Engine.gameMode, stageMode, p.XPos >> 16, p.YPos >> 16, p.XVelocity, p.YVelocity, p.speed, e0.type,
-                e0.state);
+                e0.state, xScrollOffset, yScrollOffset, objectEntityList[24].propertyValue, p.values[0]);
     }
     if (thShotFrames.count(thFrame))
         WriteShot(thFrame);

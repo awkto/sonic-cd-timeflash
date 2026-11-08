@@ -410,6 +410,7 @@ extern byte renderType;
 #include "Userdata.hpp"
 #include "Debug.hpp"
 #include "TestHarness.hpp"
+#include "TimeFlash.hpp"
 #include "ModAPI.hpp"
 
 class RetroEngine
