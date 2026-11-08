@@ -23,6 +23,7 @@ void TF_OnLoadStage();                 // from FUNC_LOADSTAGE: flags a same-fram
 void TF_SaveCarryState();
 void TF_RestoreCarryState();
 void TF_LogSwap(double ms);
+void TF_LogLoad(); // one line per stage load (diagnostics)
 
 #endif
 #endif

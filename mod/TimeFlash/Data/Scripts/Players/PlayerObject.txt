@@ -159,6 +159,7 @@
 // Function declarations
 
 // Main functions
+#function TimeFlash_Swap
 #function Player_BadnikBreak
 #function Player_Hit
 #function Player_Kill

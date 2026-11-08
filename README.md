@@ -40,3 +40,15 @@ tools/remote.sh 'tools/play.sh shots/run1 480 tests/r11a_run_right.input 200,320
 tools/remote.sh 'tests/check_determinism.sh'    # runs twice, diffs trace + screenshots
 ```
 Notes: in R11A Sonic gains control at about frame 196 (the intro runs first); the on-screen timer starts there.
+
+## Debug time-period swap (issue #3)
+Set `[TimeFlash] DebugSwap=true` in `settings.ini` (or `RSDK_DEBUG_SWAP=1`; `tools/play.sh` enables it unless `DEBUG_SWAP=0`).
+F1/F2/F3/F4 then request Present/Past/Good Future/Bad Future instead of their usual dev-menu/fullscreen meaning.
+The engine writes the mod global `TimeFlash.Request` (declared in `mod/TimeFlash/Data/Game/Game.xml`); the player's
+`ObjectMain` calls `TimeFlash_Swap` (Global/StageSetup.txt), which saves the player, sets `TimeFlash.Active` and calls
+`LoadStage()`. The engine then loads the new stage and runs its first update, camera and draw in the same frame, logging
+`TF: swap ... load=NN ms`. Every `TitleCards/R?_TitleCard.txt` ends its startup with `TimeFlash_Arrive`, which restores the
+player and skips the fade and title card. Tests: `tests/r11a_debug_swap.input`, `tests/r31a_debug_swap.input`,
+`tests/check_swap_determinism.sh`.
+Known limits: R11A is 2048 px tall but R11B/C/D are 1024 px, so swapping in R11A's start area (y ~1900) puts Sonic out of the
+target layout (he dies); other layouts in R11/R12/R31 match.

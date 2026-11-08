@@ -13,6 +13,8 @@
 
 // Player Aliases
 #alias Player.Value0			:	Player.Rings
+#alias Player.Value3			:	Player.SpeedShoesTimer
+#alias Player.Value4			:	Player.InvincibleTimer
 #alias Player.Value6			:	Player.MinRollSpeed
 
 // Flower States
@@ -41,6 +43,7 @@
 
 // Control Mode
 #alias -1	:	CONTROLMODE_NONE
+#alias 0	:	CONTROLMODE_NORMAL
 
 // Soundtrack
 #alias 0	:	OST_JP

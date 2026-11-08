@@ -224,6 +224,9 @@ static void ProcessStageLoad(void)
         gfxIndexSizeOpaque  = 0;
         gfxVertexSizeOpaque = 0;
     }
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_LogLoad();
+#endif
 }
 
 void ProcessStage(void)
