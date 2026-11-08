@@ -44,6 +44,7 @@ set(RETRO_FILES
     RSDKv3/Script.cpp
     RSDKv3/Sprite.cpp
     RSDKv3/TestHarness.cpp
+    RSDKv3/TimeFlash.cpp
     RSDKv3/String.cpp
     RSDKv3/Text.cpp
     RSDKv3/Userdata.cpp

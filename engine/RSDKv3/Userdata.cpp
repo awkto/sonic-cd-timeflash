@@ -435,6 +435,8 @@ void InitUserdata()
         ini.SetFloat("Controller 1", "RTriggerDeadzone", RTRIGGER_DEADZONE = 0.3);
 #endif
 
+        ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
+        ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig = false);
         ini.Write(buffer, false);
     }
     else {
@@ -443,6 +445,8 @@ void InitUserdata()
 
         if (!ini.GetBool("Dev", "DevMenu", &Engine.devMenu))
             Engine.devMenu = false;
+        if (!ini.GetBool("TimeFlash", "DebugSwap", &tfDebugSwapConfig))
+            tfDebugSwapConfig = false;
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
@@ -745,6 +749,9 @@ void InitUserdata()
     StrCopy(achievements[9].name, "Dr Eggman Got Served");
     StrCopy(achievements[10].name, "Just In Time");
     StrCopy(achievements[11].name, "Saviour of the Planet");
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_InitSettings();
+#endif
 }
 
 void WriteSettings()
@@ -875,6 +882,8 @@ void WriteSettings()
     sprintf(buffer, BASE_PATH "settings.ini");
 #endif
 
+    ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
+    ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig);
     ini.Write(buffer, false);
 }
 

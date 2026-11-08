@@ -1,0 +1,12 @@
+# R11A debug swap test (DebugSwap is enabled by tools/play.sh).
+# Sonic gains control at ~frame 196. Hold right; the run launches Sonic off a spring (airborne ~frames 690-835).
+# Swap Present -> Past -> Good Future while airborne, then Bad Future -> Present on the ground.
+200 right down
+760 F2 down
+761 F2 up
+800 F3 down
+801 F3 up
+845 F4 down
+846 F4 up
+880 F1 down
+881 F1 up
