@@ -356,6 +356,7 @@ void ProcessInput()
 #if RETRO_USING_SDL2
     int length           = 0;
     const byte *keyState = SDL_GetKeyboardState(&length);
+    keyState             = TH_KeyState(keyState, length);
 
     if (inputType == 0) {
         for (int i = 0; i < INPUT_ANY; i++) {
