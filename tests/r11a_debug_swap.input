@@ -1,0 +1,15 @@
+# R11A debug swap test (needs DebugSwap on; tools/play.sh enables it).
+# Sonic gains control at ~frame 196. Run right, then swap period in mid-run and mid-air.
+200 right down
+260 F2 down
+261 F2 up
+320 F3 down
+321 F3 up
+380 F4 down
+381 F4 up
+# jump, and swap while in the air
+398 A down
+408 F1 down
+409 F1 up
+420 A up
+520 right up

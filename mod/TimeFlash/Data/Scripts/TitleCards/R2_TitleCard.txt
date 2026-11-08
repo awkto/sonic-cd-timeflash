@@ -353,6 +353,9 @@ sub ObjectStartup
 		Warp.XPos = 0
 	end if
 #endplatform
+
+	// TimeFlash: arriving from an instant swap restores the player and skips the title card
+	CallFunction(TimeFlash_Arrive)
 end sub
 
 
