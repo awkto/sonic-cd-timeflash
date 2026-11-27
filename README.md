@@ -88,3 +88,12 @@ skipped), and the Plus code is off. Output (plain static files):
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - `tools/wasm-test.js` is the headless-Chrome check (puppeteer, SwiftShader) used for verification.
 - Credit: the idea follows the upstream web-build PR RSDKModding/RSDKv3-Decompilation#197 (some100); the code here is our own.
+
+## Native test builds (Linux / Windows)
+
+`tools/remote.sh 'tools/package-native.sh [linux|windows|all]'` builds `dist/timeflash-linux-x86_64.tar.gz`
+(ubuntu:22.04 container, SDL2/ogg/vorbis/theora bundled in `lib/`, rpath `$ORIGIN/lib`, `run.sh`) and
+`dist/timeflash-windows-x64.zip` (mingw-w64 cross build, static single .exe; toolchain `engine/platforms/mingw-w64.cmake`,
+platform file `engine/platforms/MinGW.cmake`). Both have DLC off, the software renderer, `settings.ini` with `DebugSwap=true`,
+the mod, and no game data (users add their own `Data.rsdk`). `tools/native/verify.sh linux|container|wine` runs a package
+under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).
