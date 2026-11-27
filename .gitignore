@@ -8,3 +8,6 @@ shots/
 tools/.remote-host
 dist/
 engine/build-wasm/
+
+builds/
+engine/build-win/
