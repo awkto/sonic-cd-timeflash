@@ -1,6 +1,7 @@
 // Headless-browser check of the web build (run on the build droplet).
 // usage: node tools/wasm-test.js <url> <outdir> [mode]
 //   mode "bundled" (default): load, Play, run right, F2/F1/3/4 swaps with screenshots
+//   mode "trans": transition swaps (#14): 5-8 keys, 9 cycles the effect (toast), Shift+F2 while running, screenshots during each
 //   mode "byo": no data on the page; pick <dataFile> in the file input, play, reload and check it is remembered
 // env: CHROME=/path/to/chrome  PUPPETEER=/path/to/node_modules/puppeteer  DATAFILE=path (byo)
 const puppeteer = require(process.env.PUPPETEER || "puppeteer");
@@ -47,6 +48,27 @@ fs.mkdirSync(out, { recursive: true });
   if (process.env.PRESS_START) {
     await key("Enter", 150); await sleep(1500);
     await shot("3-after-enter");
+  }
+  if (mode === "trans") {
+    const toast = () => page.$eval("#toast", (e) => (e.classList.contains("on") ? e.textContent : ""));
+    await page.keyboard.down("ArrowRight"); await sleep(2500);
+    for (const [k, name] of [["6", "past"], ["8", "bad-future"]]) {
+      await key(k, 60);
+      for (let i = 0; i < 3; i++) { await sleep(150); await shot(`t-${name}-${i}`); }
+      await sleep(900);
+    }
+    for (let n = 0; n < 2; n++) { await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); }
+    await key("5", 60); await sleep(150); await shot("t-present-radial-0"); await sleep(150); await shot("t-present-radial-1");
+    await sleep(900);
+    await page.keyboard.down("Shift"); await key("F3", 60); await page.keyboard.up("Shift");
+    await sleep(150); await shot("t-shiftF3-good-future-0"); await sleep(150); await shot("t-shiftF3-good-future-1");
+    await page.keyboard.up("ArrowRight");
+    console.log("fps (engine frames/s, swiftshader headless):", await page.evaluate(() => window.__tfFps));
+    console.log("TF log:", logs.filter((l) => /TF: (trans|swap frame|TimeFlash)/.test(l)).join("\n"));
+    console.log("ERRORS:", JSON.stringify(errors, null, 1));
+    fs.writeFileSync(`${out}/console.log`, logs.join("\n"));
+    await browser.close();
+    return;
   }
   // swap while standing at the spawn point (safe in every period), then again after a short run
   await key("F2", 80); await sleep(800); await shot("4-F2-past");
