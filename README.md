@@ -73,3 +73,18 @@ runs on every swap (not measured on the droplet, which has no GPU). Music still 
 
 Known limits: R11A is 2048 px tall but R11B/C/D are 1024 px, so swapping in R11A's start area (y ~1900) puts Sonic out of the
 target layout (he dies); other layouts in R11/R12/R31 match.
+
+## Web build (WebAssembly, issue #10)
+`tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:
+`tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'`). SDL2, ogg and vorbis come from Emscripten ports, the
+software renderer is used (SDL_Renderer on WebGL), the loop is `emscripten_set_main_loop`, theora is replaced by a stub (videos are
+skipped), and the Plus code is off. Output (plain static files):
+- `dist/web/`: `index.html`, `config.js`, `RSDKv3.{js,wasm,data}`. **No game data.** The page asks for your own `Data.rsdk` once and keeps it
+  in IndexedDB (never uploaded). This is the build for GitHub Pages (#11).
+- `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
+- `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, DebugSwap on), `mods/TimeFlash` and `modconfig.ini`.
+- Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 swap period (F-keys are `preventDefault`ed by the page).
+- Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
+  (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
+- `tools/wasm-test.js` is the headless-Chrome check (puppeteer, SwiftShader) used for verification.
+- Credit: the idea follows the upstream web-build PR RSDKModding/RSDKv3-Decompilation#197 (some100); the code here is our own.

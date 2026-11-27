@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${TF_HOST:-$(cat "$ROOT/tools/.remote-host" 2>/dev/null)}"
 [ -n "$HOST" ] || { echo "set TF_HOST or tools/.remote-host"; exit 1; }
-rsync -az --delete --exclude engine/build --exclude shots --exclude 'game/RSDKv3' --exclude 'game/mods' \
+rsync -az --no-t --delete --exclude engine/build --exclude engine/build-wasm --exclude dist --exclude shots --exclude 'game/RSDKv3' --exclude 'game/mods' \
   --exclude 'game/*.bin' "$ROOT/" "$HOST:~/tf/"
 ssh "$HOST" "cd ~/tf && $1"
 mkdir -p "$ROOT/shots"; rsync -az "$HOST:~/tf/shots/" "$ROOT/shots/" 2>/dev/null || true
