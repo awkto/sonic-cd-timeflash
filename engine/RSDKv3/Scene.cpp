@@ -304,6 +304,15 @@ void ProcessStage(void)
                     tfSwapLoading = false;
                     if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL) {
                         TF_RestoreCarryState();
+                        if (!TF_FixSpawn() && TF_CanRevert()) {
+                            // no safe landing spot in the target period: stay where we were
+                            TF_RevertPrepare();
+                            tfSwapLoading = true;
+                            ProcessStageLoad();
+                            tfSwapLoading = false;
+                            TF_RestoreCarryState();
+                            TF_SetRefused();
+                        }
                         TF_LogSwap((SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
                         // First update of the new stage (the timer was already advanced this frame)
                         ProcessObjects();

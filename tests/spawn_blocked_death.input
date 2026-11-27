@@ -1,0 +1,6 @@
+# R31A (STAGE_POS=10), hold right: Sonic is hit at frame 417 and is dead (Player_State_Death) from 418. Swaps must be refused.
+200 right down
+440 F2 down
+441 F2 up
+480 F3 down
+481 F3 up

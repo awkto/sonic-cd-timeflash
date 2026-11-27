@@ -208,8 +208,20 @@ function TimeFlash_Swap
 	end if
 	if TempValue4 == HUD.CurrentTimePeriod
 		TempValue5 = false
+		TempValue7 = false	// pressing the key of the current period is not an error, no refusal sound
+	else
+		TempValue7 = true
 	end if
 	if Stage.TimeEnabled == false
+		TempValue5 = false
+	end if
+	if Player.XPos < 1
+		TempValue5 = false
+	end if
+
+	// Player states a swap cannot sensibly carry over (dying, hurt, tubes, spinning tops, water currents, 3D ramps,
+	// hanging on bars, size change) and control being taken away (act finish / signpost / cutscenes): refuse
+	if Player.ControlMode != CONTROLMODE_NORMAL
 		TempValue5 = false
 	end if
 	if Player.State == Player_State_Death
@@ -218,9 +230,58 @@ function TimeFlash_Swap
 	if Player.State == Player_State_Drown
 		TempValue5 = false
 	end if
-	if Player.XPos < 1
+	if Player.State == Player_State_GotHit
 		TempValue5 = false
 	end if
+	if Player.State == Player_State_Hurt
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_OuttaHere
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_TubeRoll
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_TubeAirRoll
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_SpinningTop
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_WaterCurrent
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_Ramp3D
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_HangBar
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_Hugged
+		TempValue5 = false
+	end if
+	if Player.State == Player_State_SizeChange
+		TempValue5 = false
+	end if
+
+	// Boss fight (act 3 only; the engine sets TimeFlash.Boss when a boss object is near the camera)
+	if Stage.ActNo == 3
+		if TimeFlash.Boss > 0
+			TempValue5 = false
+		end if
+	end if
+
+	// A time warp in progress, an act finish or a signpost spin in the level
+	ArrayPos0 = 0
+	while ArrayPos0 < 1056
+		if Object[ArrayPos0].Type == TypeName[Time Warp]
+			TempValue5 = false
+		end if
+		if Object[ArrayPos0].Type == TypeName[ActFinish]
+			TempValue5 = false
+		end if
+		ArrayPos0++
+	loop
 
 	// Work out the target list position. Acts 1 and 2 have A/B/C/D, act 3 only C/D.
 	TempValue6 = Stage.ListPos
@@ -249,15 +310,7 @@ function TimeFlash_Swap
 		if Player.State == Player_State_Static
 			Warp.State = Player_State_Air
 		else
-			if Player.State == Player_State_SpinningTop
-				Warp.State = Player_State_Air
-			else
-				if Player.State == Player_State_WaterCurrent
-					Warp.State = Player_State_Air
-				else
-					Warp.State = Player.State
-				end if
-			end if
+			Warp.State = Player.State
 		end if
 		Warp.Animation	 = Player.Animation
 		Warp.Angle		 = Player.Angle
@@ -289,8 +342,13 @@ function TimeFlash_Swap
 		Rec_Minutes		 = Stage.Minutes
 
 		TimeFlash.Active = 1
+		TimeFlash.From = Stage.ListPos
 		Stage.ListPos = TempValue6
 		LoadStage()
+	else
+		if TempValue7 == true
+			TimeFlash.Refused = 1	// refused: the player script plays a sound
+		end if
 	end if
 end function
 

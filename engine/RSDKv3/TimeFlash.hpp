@@ -25,6 +25,10 @@ void TF_OnLoadStage();                 // from FUNC_LOADSTAGE: flags a same-fram
 void TF_SaveCarryState();
 void TF_RestoreCarryState();
 void TF_LogSwap(double ms);
+bool TF_FixSpawn();      // after a swap load: move the player to a safe spot; false = none found, roll the swap back
+bool TF_CanRevert();
+void TF_RevertPrepare(); // restore the pre-swap script globals and point the loader at the previous period
+void TF_SetRefused();   // tell the scripts to play the 'refused' sound
 void TF_LogLoad(); // one line per stage load (diagnostics)
 
 // Phase profiling of stage loads (SDL_GetPerformanceCounter). TF_ProfReset() starts a load, TF_ProfMark(name) charges the

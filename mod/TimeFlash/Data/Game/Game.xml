@@ -5,6 +5,12 @@
     <variable name="TimeFlash.Request" value="0" />
     <!-- 1 while a TimeFlash swap is in flight (set before LoadStage(), cleared by the arrival code). The engine reads it. -->
     <variable name="TimeFlash.Active" value="0" />
+    <!-- Stage.ListPos before the swap (the engine rolls back to it if the landing spot is unsafe) -->
+    <variable name="TimeFlash.From" value="0" />
+    <!-- Set to 1 by the engine or script when a swap was refused; the player script plays a sound and clears it -->
+    <variable name="TimeFlash.Refused" value="0" />
+    <!-- Set by the engine hotkey hook: 1 when a boss object is near the camera -->
+    <variable name="TimeFlash.Boss" value="0" />
     <!-- Player state that vanilla Warp.* does not carry -->
     <variable name="TimeFlash.Direction" value="0" />
     <variable name="TimeFlash.Plane" value="0" />

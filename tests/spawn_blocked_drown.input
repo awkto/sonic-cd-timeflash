@@ -1,0 +1,4 @@
+# R41A (STAGE_POS=20), hold right: Sonic drowns at frame 2144 (Player_State_Drown). A swap must be refused.
+200 right down
+2150 F2 down
+2151 F2 up
