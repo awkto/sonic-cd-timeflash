@@ -83,6 +83,9 @@ typedef unsigned int uint;
 #define RETRO_PLATFORM (RETRO_ANDROID)
 #elif defined __vita__
 #define RETRO_PLATFORM (RETRO_VITA)
+#elif defined __EMSCRIPTEN__
+// Web build: treated as Linux (cwd-relative paths in the Emscripten virtual FS). Videos are skipped (see platforms/web).
+#define RETRO_PLATFORM (RETRO_LINUX)
 #elif defined __linux__
 #define RETRO_PLATFORM (RETRO_LINUX)
 #else
@@ -357,7 +360,9 @@ enum RetroBytecodeFormat {
 #include <SDL.h>
 #endif
 #include <vorbis/vorbisfile.h>
+#ifndef __EMSCRIPTEN__
 #include <theora/theora.h>
+#endif
 #include <theoraplay.h>
 #elif RETRO_PLATFORM == RETRO_OSX
 #include <SDL2/SDL.h>

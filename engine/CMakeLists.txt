@@ -22,7 +22,6 @@ set(RETRO_OUTPUT_NAME ${RETRO_NAME} CACHE STRING "The exported name of the execu
 
 set(RETRO_FILES
     dependencies/all/tinyxml2/tinyxml2.cpp
-    dependencies/all/theoraplay/theoraplay.c
     RSDKv3/Animation.cpp
     RSDKv3/Audio.cpp
     RSDKv3/Collision.cpp
@@ -50,6 +49,11 @@ set(RETRO_FILES
     RSDKv3/Userdata.cpp
     RSDKv3/Video.cpp
 )
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    # the web build uses a stub instead (platforms/web)
+    list(APPEND RETRO_FILES dependencies/all/theoraplay/theoraplay.c)
+endif()
 
 if(NOT PLATFORM)
     if(WIN32) # THIS ASSUMES VCPKG OR SOURCES !!!!!!!

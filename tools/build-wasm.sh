@@ -1,0 +1,59 @@
+#!/bin/bash
+# Build the WebAssembly (Emscripten) version of the engine + TimeFlash mod into dist/web/ (no game data inside).
+# Meant to run on the build droplet:  tools/remote.sh 'tools/build-wasm.sh'
+#   then bundled build:               tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'
+#
+# Output (plain static files, any nginx will do):
+#   dist/web/                 index.html, config.js, RSDKv3.js/.wasm/.data   (bring-your-own-Data.rsdk page)
+#   dist/web-bundled/         the same + Data.rsdk next to it, config.js says "bundled"
+#   dist/timeflash-web*.tar.gz
+# Env: EMSDK_VERSION (default 3.1.74), EMSDK_DIR (default ~/emsdk), WEB_PLUS=1 to keep the Plus DLC code
+#      (default: RETRO_DISABLE_PLUS=ON as for any public build).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+EMSDK_VERSION="${EMSDK_VERSION:-3.1.74}"
+EMSDK_DIR="${EMSDK_DIR:-$HOME/emsdk}"
+BUNDLE=""
+[ "${1:-}" = "--bundle" ] && BUNDLE="$(realpath "$2")"
+
+if [ ! -x "$EMSDK_DIR/emsdk" ]; then
+  command -v git >/dev/null && command -v python3 >/dev/null && command -v cmake >/dev/null && command -v make >/dev/null \
+    || DEBIAN_FRONTEND=noninteractive apt-get install -y -q git python3 cmake make xz-utils
+  git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK_DIR"
+fi
+if [ ! -d "$EMSDK_DIR/upstream/emscripten" ] || ! grep -q "\"$EMSDK_VERSION\"" "$EMSDK_DIR/.emscripten_installed_version" 2>/dev/null; then
+  "$EMSDK_DIR/emsdk" install "$EMSDK_VERSION"
+  "$EMSDK_DIR/emsdk" activate "$EMSDK_VERSION"
+  echo "\"$EMSDK_VERSION\"" > "$EMSDK_DIR/.emscripten_installed_version"
+fi
+# shellcheck disable=SC1091
+source "$EMSDK_DIR/emsdk_env.sh" >/dev/null
+
+# Files preloaded into the virtual FS at /game: settings.ini + mods/TimeFlash + modconfig (the mod is always bundled)
+STAGE="$ROOT/engine/build-wasm/stage"
+rm -rf "$STAGE"; mkdir -p "$STAGE/mods"
+cp "$ROOT/web/settings.web.ini" "$STAGE/settings.ini"
+cp -r "$ROOT/mod/TimeFlash" "$STAGE/mods/TimeFlash"
+printf '[mods]\nTimeFlash=true\n' > "$STAGE/mods/modconfig.ini"
+
+PLUS=ON; [ "${WEB_PLUS:-0}" = 1 ] && PLUS=OFF
+emcmake cmake -S "$ROOT/engine" -B "$ROOT/engine/build-wasm" -DCMAKE_BUILD_TYPE=Release \
+  -DRETRO_USE_HW_RENDER=OFF -DRETRO_DISABLE_PLUS=$PLUS -DTF_WEB_PRELOAD="$STAGE" >/dev/null
+cmake --build "$ROOT/engine/build-wasm" -j"$(nproc)"
+
+OUT="$ROOT/dist/web"
+rm -rf "$OUT"; mkdir -p "$OUT"
+cp "$ROOT"/engine/build-wasm/RSDKv3.{js,wasm,data} "$OUT/"
+cp "$ROOT/web/index.html" "$OUT/"
+echo 'window.TF_CONFIG = { bundled: false };' > "$OUT/config.js"
+tar -C "$ROOT/dist" -czf "$ROOT/dist/timeflash-web.tar.gz" web
+echo "OK: $OUT ($(du -sh "$OUT" | cut -f1))"
+
+if [ -n "$BUNDLE" ]; then
+  B="$ROOT/dist/web-bundled"
+  rm -rf "$B"; cp -r "$OUT" "$B"
+  cp "$BUNDLE" "$B/Data.rsdk"
+  echo 'window.TF_CONFIG = { bundled: true, dataUrl: "Data.rsdk" };' > "$B/config.js"
+  tar -C "$ROOT/dist" -czf "$ROOT/dist/timeflash-web-bundled.tar.gz" web-bundled
+  echo "OK: $B ($(du -sh "$B" | cut -f1))"
+fi

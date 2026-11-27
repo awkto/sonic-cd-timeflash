@@ -1,4 +1,8 @@
 #include "RetroEngine.hpp"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <functional>
+#endif
 #if RETRO_PLATFORM == RETRO_UWP
 #include <winrt/base.h>
 #include <winrt/Windows.Storage.h>
@@ -216,6 +220,17 @@ bool ProcessEvents()
                         SetFullScreen(Engine.isFullScreen);
                         break;
 
+#ifdef __EMSCRIPTEN__
+                    // browsers grab some F-keys: number keys 1-4 are alternatives for F1-F4 (Present/Past/Good Future/Bad Future)
+                    case SDLK_1:
+                    case SDLK_2:
+                    case SDLK_3:
+                    case SDLK_4:
+                        if (tfDebugSwap)
+                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_1 + 1);
+                        break;
+#endif
+
                     case SDLK_F5:
                         if (Engine.devMenu) {
                             currentStageFolder[0] = 0; // reload all assets & scripts
@@ -393,22 +408,35 @@ void RetroEngine::Run()
     TH_Init();
 #endif
 
-    while (running) {
+    auto runFrame = [&]() {
 #if !RETRO_USE_ORIGINAL_CODE
         if (TH_Paced()) {
             if (TH_Pace())
-                continue;
+                return;
         }
         else if (!vsync) {
             curTicks = SDL_GetPerformanceCounter();
+#ifdef __EMSCRIPTEN__
+            // requestAnimationFrame drives us: let a frame through up to 2ms early and keep the schedule
+            // (prevTicks += target), so a 60Hz display is not rounded down to 30fps
+            if (curTicks + SDL_GetPerformanceFrequency() / 500 < prevTicks + targetFreq)
+                return;
+            prevTicks += targetFreq;
+            if (curTicks > prevTicks + targetFreq * 4)
+                prevTicks = curTicks;
+#else
             if (curTicks < prevTicks + targetFreq)
-                continue;
+                return;
             prevTicks = curTicks;
+#endif
         }
 #endif
 #if !RETRO_USE_ORIGINAL_CODE
         TF_FrameBegin();
         TH_BeginFrame();
+#endif
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ Module.tfFrames = (Module.tfFrames | 0) + 1; }); // engine frame counter for the page's fps meter
 #endif
         running = ProcessEvents();
 
@@ -557,7 +585,17 @@ void RetroEngine::Run()
             // StopHaptics();
         }
 #endif
-    }
+    };
+
+#ifdef __EMSCRIPTEN__
+    // The browser owns the loop: run one frame per requestAnimationFrame. Never returns (the shutdown code below is unreachable).
+    static std::function<void()> webFrame;
+    webFrame = runFrame;
+    emscripten_set_main_loop_arg([](void *arg) { (*(std::function<void()> *)arg)(); }, &webFrame, 0, 1);
+#else
+    while (running)
+        runFrame();
+#endif
 
 #if !RETRO_USE_ORIGINAL_CODE
     TF_FrameReport();

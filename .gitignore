@@ -6,3 +6,5 @@ game/
 *.log
 shots/
 tools/.remote-host
+dist/
+engine/build-wasm/
