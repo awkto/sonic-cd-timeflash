@@ -1,0 +1,12 @@
+# R11A start (y~1898, layout 2048 tall) -> Past/Good/Bad Future (1024 tall) and back: must survive and land on ground.
+# Sonic gains control ~frame 196.
+220 F2 down
+221 F2 up
+260 F1 down
+261 F1 up
+300 F3 down
+301 F3 up
+340 F4 down
+341 F4 up
+380 F1 down
+381 F1 up

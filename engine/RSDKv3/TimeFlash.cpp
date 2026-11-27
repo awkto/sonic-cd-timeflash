@@ -16,7 +16,8 @@ static struct {
     int cameraShakeX, cameraShakeY, cameraAdjustY;
     int screenXPos, screenYPos, lookPos, trackScroll;
     int frameCounter;
-    int lw, lh, yb2, nyb2, xb2;
+    int lw, lh, yb2, nyb2, xb2, water;
+    bool hasWater; int waterObjY, newWater; // Tidal Tempest water object (Y of the entity) and Stage.NewWaterLevel
     char folder[64];
 } tfCarry;
 
@@ -41,6 +42,33 @@ void TF_InitSettings()
         printf("TF: debug swap enabled (F1-F4 = Present/Past/Good Future/Bad Future)\n");
 }
 
+
+// ---- boss arena detection ----
+// Boss objects are the ones whose script type name contains "Boss", "Eggman" or "Metal Sonic". A fight counts as active when
+// one of them is within a screen (+256 px) of the camera. Used to refuse swaps (the swap script only applies it in act 3).
+static bool TF_NameIsBoss(const char *n)
+{
+    char l[0x40];
+    int i = 0;
+    for (; n[i] && i < 0x3F; ++i)
+        l[i] = (n[i] >= 'A' && n[i] <= 'Z') ? n[i] + 32 : n[i];
+    l[i] = 0;
+    return strstr(l, "boss") || strstr(l, "eggman") || strstr(l, "metal sonic");
+}
+
+static const char *TF_BossNear()
+{
+    int cx = xScrollOffset + SCREEN_CENTERX, cy = yScrollOffset + SCREEN_CENTERY;
+    for (int e = 0; e < ENTITY_COUNT; ++e) {
+        Entity &en = objectEntityList[e];
+        if (en.type == 0 || !TF_NameIsBoss(typeNames[en.type]))
+            continue;
+        if (abs((en.XPos >> 16) - cx) < SCREEN_CENTERX + 256 && abs((en.YPos >> 16) - cy) < SCREEN_CENTERY + 256)
+            return typeNames[en.type];
+    }
+    return NULL;
+}
+
 void TF_HotkeyRequest(int request)
 {
     // only while a stage is running normally
@@ -49,17 +77,55 @@ void TF_HotkeyRequest(int request)
     int id = FindGlobal("TimeFlash.Request");
     if (id >= 0)
         globalVariables[id] = request;
+    int bid = FindGlobal("TimeFlash.Boss");
+    if (bid >= 0) {
+        const char *b      = TF_BossNear();
+        globalVariables[bid] = b != NULL;
+        if (b)
+            printf("TF: boss object near the camera: %s\n", b);
+    }
 }
+
+static int tfGlobalsCopy[GLOBALVAR_COUNT];
+static int tfFromPos = -1;
 
 void TF_OnLoadStage()
 {
     int id = FindGlobal("TimeFlash.Active");
-    if (id >= 0 && globalVariables[id] != 0 && Engine.gameMode == ENGINE_MAINGAME)
+    if (id >= 0 && globalVariables[id] != 0 && Engine.gameMode == ENGINE_MAINGAME) {
         tfSwapPending = true;
+        // Keep every script global as the swap script left it (Warp.*, TimeFlash.*, Rec_*), so a swap that turns out to
+        // have no safe landing spot can be rolled back to the exact pre-swap state (TF_FixSpawn / TF_RevertSwap).
+        memcpy(tfGlobalsCopy, globalVariables, sizeof(int) * globalVariablesCount);
+        int from = FindGlobal("TimeFlash.From");
+        tfFromPos = from >= 0 ? globalVariables[from] : -1;
+    }
+}
+
+// The Water object (Tidal Tempest) glides its Y towards the script global Stage.NewWaterLevel, and its startup resets both to
+// the level's placement value. Carry both across a swap so the water does not jump to the start-of-stage level and slowly
+// drift back; the new period's own level triggers still move it as usual.
+static Entity *FindWaterEntity()
+{
+    for (int t = 1; t < OBJECT_COUNT; ++t)
+        if (StrComp(typeNames[t], "Water")) {
+            for (int e = 0; e < ENTITY_COUNT; ++e)
+                if (objectEntityList[e].type == t)
+                    return &objectEntityList[e];
+            return NULL;
+        }
+    return NULL;
 }
 
 void TF_SaveCarryState()
 {
+    {
+        Entity *w         = FindWaterEntity();
+        int nw            = FindGlobal("Stage.NewWaterLevel");
+        tfCarry.hasWater  = w && nw >= 0;
+        tfCarry.waterObjY = w ? w->YPos : 0;
+        tfCarry.newWater  = nw >= 0 ? globalVariables[nw] : 0;
+    }
     Player &p = playerList[0];
     tfCarry.xScrollOffset = xScrollOffset;
     tfCarry.yScrollOffset = yScrollOffset;
@@ -76,7 +142,7 @@ void TF_SaveCarryState()
     tfCarry.lookPos       = p.lookPos;
     tfCarry.trackScroll   = p.trackScroll;
     tfCarry.frameCounter  = frameCounter;
-    tfCarry.lw = stageLayouts[0].xsize; tfCarry.lh = stageLayouts[0].ysize; tfCarry.yb2 = yBoundary2; tfCarry.nyb2 = newYBoundary2; tfCarry.xb2 = xBoundary2;
+    tfCarry.lw = stageLayouts[0].xsize; tfCarry.lh = stageLayouts[0].ysize; tfCarry.yb2 = yBoundary2; tfCarry.nyb2 = newYBoundary2; tfCarry.xb2 = xBoundary2; tfCarry.water = waterLevel;
     StrCopy(tfCarry.folder, currentStageFolder);
 }
 
@@ -98,6 +164,32 @@ void TF_RestoreCarryState()
     p.lookPos     = tfCarry.lookPos;
     p.trackScroll = tfCarry.trackScroll;
     frameCounter  = tfCarry.frameCounter; // sub-second part of the stage timer
+    if (tfCarry.hasWater) {
+        Entity *w = FindWaterEntity();
+        int nw    = FindGlobal("Stage.NewWaterLevel");
+        if (w && nw >= 0) {
+            w->YPos            = tfCarry.waterObjY;
+            globalVariables[nw] = tfCarry.newWater;
+        }
+    }
+}
+
+// Roll back a swap whose landing spot is unsafe: put the script globals back and load the period we came from.
+// Returns false if there is nothing to go back to.
+bool TF_CanRevert() { return tfFromPos >= 0; }
+
+void TF_RevertPrepare()
+{
+    memcpy(globalVariables, tfGlobalsCopy, sizeof(int) * globalVariablesCount);
+    stageListPosition = tfFromPos;
+    stageMode         = STAGEMODE_LOAD;
+}
+
+void TF_SetRefused()
+{
+    int id = FindGlobal("TimeFlash.Refused");
+    if (id >= 0)
+        globalVariables[id] = 1;
 }
 
 static inline double NowMs()
@@ -196,6 +288,135 @@ void TF_FrameReport()
     fflush(stdout);
 }
 
+// ---- solidity probing (spawn safety) ----
+// True when pixel (x,y) of the live layout 0 is solid for the given collision plane. Out of the layout counts as empty here;
+// callers check bounds separately. Top-only platforms are not solid (you can stand on them, which TF_Grounded handles).
+static bool TF_SolidPx(int x, int y, int plane, bool topToo)
+{
+    if (x < 0 || y < 0 || x >= (stageLayouts[0].xsize << 7) || y >= (stageLayouts[0].ysize << 7))
+        return false;
+    int tile = (stageLayouts[0].tiles[(x >> 7) + ((y >> 7) << 8)] << 6) + ((x & 0x7F) >> 4) + (((y & 0x7F) >> 4) << 3);
+    int fl   = tiles128x128.collisionFlags[plane][tile];
+    if (fl == SOLID_NONE || (fl == SOLID_TOP && !topToo))
+        return false;
+    int dir = tiles128x128.direction[tile];
+    int ti  = tiles128x128.tileIndex[tile];
+    int col = ((dir & 1) ? 15 - (x & 15) : (x & 15)) + (ti << 4);
+    int f   = collisionMasks[plane].floorMasks[col];
+    if (f >= 0x40)
+        return false;
+    int row = (dir & 2) ? 15 - (y & 15) : (y & 15);
+    return row >= f && row <= collisionMasks[plane].roofMasks[col];
+}
+
+static void TF_LayoutMap()
+{
+    // RSDK_LAYOUT_MAP=1: ASCII map of the layout, one char per 128x128 chunk (fraction of solid pixels sampled on a 16 px grid)
+    const char *e = getenv("RSDK_LAYOUT_MAP");
+    if (!e || !atoi(e))
+        return;
+    printf("TF: layout map %s %dx%d chunks ('.' empty, ':' <25%%, 'o' <60%%, '#' solid)\n", currentStageFolder, stageLayouts[0].xsize, stageLayouts[0].ysize);
+    for (int cy = 0; cy < stageLayouts[0].ysize; ++cy) {
+        char line[300];
+        for (int cx = 0; cx < stageLayouts[0].xsize; ++cx) {
+            int n = 0;
+            for (int py = 0; py < 128; py += 16)
+                for (int px = 0; px < 128; px += 16)
+                    n += TF_SolidPx((cx << 7) + px + 8, (cy << 7) + py + 8, 0, true);
+            line[cx] = n == 0 ? '.' : n < 16 ? ':' : n < 38 ? 'o' : '#';
+        }
+        line[stageLayouts[0].xsize] = 0;
+        printf("TF: map %2d %s\n", cy, line);
+    }
+}
+
+
+// ---- spawn safety ----
+// After a swap the player keeps his absolute X/Y, but the target period's layout differs. This checks the landing spot in the
+// freshly loaded layout and, if needed, moves him to the nearest safe one. Layout size mismatch: all periods of an act share
+// their top-left origin (R11A's extra 8 chunk rows are an underground area below the shared 86x8 part), so positions are kept
+// as they are (top aligned), then clamped into the target layout and boundaries, then searched vertically (up first) and sideways.
+static bool TF_HitboxFree(int cx, int cy, const Hitbox &hb, int plane, int bx1, int bx2, int by1, int by2)
+{
+    int x0 = cx + hb.left[0], x1 = cx + hb.right[0], y0 = cy + hb.top[0], y1 = cy + hb.bottom[0];
+    if (x0 < bx1 || x1 >= bx2 || y0 < by1 || y1 >= by2)
+        return false;
+    // body must not overlap solid tiles (bottom 4 rows ignored so slopes under the feet are fine)
+    int ylim = y1 - 4;
+    for (int y = y0; y <= ylim; y += 4)
+        for (int x = x0; x <= x1; x += (x1 - x0 > 0 ? (x1 - x0 + 1) / 2 : 1))
+            if (TF_SolidPx(x, y, plane, true) || (y + 4 > ylim && TF_SolidPx(x, ylim, plane, true)))
+                return false;
+    // and there must be something to land on below (any solid, top-only platforms included), or he falls out of the level
+    for (int y = y1; y < by2; ++y)
+        if (TF_SolidPx(cx, y, plane, true) || TF_SolidPx(x0, y, plane, true) || TF_SolidPx(x1, y, plane, true))
+            return true;
+    return false;
+}
+
+// Returns true if the player may stay (possibly moved), false if there is no safe spot.
+bool TF_FixSpawn()
+{
+    Player &p = playerList[0];
+    Hitbox hb = { { -8 }, { -20 }, { 8 }, { 19 } };
+    if (p.animationFile && p.boundEntity) {
+        int fr = animationList[p.animationFile->aniListOffset + p.boundEntity->animation].frameListOffset + p.boundEntity->frame;
+        const Hitbox &h = hitboxList[animFrames[fr].hitboxID + p.animationFile->hitboxListOffset];
+        if (h.right[0] > h.left[0] && h.bottom[0] > h.top[0])
+            hb = h;
+    }
+    int lw = stageLayouts[0].xsize << 7, lh = stageLayouts[0].ysize << 7;
+    int bx1 = std::max(0, std::min(xBoundary1, newXBoundary1)), bx2 = std::min(lw, std::max(xBoundary2, newXBoundary2));
+    int by1 = std::max(0, std::min(yBoundary1, newYBoundary1)), by2 = std::min(lh, std::max(yBoundary2, newYBoundary2));
+    int ox = p.XPos >> 16, oy = p.YPos >> 16, plane = p.collisionPlane;
+    // clamp into the target layout first (R11A -> R11B: y 1898 becomes the bottom row of the shorter layout)
+    int cx = std::min(std::max(ox, bx1 - hb.left[0]), bx2 - 1 - hb.right[0]);
+    int cy = std::min(std::max(oy, by1 - hb.top[0]), by2 - 1 - hb.bottom[0]);
+
+    static const int dxs[] = { 0, 16, -16, 32, -32, 48, -48, 64, -64 };
+    const int step = 4, range = 400;
+    int fx = 0, fy = 0;
+    bool found = false;
+    for (size_t i = 0; i < sizeof(dxs) / sizeof(dxs[0]) && !found; ++i) {
+        for (int d = 0; d <= range && !found; d += step) {
+            for (int sgn = (d == 0 ? 1 : -1); sgn <= 1 && !found; sgn += 2) { // up first, then down
+                int tx = cx + dxs[i], ty = cy + sgn * d;
+                if (TF_HitboxFree(tx, ty, hb, plane, bx1, bx2, by1, by2)) {
+                    fx    = tx;
+                    fy    = ty;
+                    found = true;
+                }
+            }
+        }
+    }
+    if (getenv("RSDK_SWAP_FAIL") && atoi(getenv("RSDK_SWAP_FAIL"))) // test hook: pretend no safe spot exists
+        found = false;
+    if (!found) {
+        printf("TF: swap spawn REFUSED: no safe spot near %d,%d in %s\n", ox, oy, currentStageFolder);
+        return false;
+    }
+    if (fx != ox || fy != oy) {
+        bool grounded = TF_SolidPx(fx, fy + hb.bottom[0], plane, true) || TF_SolidPx(fx, fy + hb.bottom[0] + 1, plane, true)
+                        || TF_SolidPx(fx, fy + hb.bottom[0] + 2, plane, true);
+        printf("TF: swap spawn moved %d,%d -> %d,%d in %s (%s)\n", ox, oy, fx, fy, currentStageFolder, grounded ? "on ground" : "airborne");
+        if (getenv("RSDK_SPAWN_DEBUG")) {
+            printf("TF: hitbox l%d t%d r%d b%d plane %d; column x=%d (S solid, t top-only, . empty), y from %d:\n", hb.left[0], hb.top[0], hb.right[0], hb.bottom[0], plane, fx, fy - 40);
+            for (int y = fy - 40; y < fy + 40; ++y)
+                printf("%c", TF_SolidPx(fx, y, plane, false) ? 'S' : TF_SolidPx(fx, y, plane, true) ? 't' : '.');
+            printf("\n");
+        }
+        p.XPos = fx << 16;
+        p.YPos = fy << 16;
+        if (grounded && fy != oy) {
+            if (p.YVelocity > 0)
+                p.YVelocity = 0;
+            p.angle         = 0;
+            p.collisionMode = CMODE_FLOOR;
+        }
+    }
+    return true;
+}
+
 void TF_LogLoad()
 {
     if (!tfDebugSwap && !thActive)
@@ -203,6 +424,15 @@ void TF_LogLoad()
     printf("TF: loaded %s list=%d pos=%d layout0=%dx%d (x128 px: %dx%d) start player=%d,%d\n", currentStageFolder, activeStageList, stageListPosition,
            stageLayouts[0].xsize, stageLayouts[0].ysize, stageLayouts[0].xsize * 128, stageLayouts[0].ysize * 128, playerList[0].XPos >> 16,
            playerList[0].YPos >> 16);
+    TF_LayoutMap();
+    {
+        char seen[0x100] = "";
+        for (int t = 1; t < OBJECT_COUNT; ++t)
+            if (typeNames[t][0] && TF_NameIsBoss(typeNames[t]) && strlen(seen) + strlen(typeNames[t]) < 0xF0)
+                sprintf(seen + strlen(seen), "[%s]", typeNames[t]);
+        if (seen[0])
+            printf("TF:   boss-type objects in %s: %s\n", currentStageFolder, seen);
+    }
     fflush(stdout);
 }
 
@@ -212,6 +442,11 @@ void TF_LogSwap(double ms)
     printf("TF:   from %s: layout0 %dx%d, yBoundary2 %d newY2 %d xBoundary2 %d\n", tfCarry.folder, tfCarry.lw, tfCarry.lh, tfCarry.yb2, tfCarry.nyb2, tfCarry.xb2);
     printf("TF:   to layout0 %dx%d chunks, bounds x %d..%d y %d..%d (new %d..%d %d..%d), player %d,%d\n", stageLayouts[0].xsize, stageLayouts[0].ysize, xBoundary1, xBoundary2, yBoundary1,
            yBoundary2, newXBoundary1, newXBoundary2, newYBoundary1, newYBoundary2, playerList[0].XPos >> 16, playerList[0].YPos >> 16);
+    {
+        Entity *w = FindWaterEntity();
+        printf("TF:   water level %d -> %d (object y %d -> %d), camera y %d -> %d\n", tfCarry.water, waterLevel, tfCarry.hasWater ? tfCarry.waterObjY >> 16 : -1,
+               w ? w->YPos >> 16 : -1, tfCarry.yScrollOffset, yScrollOffset);
+    }
     fflush(stdout);
 }
 

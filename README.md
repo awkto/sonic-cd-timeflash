@@ -71,8 +71,30 @@ Limits: snapshots are of the freshly loaded state, so runtime edits made by scri
 are not carried over; they are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
 runs on every swap (not measured on the droplet, which has no GPU). Music still restarts (issue #7).
 
-Known limits: R11A is 2048 px tall but R11B/C/D are 1024 px, so swapping in R11A's start area (y ~1900) puts Sonic out of the
-target layout (he dies); other layouts in R11/R12/R31 match.
+### Spawn safety and refused swaps (issue #6)
+The swap keeps absolute X/Y, but the target period's layout differs (R11A is 86x16 chunks, R11B/C/D are 86x8; elsewhere the sizes match
+but the terrain does not). After the target period is loaded and the player restored, `TF_FixSpawn` (`TimeFlash.cpp`) checks the landing spot
+against the new layout, using the real collision masks of the player's collision plane:
+- The hitbox (current animation frame) must not overlap solid or top-only tiles (the bottom 4 rows are ignored so slopes work), must be inside the
+  layout and the camera boundaries (current and new), and there must be something to land on below (otherwise he would fall out of the level).
+- Position remap: all periods of an act share their top-left origin (R11A's extra 8 chunk rows are an underground area below the shared part),
+  so X/Y are kept as they are, then clamped into the target layout/boundaries (R11A start y=1898 becomes the bottom row of R11B).
+- If the spot is not safe: search vertically (up first, then down, 4 px steps, +-400 px), then sideways (+-16..64 px) with the same vertical search.
+  If he lands on ground the Y velocity is zeroed (angle and collision mode reset to floor); momentum is otherwise kept.
+- If nothing is found the swap is rolled back: the script globals are restored, the previous period is loaded again in the same frame and
+  `TimeFlash.Refused` makes the player script play a sound (`SFX_G_TIRED`). Cost of a refused swap is two loads (about 5 ms).
+- Script-side refusals (`TimeFlash_Swap`, `Global/StageSetup.txt`) also set `TimeFlash.Refused`: death, drowning, hit/hurt, outta-here, tube, spinning top,
+  water current, 3D ramp, hang bar, hugged, size change, control taken away (signpost/act finish), a Time Warp or ActFinish object present, act 3 F1/F2,
+  and (act 3 only) a boss object near the camera (`TimeFlash.Boss`, set by the engine from object type names containing Boss/Eggman/Metal Sonic).
+  A paused game never gets a swap (the hotkey is ignored unless the stage is running).
+- Water (Tidal Tempest): the Water object's Y and the global `Stage.NewWaterLevel` are carried across a swap (otherwise its startup resets them to
+  the stage's placement level). The target period's own level triggers still move the water afterwards.
+- Env: `RSDK_LAYOUT_MAP=1` prints an ASCII solidity map of each loaded layout, `RSDK_SPAWN_DEBUG=1` prints the column around a moved spawn,
+  `RSDK_SWAP_FAIL=1` pretends no safe spot exists (tests the rollback).
+- Tests: `tests/check_spawn_safety.sh` (inputs `tests/spawn_*.input`, `r13c_boss_swap.input`, `swap_sweep.input`).
+Known gaps: the vertical search can move him up to 400 px (the camera snaps to follow); in-level boundary and water triggers of the target period are
+not replayed (boundaries are the target period's start values, clamped to contain the player); a player standing on a moving platform or inside a
+loop/corkscrew is treated like any other position; Tails / 2P follower not handled; with `RSDK_SWAP_RELOAD=1` behaviour is the same (the check runs on the live layout).
 
 ## Web build (WebAssembly, issue #10)
 `tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:

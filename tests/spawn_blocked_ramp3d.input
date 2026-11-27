@@ -1,0 +1,4 @@
+# R11A, hold right: Sonic is in Player_State_Ramp3D around frames 502-539. A swap there must be refused.
+200 right down
+510 F2 down
+511 F2 up
