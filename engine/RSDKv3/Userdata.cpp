@@ -437,6 +437,11 @@ void InitUserdata()
 
         ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
         ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig = false);
+        ini.SetComment("TimeFlash", "TFModeComment", "Mode: debug (F1-F4 swap keys, vanilla warp cutscene) | gameplay (time posts warp in place, no keys) | both");
+        ini.SetString("TimeFlash", "Mode", tfModeCfg);
+        ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
+        ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
+        ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
         ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds, length in frames, live = old period keeps rendering");
         ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
         ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
@@ -451,6 +456,14 @@ void InitUserdata()
             Engine.devMenu = false;
         if (!ini.GetBool("TimeFlash", "DebugSwap", &tfDebugSwapConfig))
             tfDebugSwapConfig = false;
+        if (!ini.GetString("TimeFlash", "Mode", tfModeCfg))
+            StrCopy(tfModeCfg, "debug");
+        if (!ini.GetInteger("TimeFlash", "RunFrames", &tfRunFramesCfg))
+            tfRunFramesCfg = 204;
+        if (!ini.GetBool("TimeFlash", "DashOnly", &tfDashOnlyCfg))
+            tfDashOnlyCfg = false;
+        if (!ini.GetBool("TimeFlash", "WarpTransition", &tfWarpTransCfg))
+            tfWarpTransCfg = true;
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
             StrCopy(tfTransStyleCfg, "tiles");
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
@@ -894,6 +907,11 @@ void WriteSettings()
 
     ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
     ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig);
+    ini.SetComment("TimeFlash", "TFModeComment", "Mode: debug (F1-F4 swap keys, vanilla warp cutscene) | gameplay (time posts warp in place, no keys) | both");
+    ini.SetString("TimeFlash", "Mode", tfModeCfg);
+    ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
+    ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
+    ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
     ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds, length in frames, live = old period keeps rendering");
     ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
     ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);

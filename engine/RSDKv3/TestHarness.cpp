@@ -23,6 +23,12 @@ struct THEvent {
     int button;   // InputButtons index, or -1 for a raw scancode
     int scancode; // SDL scancode (raw keys only)
     bool down;
+    bool teleport; // `<frame> teleport <x> <y> <speed>`: test aid, puts Sonic at x,y (pixels) with that ground speed
+    int tx, ty, tspeed;
+    char gname[64]; // `<frame> global <name> <value>`: sets a script global (test aid, e.g. Transporter_Destroyed)
+    int gval;
+    bool isGlobal;
+    bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
 };
 static std::vector<THEvent> thEvents;
 static size_t thNextEvent = 0;
@@ -94,10 +100,40 @@ void TH_Init()
             while (fgets(line, sizeof(line), f)) {
                 char name[128], dir[32];
                 int frame;
+                {
+                    char gn[64];
+                    int gv;
+                    if (line[0] != '#' && sscanf(line, "%d global %63s %d", &frame, gn, &gv) == 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isGlobal = true; t.gval = gv;
+                        snprintf(t.gname, sizeof(t.gname), "%s", gn);
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    int pi, pv;
+                    if (line[0] != '#' && sscanf(line, "%d pvalue %d %d", &frame, &pi, &pv) == 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isPValue = true; t.tx = pi; t.gval = pv;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    int tx, ty, ts = 0;
+                    if (line[0] != '#' && sscanf(line, "%d teleport %d %d %d", &frame, &tx, &ty, &ts) >= 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.teleport = true; t.tx = tx; t.ty = ty; t.tspeed = ts;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
                 if (line[0] == '#' || sscanf(line, "%d %127s %31s", &frame, name, dir) != 3)
                     continue;
-                THEvent e;
+                THEvent e = {};
                 e.frame = frame;
+                e.teleport = false;
                 e.down  = !strcasecmp(dir, "down");
                 e.button = ButtonFromName(name);
                 e.scancode = 0;
@@ -125,7 +161,7 @@ void TH_Init()
 
     if (thTraceStdout || thTraceFile) {
         FILE *o = thTraceFile ? thTraceFile : stdout;
-        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate\n", thTraceFile ? "" : "TRACE ");
+        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top\n", thTraceFile ? "" : "TRACE ");
     }
     printf("TH: active fps=%d turbo=%d exit=%d events=%d shots=%d\n", thFixedFps, (int)thTurbo, thExitFrame, (int)thEvents.size(),
            (int)thShotFrames.size());
@@ -157,7 +193,31 @@ void TH_BeginFrame()
         return;
     while (thNextEvent < thEvents.size() && thEvents[thNextEvent].frame <= thFrame) {
         const THEvent &e = thEvents[thNextEvent++];
-        if (e.button >= 0) {
+        if (e.isPValue) {
+            if (e.tx >= 0 && e.tx < 8)
+                playerList[0].boundEntity->values[e.tx] = e.gval;
+        }
+        else if (e.isGlobal) {
+            int id = TF_FindGlobal(e.gname);
+            if (id >= 0)
+                globalVariables[id] = e.gval;
+            printf("TH: global %s = %d (%s)\n", e.gname, e.gval, id >= 0 ? "ok" : "NOT FOUND");
+        }
+        else if (e.teleport) {
+            Player &p = playerList[0];
+            p.XPos = e.tx << 16;
+            p.YPos = e.ty << 16;
+            p.speed = e.tspeed;
+            p.XVelocity = e.tspeed;
+            p.YVelocity = 0;
+            // snap the camera too: BOUNDS-priority objects (posts) only run near it
+            xScrollOffset = e.tx - SCREEN_CENTERX;
+            yScrollOffset = e.ty - SCREEN_CENTERY;
+            xScrollA = xScrollOffset; xScrollB = xScrollOffset + SCREEN_XSIZE; yScrollA = yScrollOffset; yScrollB = yScrollOffset + SCREEN_YSIZE;
+            xBoundary1 = newXBoundary1; xBoundary2 = newXBoundary2; yBoundary1 = newYBoundary1; yBoundary2 = newYBoundary2;
+            printf("TH: teleport to %d,%d speed=%d\n", e.tx, e.ty, e.tspeed);
+        }
+        else if (e.button >= 0) {
             thInjected[inputDevice[e.button].keyMappings] = e.down;
         }
         else {
@@ -280,10 +340,19 @@ void TH_EndFrame()
         FILE *o = thTraceFile ? thTraceFile : stdout;
         Player &p = playerList[0];
         Entity &e0 = objectEntityList[0];
-        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
+        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
                 currentStageFolder, Engine.gameMode, stageMode, p.XPos >> 16, p.YPos >> 16, p.XVelocity, p.YVelocity, p.speed, e0.type,
-                e0.state, xScrollOffset, yScrollOffset, objectEntityList[24].propertyValue, p.values[0],
-                (e0.state >= 0 && e0.state < scriptFunctionCount) ? scriptFunctionList[e0.state].name : "-");
+                e0.state, xScrollOffset, yScrollOffset, objectEntityList[24].propertyValue, p.boundEntity ? p.boundEntity->values[0] : 0,
+                (e0.state >= 0 && e0.state < scriptFunctionCount) ? scriptFunctionList[e0.state].name : "-",
+                TF_GetGlobal("Warp.Timer"), TF_GetGlobal("Warp.Destination"), p.boundEntity ? p.boundEntity->values[3] : 0, p.boundEntity ? p.boundEntity->values[4] : 0, playerList[0].topSpeed);
+    }
+    if (const char *w = getenv("RSDK_WATCH_ENT")) { // test aid: print one entity (and the player's collision plane) every frame
+        int we = atoi(w);
+        if (we >= 0 && we < ENTITY_COUNT) {
+            Entity &en = objectEntityList[we];
+            printf("WATCH %d ent=%d type=%s state=%d prio=%d x=%d y=%d plane=%d | player plane=%d\n", thFrame, we, typeNames[en.type], en.state,
+                   en.priority, en.XPos >> 16, en.YPos >> 16, en.values[1], playerList[0].collisionPlane);
+        }
     }
     if (thShotFrames.count(thFrame))
         WriteShot(thFrame);

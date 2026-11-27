@@ -212,6 +212,9 @@
       if (qs.has("list")) ini = ini.replace(/^StartingCategory=.*$/m, "StartingCategory=" + (parseInt(qs.get("list"), 10) || 0));
       if (qs.has("pos")) ini = ini.replace(/^StartingScene=.*$/m, "StartingScene=" + (parseInt(qs.get("pos"), 10) || 0));
       FS.writeFile("settings.ini", ini);
+      // test aids: ?tfenv=KEY=VAL,KEY=VAL sets engine env vars (RSDK_*), ?tfinput=<text> is a scripted-input file (tests/*.input syntax, newlines as ;)
+      if (qs.has("tfenv")) qs.get("tfenv").split(",").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) Module.ENV[kv.slice(0, i)] = kv.slice(i + 1); });
+      if (qs.has("tfinput")) { FS.writeFile("test.input", qs.get("tfinput").split(";").join("\n") + "\n"); Module.ENV.RSDK_INPUT = "/game/test.input"; }
       setStatus("Ready", 100);
       bar.hidden = true;
       var play = $("play"); play.hidden = false; play.focus();

@@ -1,0 +1,5 @@
+# R11A gameplay warp with the vanilla 204-frame run: hit the first Past post (3724,424) on the ground, then teleport once along the route so the
+# speed stays over the minimum (the level is full of walls and loops, nobody holds a 204-frame charge by hand)
+200 right down
+300 teleport 3650 427 420000
+345 teleport 4634 145 398893

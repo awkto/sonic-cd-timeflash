@@ -34,6 +34,7 @@
 
 // Warp Destination
 #alias 0	:	WARP_NONE
+#alias 1	:	WARP_PAST
 
 // Game Mode Aliases
 #alias 2	:	MODE_TIMEATTACK
@@ -72,6 +73,7 @@
 #function StageSetup_SaveStageState
 #function StageSetup_LoadStageState
 #function TimeFlash_Swap
+#function TimeFlash_Warp
 #function TimeFlash_Arrive
 
 
@@ -348,6 +350,43 @@ function TimeFlash_Swap
 	else
 		if TempValue7 == true
 			TimeFlash.Refused = 1	// refused: the player script plays a sound
+		end if
+	end if
+end function
+
+
+// ---------------------------------------------------------------------------
+// TimeFlash gameplay mode: the player script calls this when Warp.Timer reaches TimeFlash.RunFrames (instead of spawning
+// the Time Warp cutscene object). Same target maths as Global/TimeWarp.txt TIMEWARP_TRAVEL, then the normal swap.
+// If the swap is refused the charge restarts (Warp.Timer = 1, Warp.Destination kept): keep running and it retries.
+// ---------------------------------------------------------------------------
+function TimeFlash_Warp
+	if TimeFlash.Active == 0
+		if HUD.CurrentTimePeriod == TIME_PRESENT
+			if Warp.Destination == WARP_PAST
+				TimeFlash.Request = 2
+			else
+				if Transporter_Destroyed == true
+					TimeFlash.Request = 3
+				else
+					TimeFlash.Request = 4
+				end if
+			end if
+		else
+			TimeFlash.Request = 1		// past / futures always go back to the present
+		end if
+		TimeFlash.Transition = TimeFlash.WarpTrans
+		Warp.Timer = 1
+		CallFunction(TimeFlash_Swap)
+		if TimeFlash.Active == 1
+			// 88 Miles per Hour unlock criteria
+			if Stage.PlayerListPos == PLAYER_SONIC_A
+				if Stage.DebugMode == false
+					SetAchievement(0, 100)
+				end if
+			end if
+		else
+			TimeFlash.Transition = 0
 		end if
 	end if
 end function
