@@ -2,7 +2,6 @@
 // usage: node tools/wasm-test.js <url> <outdir> [mode]
 //   mode "bundled" (default): load, Play, run right, F2/F1/3/4 swaps with screenshots
 //   mode "trans": transition swaps (#14): 5-8 keys, 9 cycles the effect (toast), Shift+F2 while running, screenshots during each
-//   mode "gameplay": #5 gameplay warp: the page is opened with ?tfenv=...&tfinput=... (scripted input), waits for the in-place swap and shoots the transition
 //   mode "byo": no data on the page; pick <dataFile> in the file input, play, reload and check it is remembered
 // env: CHROME=/path/to/chrome  PUPPETEER=/path/to/node_modules/puppeteer  DATAFILE=path (byo)
 const puppeteer = require(process.env.PUPPETEER || "puppeteer");
@@ -41,10 +40,6 @@ fs.mkdirSync(out, { recursive: true });
     console.log("after reload picker shown:", pickerShown);
     await shot("byo-1-after-reload");
   }
-  if (mode === "gameplay") {
-    // the url must carry list/pos/tfenv/tfinput (see tools/wasm-gameplay.sh)
-    console.log("settings log:", logs.filter((l) => /gameplay warp enabled|TH: active/.test(l)).join(" | "));
-  }
   await page.click("#play");
   await sleep(1500);
   await page.focus("#canvas");
@@ -53,21 +48,6 @@ fs.mkdirSync(out, { recursive: true });
   if (process.env.PRESS_START) {
     await key("Enter", 150); await sleep(1500);
     await shot("3-after-enter");
-  }
-  if (mode === "gameplay") {
-    let n = 0;
-    const t1 = Date.now();
-    while (!logs.some((l) => /TF: swap frame=/.test(l)) && Date.now() - t1 < 120000) { await sleep(100); if (++n % 50 === 0) await shot(`g-wait-${n / 50}`); }
-    for (let i = 0; i < 8; i++) { await shot(`g-swap-${i}`); await sleep(120); }
-    await sleep(3000);
-    await shot("g-after");
-    console.log("TF log:", logs.filter((l) => /TF: (gameplay|trans|swap frame|TimeFlash)|TH: (teleport|global)/.test(l)).join("\n"));
-    console.log("swap frames:", logs.filter((l) => /TF: swap frame=/.test(l)).length);
-    console.log("fps (engine frames/s, swiftshader headless):", await page.evaluate(() => window.__tfFps));
-    console.log("ERRORS:", JSON.stringify(errors, null, 1));
-    fs.writeFileSync(`${out}/console.log`, logs.join("\n"));
-    await browser.close();
-    return;
   }
   if (mode === "trans") {
     const toast = () => page.$eval("#toast", (e) => (e.classList.contains("on") ? e.textContent : ""));
