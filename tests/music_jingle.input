@@ -1,0 +1,10 @@
+# Music during a jingle (issue #7): run right, start the invincibility jingle (track 2) at 700 with a 600-frame timer, swap to the Past
+# at 760 and to the Good Future at 900 while it plays; the jingle must keep playing, and when the timer ends (frame 1300) the stage track
+# must resume in the new (Good Future) version.
+200 right down
+700 music 2
+700 pvalue 4 600
+760 F2 down
+761 F2 up
+900 F3 down
+901 F3 up

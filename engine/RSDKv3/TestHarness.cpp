@@ -28,6 +28,7 @@ struct THEvent {
     char gname[64]; // `<frame> global <name> <value>`: sets a script global (test aid, e.g. Transporter_Destroyed)
     int gval;
     bool isGlobal;
+    bool isMusic; // `<frame> music <track>`: PlayMusic(track), e.g. 2 = invincibility jingle (test aid)
     bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
 };
 static std::vector<THEvent> thEvents;
@@ -107,6 +108,15 @@ void TH_Init()
                         THEvent t = {};
                         t.frame = frame; t.button = -1; t.isGlobal = true; t.gval = gv;
                         snprintf(t.gname, sizeof(t.gname), "%s", gn);
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    int mt;
+                    if (line[0] != '#' && sscanf(line, "%d music %d", &frame, &mt) == 2) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isMusic = true; t.tx = mt;
                         thEvents.push_back(t);
                         continue;
                     }
@@ -193,7 +203,11 @@ void TH_BeginFrame()
         return;
     while (thNextEvent < thEvents.size() && thEvents[thNextEvent].frame <= thFrame) {
         const THEvent &e = thEvents[thNextEvent++];
-        if (e.isPValue) {
+        if (e.isMusic) {
+            printf("TH: PlayMusic(%d)\n", e.tx);
+            PlayMusic(e.tx);
+        }
+        else if (e.isPValue) {
             if (e.tx >= 0 && e.tx < 8)
                 playerList[0].boundEntity->values[e.tx] = e.gval;
         }

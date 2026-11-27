@@ -466,6 +466,7 @@ void RetroEngine::Run()
 #endif
 #if !RETRO_USE_ORIGINAL_CODE
         TF_FrameBegin();
+        TF_MusicService();
         TH_BeginFrame();
 #endif
 #ifdef __EMSCRIPTEN__
