@@ -103,6 +103,10 @@ void TH_Init()
                 e.scancode = 0;
                 if (e.button < 0) {
                     SDL_Scancode sc = SDL_GetScancodeFromName(name);
+                    // SDL names with spaces cannot be written in the file: short aliases for the modifier keys
+                    if (!strcasecmp(name, "LShift")) sc = SDL_SCANCODE_LSHIFT;
+                    if (!strcasecmp(name, "RShift")) sc = SDL_SCANCODE_RSHIFT;
+                    if (!strcasecmp(name, "LCtrl")) sc = SDL_SCANCODE_LCTRL;
                     if (sc == SDL_SCANCODE_UNKNOWN) {
                         printf("TH: unknown key '%s' in input file\n", name);
                         continue;
@@ -165,6 +169,9 @@ void TH_BeginFrame()
             ev.key.state            = e.down ? SDL_PRESSED : SDL_RELEASED;
             ev.key.keysym.scancode  = (SDL_Scancode)e.scancode;
             ev.key.keysym.sym       = SDL_GetKeyFromScancode((SDL_Scancode)e.scancode);
+            // modifiers held by the script (e.g. "LShift down" then "F1 down" = Shift+F1)
+            ev.key.keysym.mod = (thInjected[SDL_SCANCODE_LSHIFT] ? KMOD_LSHIFT : 0) | (thInjected[SDL_SCANCODE_RSHIFT] ? KMOD_RSHIFT : 0)
+                                | (thInjected[SDL_SCANCODE_LCTRL] ? KMOD_LCTRL : 0);
             SDL_PushEvent(&ev);
         }
     }

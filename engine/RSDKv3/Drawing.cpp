@@ -1922,7 +1922,13 @@ void DrawStageGFX()
             waterDrawPos = SCREEN_YSIZE + TILE_SIZE;
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransFrameBegin();
+#endif
     DrawObjectList(0);
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPreLayer(0);
+#endif
     if (activeTileLayers[0] < LAYER_COUNT) {
         switch (stageLayouts[activeTileLayers[0]].type) {
             case LAYER_HSCROLL: DrawHLineScrollLayer(0); break;
@@ -1948,7 +1954,13 @@ void DrawStageGFX()
         gfxVertexSizeOpaque = gfxVertexSize;
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPostLayer(0);
+#endif
     DrawObjectList(1);
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPreLayer(1);
+#endif
     if (activeTileLayers[1] < LAYER_COUNT) {
         switch (stageLayouts[activeTileLayers[1]].type) {
             case LAYER_HSCROLL: DrawHLineScrollLayer(1); break;
@@ -1969,7 +1981,13 @@ void DrawStageGFX()
         }
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPostLayer(1);
+#endif
     DrawObjectList(2);
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPreLayer(2);
+#endif
     if (activeTileLayers[2] < LAYER_COUNT) {
         switch (stageLayouts[activeTileLayers[2]].type) {
             case LAYER_HSCROLL: DrawHLineScrollLayer(2); break;
@@ -1990,8 +2008,14 @@ void DrawStageGFX()
         }
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPostLayer(2);
+#endif
     DrawObjectList(3);
     DrawObjectList(4);
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPreLayer(3);
+#endif
     if (activeTileLayers[3] < LAYER_COUNT) {
         switch (stageLayouts[activeTileLayers[3]].type) {
             case LAYER_HSCROLL: DrawHLineScrollLayer(3); break;
@@ -2012,7 +2036,13 @@ void DrawStageGFX()
         }
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPostLayer(3);
+#endif
     DrawObjectList(5);
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_TransPreHUD();
+#endif
 #if !RETRO_USE_ORIGINAL_CODE
     // Hacky fix for Tails Object not working properly on non-Origins bytecode
     if (forceUseScripts || Engine.usingOrigins)
@@ -2137,6 +2167,21 @@ void DrawDebugOverlays()
 
 void DrawHLineScrollLayer(int layerID)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    // TimeFlash transitions (#14): read the stage data through tfDraw so the old period can be drawn from its copy
+    TileLayer *stageLayouts               = tfDraw->layouts;
+    byte *activeTileLayers                = tfDraw->activeLayers;
+    byte tLayerMidPoint                   = *tfDraw->midPoint;
+    LineScroll &hParallax                 = *tfDraw->hpar;
+    LineScroll &vParallax                 = *tfDraw->vpar;
+    Tiles128x128 &tiles128x128            = *tfDraw->chunks;
+    byte *tilesetGFXData                  = tfDraw->tileset;
+    ushort(*fullPalette)[PALETTE_SIZE]    = tfDraw->pal;
+    PaletteEntry(*fullPalette32)[PALETTE_SIZE] = tfDraw->pal32;
+    int &lastXSize                        = *tfDraw->lastX;
+    int &lastYSize                        = *tfDraw->lastY;
+    (void)hParallax; (void)vParallax; (void)fullPalette32; (void)lastXSize; (void)lastYSize;
+#endif
     if (renderType == RENDER_SW) {
         TileLayer *layer   = &stageLayouts[activeTileLayers[layerID]];
         int screenwidth16  = (GFX_LINESIZE >> 4) - 1;
@@ -3489,6 +3534,21 @@ void DrawHLineScrollLayer(int layerID)
 }
 void DrawVLineScrollLayer(int layerID)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    // TimeFlash transitions (#14): read the stage data through tfDraw so the old period can be drawn from its copy
+    TileLayer *stageLayouts               = tfDraw->layouts;
+    byte *activeTileLayers                = tfDraw->activeLayers;
+    byte tLayerMidPoint                   = *tfDraw->midPoint;
+    LineScroll &hParallax                 = *tfDraw->hpar;
+    LineScroll &vParallax                 = *tfDraw->vpar;
+    Tiles128x128 &tiles128x128            = *tfDraw->chunks;
+    byte *tilesetGFXData                  = tfDraw->tileset;
+    ushort(*fullPalette)[PALETTE_SIZE]    = tfDraw->pal;
+    PaletteEntry(*fullPalette32)[PALETTE_SIZE] = tfDraw->pal32;
+    int &lastXSize                        = *tfDraw->lastX;
+    int &lastYSize                        = *tfDraw->lastY;
+    (void)hParallax; (void)vParallax; (void)fullPalette32; (void)lastXSize; (void)lastYSize;
+#endif
     if (renderType == RENDER_SW) {
         TileLayer *layer = &stageLayouts[activeTileLayers[layerID]];
         if (!layer->xsize || !layer->ysize)
