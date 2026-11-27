@@ -163,8 +163,8 @@ sub ObjectPlayerInteraction
 						Player.Direction = FACING_RIGHT
 
 						if Warp.Destination > WARPDEST_NONE
-							if Warp.Timer > 99
-								if Warp.Timer < 220	// They forgot to fix the warp timer here
+							if Warp.Timer > TimeFlash.MinFrames
+								if Warp.Timer < TimeFlash.LateFrames	// They forgot to fix the warp timer here
 									Warp.Destination = WARPDEST_NONE
 								end if
 							end if
@@ -202,8 +202,8 @@ sub ObjectPlayerInteraction
 						Player.Direction = FACING_LEFT
 
 						if Warp.Destination > WARPDEST_NONE
-							if Warp.Timer > 99
-								if Warp.Timer < 220	// They forgot to fix the warp timer here
+							if Warp.Timer > TimeFlash.MinFrames
+								if Warp.Timer < TimeFlash.LateFrames	// They forgot to fix the warp timer here
 									Warp.Destination = WARPDEST_NONE
 								end if
 							end if

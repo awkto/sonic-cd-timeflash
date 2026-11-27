@@ -10,6 +10,7 @@ RSDK_DUMP=1 tools/run.sh 3 shots/dump   # dump stage lists + global variables
 ```
 
 ## Credits / license
+- Gameplay warp rules: the dash-only trigger and the shorter run time follow **Sonic CD Restored** (TheStoneBanana, gamebanana 534792); the power-up carry-over idea comes from the Time Travel Overhaul by the same author. No files were taken from either.
 - Engine: [RSDKv3-Decompilation](https://github.com/RSDKModding/RSDKv3-Decompilation) by the RSDKModding team
   (Rubberduckycooly, RMGRich and contributors). Original RSDK by Christian "Taxman" Whitehead.
   Licensed under `engine/LICENSE.md`: non-commercial, Plus DLC disabled in any shared builds, no game assets.
@@ -95,6 +96,43 @@ against the new layout, using the real collision masks of the player's collision
 Known gaps: the vertical search can move him up to 400 px (the camera snaps to follow); in-level boundary and water triggers of the target period are
 not replayed (boundaries are the target period's start values, clamped to contain the player); a player standing on a moving platform or inside a
 loop/corkscrew is treated like any other position; Tails / 2P follower not handled; with `RSDK_SWAP_RELOAD=1` behaviour is the same (the check runs on the live layout).
+
+### Gameplay mode: time posts warp in place (issue #5)
+`[TimeFlash] Mode=debug|gameplay|both` (shipped settings: `both`; a settings.ini without the key behaves as `debug`; env `RSDK_TF_MODE`).
+- `debug`: F1-F4 keys only, a time post still starts the vanilla Time Warp cutscene and reload.
+- `gameplay`: the vanilla rules stay (hit a Past or Future post, then keep running at speed while `Warp.Timer` counts up, the sparkle
+  charge-up and the HUD sign flicker are untouched), but when the timer reaches `RunFrames` the player script calls `TimeFlash_Warp`
+  (`Global/StageSetup.txt`) instead of spawning the Time Warp object: no cutscene, no white flash, no reload frame, no title card,
+  Sonic keeps his position and momentum and the visual transition (#14, configured style) plays over the new period. F1-F4 are off.
+- `both`: gameplay warps and the debug keys.
+- Target period: the same ListPos maths as `Global/TimeWarp.txt`. Present -> Past if the last post was a Past post, else Good Future if
+  `Transporter_Destroyed` (the vanilla flag, set once the past generator is destroyed) else Bad Future. Past, Good Future and Bad Future
+  always go back to the Present. Warp.Timer and Warp.Destination are reset on arrival like after a vanilla warp.
+- `RunFrames=204` (vanilla): `Warp.Timer` value that fires the warp. The "stopped too late, post lost" window of the vanilla scripts
+  (timer 99..203, flight 99..219) is scaled with it (`TimeFlash.MinFrames/RunFrames/LateFrames`).
+- `DashOnly=false`: when true only a peel-out or spindash run (`TimeFlash.Dash`, set when the dash is released, cleared when he slows
+  below the minimum speed) starts the charge; plain running through a post does not. The Drop Dash (Origins only) is not a trigger.
+  The idea comes from **Sonic CD Restored** (TheStoneBanana), where the warp only starts from a dash.
+- `WarpTransition=true`: play the transition on gameplay warps (style/length/live from the #14 settings); false = instant.
+- Engine to script: `TF_PushGlobals` writes `TimeFlash.Mode/RunFrames/MinFrames/LateFrames/DashOnly/WarpTrans` into the script
+  globals (declared in `mod/TimeFlash/Data/Game/Game.xml`) at the start of every stage load; scripts ask for the visual transition with
+  `TimeFlash.Transition`. Env overrides: `RSDK_TF_MODE`, `RSDK_TF_RUNFRAMES`, `RSDK_TF_DASHONLY`, `RSDK_TF_WARPTRANS`.
+- Carry-over: the warp uses the normal swap path, so position, speed, state, animation, rings, stage time, shield, invincibility and
+  speed shoes carry (score and lives live outside the stage). The 8000-frame arrival invincibility of the vanilla warp is not given.
+- Refusals (death, hurt, tube, boss, ... or no safe landing spot in the target period): the post stays armed. A script refusal restarts
+  the charge (`Warp.Timer = 1`), an engine rollback restores `Warp.Destination` and the charge starts again by itself when he runs
+  fast enough. Either way the "tired" sound plays and he tries again after another `RunFrames` of running.
+- The music restarts at the warp for now (#7).
+- Test aids in the harness (input file lines): `<frame> teleport <x> <y> [speed]` (also snaps the camera), `<frame> global <name> <value>`,
+  `<frame> pvalue <n> <value>` (Player.ValueN); `RSDK_OBJ_LIST=<text>` lists matching objects at load, `RSDK_WATCH_ENT=<n>` prints an entity per frame.
+  The trace has the extra columns `wtimer wdest ssh inv top`, and `rings` is now `Player.Value0` of the player entity.
+- Tests: `tests/check_gameplay_warp.sh` (inputs `tests/gw_*.input`): flat-ground warp with identical X velocity and Y, the first Past post of R11A
+  (natural run at RunFrames=100, vanilla 204), Future post to Bad / Good Future, carry-over, refused swap, Mode keys, Mode=debug cutscene, DashOnly.
+  The 204-frame test uses a `teleport` along the route to keep the speed up (R11A is full of walls and loops).
+  `tests/gw_sheet.sh` makes the contact sheet and GIF in `shots/issue5/`.
+- Known gaps: a warp fired in a loop/corkscrew or against a wall lands like any hotkey swap does (#6 limits, e.g. the 204-frame test
+  arrives inside terrain and bounces); Tails flying / drop dash charge rules are the vanilla ones; the TubeSwitch object still starts the charge
+  without the DashOnly gate; in gameplay mode the dev-menu hotkeys F1-F4 keep their vanilla meaning.
 
 ### Visual transition swap (issue #14)
 **Shift+F1-F4** (web: **5-8**) swap like F1-F4, but the old period stays visible for `TransitionFrames` frames (default 40)
