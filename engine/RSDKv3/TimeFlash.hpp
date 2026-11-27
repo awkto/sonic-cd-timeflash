@@ -12,6 +12,17 @@
 #if !RETRO_USE_ORIGINAL_CODE
 
 extern bool tfDebugSwap;       // effective value (settings.ini, overridden by RSDK_DEBUG_SWAP)
+extern bool tfSwapOn;          // swap machinery on (snapshots, logs): hotkeys or gameplay warp
+extern bool tfGameplay;        // Mode=gameplay|both: time posts warp in place
+extern int tfMode;             // 0 debug, 1 gameplay, 2 both
+extern char tfModeCfg[0x20];   // settings.ini values (written back unchanged)
+extern int tfRunFramesCfg;
+extern bool tfDashOnlyCfg, tfWarpTransCfg;
+extern int tfRunFrames;
+extern bool tfDashOnly, tfWarpTrans;
+int TF_FindGlobal(const char *name); // index into globalVariables, -1 if missing
+int TF_GetGlobal(const char *name); // -1 if the global does not exist
+void TF_PushGlobals();         // engine settings -> script globals (every stage load)
 extern bool tfDebugSwapConfig; // value from settings.ini, written back unchanged
 extern bool tfSnapEnabled;     // per-period snapshots (RSDK_SWAP_RELOAD=1 turns them off)
 extern bool tfSwapLoading;     // ProcessStageLoad is running for a swap

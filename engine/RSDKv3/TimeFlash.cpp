@@ -8,6 +8,13 @@
 
 bool tfDebugSwap       = false;
 bool tfDebugSwapConfig = false;
+bool tfSwapOn          = false;
+bool tfGameplay        = false;
+int tfMode             = 0;
+char tfModeCfg[0x20]   = "debug";
+int tfRunFrames        = 204, tfRunFramesCfg = 204;
+bool tfDashOnly        = false, tfDashOnlyCfg = false;
+bool tfWarpTrans       = true, tfWarpTransCfg = true;
 bool tfSwapPending     = false;
 bool tfSwapLoading     = false;
 
@@ -34,13 +41,67 @@ void TF_InitSettings()
     const char *rl = getenv("RSDK_SWAP_RELOAD");
     if (rl && atoi(rl))
         tfSnapEnabled = false;
-    tfDebugSwap = tfDebugSwapConfig;
-    const char *e = getenv("RSDK_DEBUG_SWAP");
+    // Mode: debug = hotkeys + vanilla warp cutscene, gameplay = time posts warp in place (no hotkeys), both = both
+    int mode = !strcasecmp(tfModeCfg, "gameplay") ? 1 : !strcasecmp(tfModeCfg, "both") ? 2 : 0;
+    const char *m = getenv("RSDK_TF_MODE");
+    if (m)
+        mode = !strcasecmp(m, "gameplay") ? 1 : !strcasecmp(m, "both") ? 2 : 0;
+    tfMode        = mode;
+    tfGameplay    = mode >= 1;
+    tfRunFrames   = tfRunFramesCfg;
+    tfDashOnly    = tfDashOnlyCfg;
+    tfWarpTrans   = tfWarpTransCfg;
+    const char *e = getenv("RSDK_TF_RUNFRAMES");
+    if (e && atoi(e) > 0)
+        tfRunFrames = atoi(e);
+    e = getenv("RSDK_TF_DASHONLY");
     if (e)
-        tfDebugSwap = atoi(e) != 0;
+        tfDashOnly = atoi(e) != 0;
+    e = getenv("RSDK_TF_WARPTRANS");
+    if (e)
+        tfWarpTrans = atoi(e) != 0;
+    if (tfRunFrames < 10)
+        tfRunFrames = 10;
+    if (tfRunFrames > 1000)
+        tfRunFrames = 1000;
+    tfDebugSwap = tfDebugSwapConfig && mode != 1; // hotkeys
+    e = getenv("RSDK_DEBUG_SWAP");
+    if (e)
+        tfDebugSwap = atoi(e) != 0 && mode != 1;
+    tfSwapOn = tfDebugSwap || tfGameplay;
     if (tfDebugSwap)
         printf("TF: debug swap enabled (F1-F4 = Present/Past/Good Future/Bad Future)\n");
+    if (tfGameplay)
+        printf("TF: gameplay warp enabled: mode=%s runframes=%d dashonly=%d transition=%d\n", mode == 1 ? "gameplay" : "both", tfRunFrames,
+               tfDashOnly, tfWarpTrans);
     TF_TransInitSettings();
+}
+
+// Script globals the player/post scripts read. Written at the start of every stage load (the globals are initialised from
+// Game.xml at startup, so the engine values go in afterwards).
+int TF_FindGlobal(const char *name) { return FindGlobal(name); }
+
+int TF_GetGlobal(const char *name)
+{
+    int id = FindGlobal(name);
+    return id >= 0 ? globalVariables[id] : -1;
+}
+
+void TF_PushGlobals()
+{
+    struct { const char *n; int v; } g[] = {
+        { "TimeFlash.Mode", tfMode },
+        { "TimeFlash.RunFrames", tfGameplay ? tfRunFrames : 204 },
+        { "TimeFlash.MinFrames", tfGameplay ? tfRunFrames * 99 / 204 : 99 },
+        { "TimeFlash.LateFrames", (tfGameplay ? tfRunFrames : 204) + 16 },
+        { "TimeFlash.DashOnly", tfGameplay && tfDashOnly },
+        { "TimeFlash.WarpTrans", tfWarpTrans },
+    };
+    for (auto &e : g) {
+        int id = FindGlobal(e.n);
+        if (id >= 0)
+            globalVariables[id] = e.v;
+    }
 }
 
 
@@ -76,6 +137,9 @@ void TF_HotkeyRequest(int request, bool transition)
     if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
         return;
     tfTransWanted = transition;
+    int tid = FindGlobal("TimeFlash.Transition");
+    if (tid >= 0)
+        globalVariables[tid] = transition;
     int id = FindGlobal("TimeFlash.Request");
     if (id >= 0)
         globalVariables[id] = request;
@@ -96,6 +160,12 @@ void TF_OnLoadStage()
     int id = FindGlobal("TimeFlash.Active");
     if (id >= 0 && globalVariables[id] != 0 && Engine.gameMode == ENGINE_MAINGAME) {
         tfSwapPending = true;
+        // the script says whether this swap plays the visual transition (hotkeys write the same global)
+        int tr = FindGlobal("TimeFlash.Transition");
+        if (tr >= 0) {
+            tfTransWanted = globalVariables[tr] != 0;
+            globalVariables[tr] = 0;
+        }
         // Keep every script global as the swap script left it (Warp.*, TimeFlash.*, Rec_*), so a swap that turns out to
         // have no safe landing spot can be rolled back to the exact pre-swap state (TF_FixSpawn / TF_RevertSwap).
         memcpy(tfGlobalsCopy, globalVariables, sizeof(int) * globalVariablesCount);
@@ -192,6 +262,11 @@ void TF_SetRefused()
     int id = FindGlobal("TimeFlash.Refused");
     if (id >= 0)
         globalVariables[id] = 1;
+    // A refused swap keeps a time post armed: the reload of the old period reset Warp.Destination, so put the pre-swap value back.
+    // Warp.Timer stays 0, the charge starts again as soon as he runs fast enough.
+    int d = FindGlobal("Warp.Destination");
+    if (d >= 0)
+        globalVariables[d] = tfGlobalsCopy[d];
 }
 
 static inline double NowMs()
@@ -231,7 +306,7 @@ void TF_ProfMark(const char *name)
 
 void TF_ProfDump(const char *label)
 {
-    if (!tfDebugSwap)
+    if (!tfSwapOn)
         return;
     printf("TF: prof %s total=%.2f ms:", label, NowMs() - tfProf.start);
     for (int i = 0; i < tfProf.n; ++i)
@@ -253,7 +328,7 @@ void TF_FrameBegin()
 
 void TF_FrameEnd()
 {
-    if (!tfDebugSwap)
+    if (!tfSwapOn)
         return;
     tfFrameMs.push_back((float)(NowMs() - tfFrameT0));
     tfFrameSwap.push_back(tfFrameIsSwap);
@@ -261,7 +336,7 @@ void TF_FrameEnd()
 
 void TF_FrameReport()
 {
-    if (!tfDebugSwap || tfFrameMs.size() < 10)
+    if (!tfSwapOn || tfFrameMs.size() < 10)
         return;
     std::vector<float> normal;
     std::vector<char> near(tfFrameMs.size(), 0);
@@ -421,12 +496,19 @@ bool TF_FixSpawn()
 
 void TF_LogLoad()
 {
-    if (!tfDebugSwap && !thActive)
+    if (!tfSwapOn && !thActive)
         return;
     printf("TF: loaded %s list=%d pos=%d layout0=%dx%d (x128 px: %dx%d) start player=%d,%d\n", currentStageFolder, activeStageList, stageListPosition,
            stageLayouts[0].xsize, stageLayouts[0].ysize, stageLayouts[0].xsize * 128, stageLayouts[0].ysize * 128, playerList[0].XPos >> 16,
            playerList[0].YPos >> 16);
     TF_LayoutMap();
+    if (const char *ol = getenv("RSDK_OBJ_LIST")) { // list entities whose type name contains the given text (test tooling)
+        for (int e = 0; e < ENTITY_COUNT; ++e) {
+            Entity &en = objectEntityList[e];
+            if (en.type && strstr(typeNames[en.type], ol))
+                printf("TF: obj %s ent=%d x=%d y=%d prop=%d\n", typeNames[en.type], e, en.XPos >> 16, en.YPos >> 16, en.propertyValue);
+        }
+    }
     {
         char seen[0x100] = "";
         for (int t = 1; t < OBJECT_COUNT; ++t)
@@ -1054,7 +1136,7 @@ static void GuardRestore(TFGuard &g)
 
 void TF_PrepareAct()
 {
-    if (!tfSnapEnabled || !tfDebugSwap) // snapshots only exist for the time-swap feature; vanilla loads are untouched
+    if (!tfSnapEnabled || !tfSwapOn) // snapshots only exist for the time-swap feature; vanilla loads are untouched
         return;
     int grp[TF_MAXSNAPS];
     char key[0x100];
@@ -1114,7 +1196,7 @@ void TF_PostActLoad()
         for (size_t k = 0; k < tfSnaps[i].sfx.size(); ++k)
             if (tfSnaps[i].sfx[k].loaded)
                 sfxBytes += tfSnaps[i].sfx[k].length * sizeof(Sint16);
-    if (cnt == tfGroupCount && tfDebugSwap) {
+    if (cnt == tfGroupCount && tfSwapOn) {
         static char lastKey[0x100];
         if (strcmp(lastKey, tfGroupKey)) {
             strcpy(lastKey, tfGroupKey);

@@ -1,0 +1,11 @@
+# R11A: stand on the ground left of the first Past post (3724,424), charge a spindash (down + jump) and release it through the post
+200 right up
+300 teleport 3560 427 0
+310 down down
+314 A down
+317 A up
+324 A down
+327 A up
+334 A down
+337 A up
+350 down up

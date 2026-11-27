@@ -74,7 +74,7 @@ void TF_TransInitSettings()
         tfTransFrames = 2;
     if (tfTransFrames > 600)
         tfTransFrames = 600;
-    if (tfDebugSwap)
+    if (tfSwapOn)
         printf("TF: transition style=%s frames=%d %s (Shift+F1-F4 = transition swap, F6 = next style, F7 = live/frozen)\n",
                TF_TransStyleName(tfTransStyle), tfTransFrames, tfTransLive ? "live" : "frozen");
 }
@@ -501,7 +501,7 @@ void TF_TransPreHUD()
 {
     if (!tr.active) {
         // frozen mode needs the previous frame without the HUD
-        if (tfDebugSwap && !tfTransLive && TF_TransSupported() && stageMode == STAGEMODE_NORMAL) {
+        if (tfSwapOn && !tfTransLive && TF_TransSupported() && stageMode == STAGEMODE_NORMAL) {
             TF_TransBuffers();
             memcpy(tfCapture, Engine.frameBuffer, tfBufSize * sizeof(ushort));
             tfCapX     = xScrollOffset;

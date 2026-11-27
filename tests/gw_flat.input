@@ -1,0 +1,5 @@
+# R11A: Sonic runs on the flat stretch y=236, x=4806..5050 (the layout is the same in R11A and R11B here). The post is replaced by
+# setting Warp.Destination = 1 (Past), the charge then starts by itself because he is over the minimum speed. Use RUNFRAMES=25.
+200 right down
+300 teleport 4806 236 398893
+301 global Warp.Destination 1

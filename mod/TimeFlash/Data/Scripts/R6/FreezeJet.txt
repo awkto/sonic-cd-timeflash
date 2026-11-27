@@ -103,8 +103,8 @@ sub ObjectPlayerInteraction
 		if CheckResult == true
 			if Player.InvincibleTimer == 0
 				if Warp.Destination > WARPDEST_NONE
-					if Warp.Timer > 99
-						if Warp.Timer < 220
+					if Warp.Timer > TimeFlash.MinFrames
+						if Warp.Timer < TimeFlash.LateFrames
 							Warp.Destination = WARPDEST_NONE
 						end if
 					end if

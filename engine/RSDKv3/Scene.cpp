@@ -116,6 +116,9 @@ void InitFirstStage()
 
 static void ProcessStageLoad(void)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_PushGlobals();
+#endif
     TF_ProfReset();
     fadeMode = 0;
     SetActivePalette(0, 0, 256);

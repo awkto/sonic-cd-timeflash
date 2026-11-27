@@ -17,6 +17,7 @@ Xvfb :$DNUM -screen 0 1280x720x24 >/dev/null 2>&1 & XPID=$!
 sleep 1
 export DISPLAY=:$DNUM SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy}
 export RSDK_DEBUG_SWAP=${DEBUG_SWAP:-1}   # F1-F4 period swap on (set DEBUG_SWAP=0 to test vanilla hotkeys)
+export RSDK_TF_MODE=${TF_MODE:-debug}   # gameplay warp off unless TF_MODE=gameplay|both (settings.ini Mode is ignored by the tests)
 export RSDK_EXIT_FRAME=$EXIT RSDK_TRACE="$OUT/trace.txt" RSDK_SEED=${SEED:-1}
 case "${PACE:-turbo}" in turbo) export RSDK_TURBO=1;; *) export RSDK_FIXED_FPS=$PACE;; esac
 [ -n "$INPUT" ] && export RSDK_INPUT="$INPUT"

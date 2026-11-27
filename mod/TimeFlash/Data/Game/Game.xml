@@ -21,5 +21,19 @@
     <!-- 0 none, 1 blue shield, 2 invincibility stars -->
     <variable name="TimeFlash.Power" value="0" />
     <variable name="TimeFlash.Shield" value="0" />
+    <!-- 1 asks for the visual transition on the swap being requested (set by the hotkey hook or TimeFlash_Warp, cleared by the engine) -->
+    <variable name="TimeFlash.Transition" value="0" />
+    <!-- Gameplay mode, pushed by the engine from settings.ini [TimeFlash] on every stage load: Mode 0 debug (vanilla warp cutscene), 1 gameplay, 2 both -->
+    <variable name="TimeFlash.Mode" value="0" />
+    <!-- Warp.Timer value that fires the warp (204 vanilla), the start of the "stopped too late" window (99 vanilla), its end for flight (220 vanilla) -->
+    <variable name="TimeFlash.RunFrames" value="204" />
+    <variable name="TimeFlash.MinFrames" value="99" />
+    <variable name="TimeFlash.LateFrames" value="220" />
+    <!-- DashOnly: only a peel-out / spindash starts the charge. Dash = the current run came from one, StartGate = value Warp.Timer must have to start (-1 never) -->
+    <variable name="TimeFlash.DashOnly" value="0" />
+    <variable name="TimeFlash.Dash" value="0" />
+    <variable name="TimeFlash.StartGate" value="0" />
+    <!-- Play the visual transition on gameplay warps -->
+    <variable name="TimeFlash.WarpTrans" value="1" />
   </variables>
 </game>
