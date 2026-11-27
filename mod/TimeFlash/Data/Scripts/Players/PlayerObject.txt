@@ -4582,6 +4582,10 @@ sub ObjectMain
 	if TimeFlash.Request > 0
 		CallFunction(TimeFlash_Swap)
 	end if
+	if TimeFlash.Refused > 0
+		TimeFlash.Refused = 0
+		PlaySfx(SFX_G_TIRED, false)	// swap refused (blocked state or no safe landing spot)
+	end if
 
 	// Only PC had access to debug mode, so here's a hack to prevent it on mobile
 	TempValue0 = false
