@@ -40,6 +40,7 @@ void TF_InitSettings()
         tfDebugSwap = atoi(e) != 0;
     if (tfDebugSwap)
         printf("TF: debug swap enabled (F1-F4 = Present/Past/Good Future/Bad Future)\n");
+    TF_TransInitSettings();
 }
 
 
@@ -69,11 +70,12 @@ static const char *TF_BossNear()
     return NULL;
 }
 
-void TF_HotkeyRequest(int request)
+void TF_HotkeyRequest(int request, bool transition)
 {
     // only while a stage is running normally
     if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
         return;
+    tfTransWanted = transition;
     int id = FindGlobal("TimeFlash.Request");
     if (id >= 0)
         globalVariables[id] = request;

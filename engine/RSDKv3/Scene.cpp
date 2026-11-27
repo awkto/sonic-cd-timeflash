@@ -186,8 +186,10 @@ static void ProcessStageLoad(void)
 #endif
     ResetBackgroundSettings();
 #if !RETRO_USE_ORIGINAL_CODE
-    if (!tfSwapLoading)
-        TF_PrepareAct(); // build the snapshots of the other periods of this act
+    if (!tfSwapLoading) {
+        TF_TransCancel(); // a normal stage load ends any transition
+        TF_PrepareAct();  // build the snapshots of the other periods of this act
+    }
     TF_ProfMark("actstart");
 #endif
     LoadStageFiles();
@@ -300,6 +302,10 @@ void ProcessStage(void)
                     tfFrameIsSwap = true;
                     tfSwapLoading = true;
                     TF_SaveCarryState();
+                    if (tfTransWanted)
+                        TF_TransBegin(); // the live state is still the old period here
+                    else
+                        TF_TransCancel();
                     ProcessStageLoad();
                     tfSwapLoading = false;
                     if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL) {
@@ -312,13 +318,17 @@ void ProcessStage(void)
                             tfSwapLoading = false;
                             TF_RestoreCarryState();
                             TF_SetRefused();
+                            TF_TransCancel();
                         }
                         TF_LogSwap((SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
                         // First update of the new stage (the timer was already advanced this frame)
                         ProcessObjects();
                     }
+                    else
+                        TF_TransCancel();
                 }
             }
+            tfTransWanted = false; // a transition request is only valid for the frame it was made in
 #endif
 
             if (cameraTarget > -1) {

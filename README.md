@@ -96,6 +96,34 @@ Known gaps: the vertical search can move him up to 400 px (the camera snaps to f
 not replayed (boundaries are the target period's start values, clamped to contain the player); a player standing on a moving platform or inside a
 loop/corkscrew is treated like any other position; Tails / 2P follower not handled; with `RSDK_SWAP_RELOAD=1` behaviour is the same (the check runs on the live layout).
 
+### Visual transition swap (issue #14)
+**Shift+F1-F4** (web: **5-8**) swap like F1-F4, but the old period stays visible for `TransitionFrames` frames (default 40)
+and the new one spreads through it. F1-F4 / 1-4 are still instant. **F6** (web **9**) cycles the effect, **F7** (web **0**) toggles live/frozen;
+the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds`,
+`TransitionFrames=40`, `TransitionLive=true`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`.
+- Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
+- **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
+  drawing data is copied (layouts of the active layers, parallax, chunk visuals, tileset pixels, palettes: about 0.8 MB, 0.15-0.65 ms).
+  Every transition frame, before each tile-layer slot of `DrawStageGFX`, the frame so far is copied into a ghost buffer and the
+  OLD period's layer of that slot is drawn into it (the SW layer functions read their data through `tfDraw`, which normally points at
+  the live globals). After the new layer is drawn, the masked pixels are taken from the ghost buffer. Objects are drawn between the
+  slots as usual, so sprites and the HUD always come from the new period and sit on top of both. Both periods scroll, parallax and
+  animate their BG scroll live; the old period's palette and animated tiles are frozen at the swap.
+- **Frozen mode**: the last pre-HUD frame of the old period is shifted by the camera movement and composited before the HUD.
+- Masks are anchored to the world (they move with the terrain). "Near Sonic" = distance to the segment from where he swapped to where he is now.
+  - `tiles`: 16x16 world tiles flip in a hashed order biased towards Sonic, each flashes when it flips.
+  - `dither`: 2x2-pixel Bayer dissolve with a soft front spreading from Sonic.
+  - `radial`: a circle grows from Sonic with a bright, sparkling rim.
+  - `blinds`: 16 px slats open from the middle, near Sonic first.
+- Cost on the 2 vCPU droplet: 1.0-2.3 ms extra per transition frame on average (tiles cheapest, blinds/dither most; single frames up to about 4 ms),
+  frozen mode 0.6-1.2 ms. The swap itself is unchanged (2.2-2.4 ms; the ghost copy adds 0.15-0.65 ms). Normal frames are unchanged
+  (median 5.37 ms vs 5.52-5.56 ms on main for the R11A swap test).
+- SW renderer only (the web build uses it); under the HW renderer or in HQ 3D modes the swap is instant.
+- Tests: `tests/r11a_trans.input`, `tests/r12a_trans.input`, `tests/trans_sheets.sh [styles] [live]` (contact sheet + GIF per style in `shots/issue14/`, via `tools/trans_sheet.py`).
+  `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's).
+  `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (5-8, 9 + toast, Shift+F3).
+  The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events.
+
 ## Web build (WebAssembly, issue #10)
 `tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:
 `tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'`). SDL2, ogg and vorbis come from Emscripten ports, the
@@ -105,7 +133,7 @@ skipped), and the Plus code is off. Output (plain static files):
   in IndexedDB (never uploaded). This is the build for GitHub Pages (#11).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, DebugSwap on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 swap period (F-keys are `preventDefault`ed by the page).
+- Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 swap period, 5-8 swap with a transition, 9 next effect, 0 live/frozen (F-keys are `preventDefault`ed by the page).
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - `tools/wasm-test.js` is the headless-Chrome check (puppeteer, SwiftShader) used for verification.

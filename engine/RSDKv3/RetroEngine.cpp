@@ -149,7 +149,7 @@ bool ProcessEvents()
 
                     case SDLK_F1:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(1);
+                            TF_HotkeyRequest(1, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
                             break;
                         }
                         if (Engine.devMenu) {
@@ -164,7 +164,7 @@ bool ProcessEvents()
 
                     case SDLK_F2:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(2);
+                            TF_HotkeyRequest(2, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
                             break;
                         }
                         if (Engine.devMenu) {
@@ -188,7 +188,7 @@ bool ProcessEvents()
 
                     case SDLK_F3:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(3);
+                            TF_HotkeyRequest(3, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
                             break;
                         }
                         if (Engine.devMenu) {
@@ -213,7 +213,7 @@ bool ProcessEvents()
 
                     case SDLK_F4:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(4);
+                            TF_HotkeyRequest(4, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
                             break;
                         }
                         Engine.isFullScreen ^= 1;
@@ -227,7 +227,23 @@ bool ProcessEvents()
                     case SDLK_3:
                     case SDLK_4:
                         if (tfDebugSwap)
-                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_1 + 1);
+                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_1 + 1, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
+                        break;
+                    // 5-8: the same swaps with a visual transition (#14), 9 = next transition style, 0 = live/frozen
+                    case SDLK_5:
+                    case SDLK_6:
+                    case SDLK_7:
+                    case SDLK_8:
+                        if (tfDebugSwap)
+                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_5 + 1, true);
+                        break;
+                    case SDLK_9:
+                        if (tfDebugSwap)
+                            TF_TransCycleStyle();
+                        break;
+                    case SDLK_0:
+                        if (tfDebugSwap)
+                            TF_TransToggleLive();
                         break;
 #endif
 
@@ -260,15 +276,32 @@ bool ProcessEvents()
 
 #if RETRO_PLATFORM == RETRO_OSX
                     case SDLK_F6:
+                        if (tfDebugSwap) {
+                            TF_TransCycleStyle();
+                            break;
+                        }
                         if (Engine.masterPaused)
                             Engine.frameStep = true;
                         break;
 
                     case SDLK_F7:
+                        if (tfDebugSwap) {
+                            TF_TransToggleLive();
+                            break;
+                        }
                         if (Engine.devMenu)
                             Engine.masterPaused ^= 1;
                         break;
 #else
+                    // TimeFlash transitions (#14): F6 = next transition style, F7 = live / frozen
+                    case SDLK_F6:
+                        if (tfDebugSwap)
+                            TF_TransCycleStyle();
+                        break;
+                    case SDLK_F7:
+                        if (tfDebugSwap)
+                            TF_TransToggleLive();
+                        break;
                     case SDLK_F11:
                     case SDLK_INSERT:
                         if (Engine.masterPaused)
