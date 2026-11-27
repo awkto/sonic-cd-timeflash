@@ -75,6 +75,7 @@ void TF_InitSettings()
         printf("TF: gameplay warp enabled: mode=%s runframes=%d dashonly=%d transition=%d\n", mode == 1 ? "gameplay" : "both", tfRunFrames,
                tfDashOnly, tfWarpTrans);
     TF_TransInitSettings();
+    TF_MusicInitSettings();
 }
 
 // Script globals the player/post scripts read. Written at the start of every stage load (the globals are initialised from
@@ -101,6 +102,12 @@ void TF_PushGlobals()
         int id = FindGlobal(e.n);
         if (id >= 0)
             globalVariables[id] = e.v;
+    }
+    // test aid: RSDK_SOUNDTRACK=jp|us picks the JP/EU (0) or US (1) soundtrack (normally the options menu / save file decides)
+    if (const char *st = getenv("RSDK_SOUNDTRACK")) {
+        int id = FindGlobal("Options.Soundtrack");
+        if (id >= 0)
+            globalVariables[id] = !strcasecmp(st, "us") || !strcmp(st, "1");
     }
 }
 
@@ -712,6 +719,12 @@ static void MusicPrefetch()
         CloseFile();
         tfMusicBytes += m.size;
         tfMusic.push_back(m);
+        if (const char *ex = getenv("RSDK_MUSIC_EXPORT")) { // analysis aid: write the ogg to <dir>/<US|JP>_<name> (never commit the output)
+            char path[0x200];
+            const char *tag = strstr(n, "/JP/") ? "JP_" : strstr(n, "/US/") ? "US_" : "";
+            snprintf(path, sizeof(path), "%s/%s%s", ex, tag, strrchr(n, '/') + 1);
+            if (FILE *f = fopen(path, "wb")) { fwrite(m.data, 1, m.size, f); fclose(f); }
+        }
     }
 }
 

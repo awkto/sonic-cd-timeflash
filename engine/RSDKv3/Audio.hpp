@@ -11,8 +11,15 @@
 
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
 
+#if RETRO_USING_SDL2
+// The device is opened with SDL_OpenAudioDevice(), so SDL_LockAudio() (which only guards the legacy device 1) would lock nothing.
+extern SDL_AudioDeviceID audioDevice;
+#define LockAudioDevice()   SDL_LockAudioDevice(audioDevice)
+#define UnlockAudioDevice() SDL_UnlockAudioDevice(audioDevice)
+#else
 #define LockAudioDevice()   SDL_LockAudio()
 #define UnlockAudioDevice() SDL_UnlockAudio()
+#endif
 
 #else
 #define LockAudioDevice()   ;
@@ -149,6 +156,20 @@ extern char stageSfxNames[SFX_COUNT][0x40];
 void SetSfxName(const char *sfxName, int sfxID, bool global);
 #endif
 
+#if !RETRO_USE_ORIGINAL_CODE
+// TimeFlash music continuity (issue #7), see Audio.cpp
+enum { TF_MUSIC_RESTART = 0, TF_MUSIC_SEEK = 1, TF_MUSIC_CROSSFADE = 2 };
+extern int tfMusicSync;         // effective mode (settings.ini MusicSync, RSDK_MUSIC_SYNC)
+extern int tfMusicFadeMs;       // crossfade length (MusicFadeMs, RSDK_MUSIC_FADE_MS)
+extern char tfMusicSyncCfg[0x20]; // settings.ini values (written back unchanged)
+extern int tfMusicFadeMsCfg;
+void TF_MusicInitSettings();
+void TF_MusicSwapCommit();      // after a swap succeeded: runs the PlayMusic the arrival script asked for, synced to the old track
+void TF_MusicStageLoad();       // a normal (non-swap) stage load: forget swap state
+void TF_MusicService();         // once per frame on the main thread: frees a finished crossfade stream, closes the dump
+void TF_AudioDumpClose();
+#endif
+
 void LoadMusic();
 void SetMusicTrack(char *filePath, byte trackID, bool loop, uint loopPoint);
 bool PlayMusic(int track);
@@ -229,6 +250,9 @@ inline void ReleaseStageSfx()
 
 inline void ReleaseAudioDevice()
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_AudioDumpClose();
+#endif
     StopMusic();
     StopAllSfx();
     ReleaseStageSfx();

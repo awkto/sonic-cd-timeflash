@@ -446,6 +446,9 @@ void InitUserdata()
         ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
         ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
         ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
+        ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
+        ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
+        ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
         ini.Write(buffer, false);
     }
     else {
@@ -470,6 +473,10 @@ void InitUserdata()
             tfTransFramesCfg = 40;
         if (!ini.GetBool("TimeFlash", "TransitionLive", &tfTransLiveCfg))
             tfTransLiveCfg = true;
+        if (!ini.GetString("TimeFlash", "MusicSync", tfMusicSyncCfg))
+            StrCopy(tfMusicSyncCfg, "crossfade");
+        if (!ini.GetInteger("TimeFlash", "MusicFadeMs", &tfMusicFadeMsCfg))
+            tfMusicFadeMsCfg = 300;
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
@@ -916,6 +923,9 @@ void WriteSettings()
     ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
     ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
     ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
+    ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
+    ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
+    ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
     ini.Write(buffer, false);
 }
 

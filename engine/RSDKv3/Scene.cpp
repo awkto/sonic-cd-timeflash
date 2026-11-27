@@ -191,6 +191,7 @@ static void ProcessStageLoad(void)
 #if !RETRO_USE_ORIGINAL_CODE
     if (!tfSwapLoading) {
         TF_TransCancel(); // a normal stage load ends any transition
+        TF_MusicStageLoad();
         TF_PrepareAct();  // build the snapshots of the other periods of this act
     }
     TF_ProfMark("actstart");
@@ -324,6 +325,7 @@ void ProcessStage(void)
                             TF_TransCancel();
                         }
                         TF_LogSwap((SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
+                        TF_MusicSwapCommit(); // new period's track at the old track's position (after a refused swap: no-op)
                         // First update of the new stage (the timer was already advanced this frame)
                         ProcessObjects();
                     }

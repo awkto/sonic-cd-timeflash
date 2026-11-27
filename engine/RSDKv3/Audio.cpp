@@ -28,6 +28,241 @@ StreamInfo *streamInfoPtr = NULL;
 
 int currentMusicTrack = -1;
 
+#if !RETRO_USE_ORIGINAL_CODE
+// ---------------------------------------------------------------------------------------------------------------------
+// TimeFlash music continuity (issue #7)
+//
+// Each period has its own version of the zone theme (track 0). While a swap is loading, the arrival script's PlayMusic() is
+// only recorded (tfPendingTrack); once the swap is known to have succeeded (TF_MusicSwapCommit) the new track is opened and
+// started at the old track's play position instead of at 0:
+//   position = old decoder position minus what is still queued in the SDL stream (= what has actually been mixed), in seconds;
+//   new position = the same time offset in the new track; if that is past the end of the new track it wraps into the new
+//   track's own loop region (loopPoint + (pos - loopPoint) mod (length - loopPoint)). Playback then loops with the new
+//   track's own loop point as usual.
+// The ogg bytes of every period are already in memory (TF_MusicCached), so the open + ov_pcm_seek is a memory operation.
+// Modes: seek = hard cut at the matched position, crossfade = the old stream keeps playing for MusicFadeMs while the new
+// one fades in (equal power), restart = vanilla (new track from 0).
+// Jingles (anything but track 0: invincibility, speed shoes, boss, game over, act clear) are never replaced by a swap; when a
+// swap happens during one, the stage track resumes after it in the new period's version, at the position the stage music
+// would have reached (the time spent in the jingle is added).
+// Threading: the main thread does all of this inside LockAudioDevice(); the audio callback only reads the crossfade state
+// and advances its progress counter. Nothing here creates a thread (the web build runs the same code).
+// ---------------------------------------------------------------------------------------------------------------------
+int tfMusicSync        = TF_MUSIC_CROSSFADE;
+int tfMusicFadeMs      = 300;
+char tfMusicSyncCfg[0x20] = "crossfade";
+int tfMusicFadeMsCfg   = 300;
+
+static int tfPendingTrack = -1;
+static double tfSeekSec   = -1;    // request for the next LoadMusic: start at this time offset (mapped into the new track)
+static bool tfXfWant      = false; // request for the next LoadMusic: crossfade from the stream that is playing now
+static bool tfJingleSwap  = false; // a swap happened while a jingle was playing
+static struct {
+    bool valid;
+    double sec;
+    Uint32 ticks;
+} tfResume; // stage-track position when the current jingle started
+static char tfCurFile[0x40]; // file of the stream that is currently active
+static struct {
+    bool active, finished, eof;
+    int slot;
+    long long done, total;
+} tfXf = { false, false, false, 0, 0, 0 };
+static bool tfSfxMute = false;
+static float tfGainA = 1.0f, tfGainB = 1.0f; // gain ramp applied to the active stream for the current mix chunk
+static struct { // what the last LoadMusic did (for the swap log line)
+    double seekedSec, seekMs, loadMs, newSec;
+    long long seekedSmp;
+    long long total;
+    unsigned loop;
+    bool seeked;
+} tfLast;
+
+static FILE *tfDump           = NULL;
+static bool tfDumpTried       = false;
+static long long tfDumpFrames = 0;
+
+static inline double MusNowMs() { return SDL_GetPerformanceCounter() * 1000.0 / SDL_GetPerformanceFrequency(); }
+
+void TF_MusicInitSettings()
+{
+    int mode = !strcasecmp(tfMusicSyncCfg, "restart") ? TF_MUSIC_RESTART : !strcasecmp(tfMusicSyncCfg, "seek") ? TF_MUSIC_SEEK : TF_MUSIC_CROSSFADE;
+    const char *e = getenv("RSDK_MUSIC_SYNC");
+    if (e)
+        mode = !strcasecmp(e, "restart") ? TF_MUSIC_RESTART : !strcasecmp(e, "seek") ? TF_MUSIC_SEEK : TF_MUSIC_CROSSFADE;
+    tfMusicSync   = mode;
+    tfMusicFadeMs = tfMusicFadeMsCfg;
+    e             = getenv("RSDK_MUSIC_FADE_MS");
+    if (e)
+        tfMusicFadeMs = atoi(e);
+    if (tfMusicFadeMs < 0)
+        tfMusicFadeMs = 0;
+    if (tfMusicFadeMs > 5000)
+        tfMusicFadeMs = 5000;
+    e = getenv("RSDK_SFX_MUTE"); // test aid: 1 = mix no sound effects, so an audio dump contains only music
+    tfSfxMute = e && atoi(e);
+    if (tfSwapOn)
+        printf("TF: music sync: %s (fade %d ms)\n", mode == TF_MUSIC_RESTART ? "restart" : mode == TF_MUSIC_SEEK ? "seek" : "crossfade", tfMusicFadeMs);
+}
+
+// Play position of the active stream in seconds: decoder position minus the audio still queued in the SDL stream (the part the
+// decoder has produced but the mixer has not consumed yet). Caller holds the audio lock.
+static bool TF_MusicNowSec(double &sec)
+{
+    if (!streamInfoPtr || !streamFilePtr || !streamFilePtr->buffer || !streamInfoPtr->loaded || !streamInfoPtr->vorbisFile.vi)
+        return false;
+    OggVorbis_File *vf = &streamInfoPtr->vorbisFile;
+    double rate        = (double)vf->vi->rate;
+    double lead        = 0;
+#if RETRO_USING_SDL2
+    if (streamInfoPtr->stream && audioDeviceFormat.freq && audioDeviceFormat.channels)
+        lead = (double)SDL_AudioStreamAvailable(streamInfoPtr->stream) / (audioDeviceFormat.channels * 2) / audioDeviceFormat.freq;
+#endif
+    sec = (double)ov_pcm_tell(vf) / rate - lead;
+    if (sec < 0) { // the decoder has just wrapped around the loop point: the queued tail belongs to the end of the track
+        if (streamInfoPtr->trackLoop) {
+            double len = (double)ov_pcm_total(vf, -1) / rate;
+            sec += len - (double)streamInfoPtr->loopPoint / rate;
+        }
+        if (sec < 0)
+            sec = 0;
+    }
+    return true;
+}
+
+static ogg_int64_t TF_MusicMapPos(double sec, OggVorbis_File *vf, bool loop, uint loopPoint)
+{
+    ogg_int64_t n = ov_pcm_total(vf, -1);
+    ogg_int64_t p = (ogg_int64_t)(sec * vf->vi->rate + 0.5);
+    if (p < 0)
+        p = 0;
+    if (n > 0 && p >= n) {
+        if (loop && loopPoint < n)
+            p = loopPoint + (p - loopPoint) % (n - loopPoint);
+        else
+            p = 0;
+    }
+    return p;
+}
+
+static void TF_MusicFreeSlot(int i)
+{
+    LockAudioDevice();
+#if RETRO_USING_SDL2
+    if (streamInfo[i].stream)
+        SDL_FreeAudioStream(streamInfo[i].stream);
+    streamInfo[i].stream = nullptr;
+#endif
+    ov_clear(&streamInfo[i].vorbisFile);
+    if (streamFile[i].buffer && !TF_MusicRelease(streamFile[i].buffer))
+        free(streamFile[i].buffer);
+    streamFile[i].buffer   = NULL;
+    streamFile[i].fileSize = 0;
+    streamInfo[i].loaded   = false;
+    UnlockAudioDevice();
+}
+
+#if RETRO_USING_SDL2
+// The old stream during a crossfade: decoded and mixed like the main one, with its own gain ramp (audio thread)
+static void TF_MusicMixFade(Sint32 *dst, size_t bytes_wanted, float g0, float g1)
+{
+    StreamInfo *si = &streamInfo[tfXf.slot];
+    if (tfXf.eof || !si->stream || !si->loaded)
+        return;
+    while (SDL_AudioStreamAvailable(si->stream) < bytes_wanted) {
+        long n = ov_read(&si->vorbisFile, (char *)si->buffer, sizeof(si->buffer), 0, 2, 1, &si->vorbBitstream);
+        if (n == 0) {
+            if (si->trackLoop) {
+                ov_pcm_seek(&si->vorbisFile, si->loopPoint);
+                continue;
+            }
+            tfXf.eof = true;
+            break;
+        }
+        if (n < 0 || SDL_AudioStreamPut(si->stream, si->buffer, (int)n) == -1) {
+            tfXf.eof = true;
+            break;
+        }
+    }
+    int got = SDL_AudioStreamGet(si->stream, si->buffer, (int)bytes_wanted);
+    if (got > 0) {
+        int cnt = got / (int)sizeof(Sint16);
+        for (int i = 0; i < cnt; ++i)
+            si->buffer[i] = (Sint16)(si->buffer[i] * (g0 + (g1 - g0) * i / cnt));
+        ProcessAudioMixing(dst, si->buffer, cnt, (bgmVolume * masterVolume) / MAX_VOLUME, 0);
+    }
+}
+#endif
+
+void TF_MusicStageLoad()
+{
+    tfPendingTrack = -1;
+    tfSeekSec      = -1;
+    tfXfWant       = false;
+    tfJingleSwap   = false;
+    tfResume.valid = false;
+}
+
+void TF_MusicService()
+{
+    if (tfXf.finished) {
+        LockAudioDevice();
+        if (tfXf.finished) {
+            tfXf.finished = false;
+            if (!tfXf.active)
+                TF_MusicFreeSlot(tfXf.slot);
+        }
+        UnlockAudioDevice();
+    }
+}
+
+void TF_AudioDumpClose()
+{
+    if (tfDump) {
+        fclose(tfDump);
+        tfDump = NULL;
+    }
+}
+
+static void TF_AudioDumpHeader()
+{
+    unsigned dataBytes = (unsigned)(tfDumpFrames * 4);
+    unsigned freq      = audioDeviceFormat.freq;
+    unsigned char h[44] = { 'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 16, 0, 'd', 'a', 't', 'a', 0, 0, 0, 0 };
+    unsigned riff      = 36 + dataBytes, br = freq * 4;
+    memcpy(h + 4, &riff, 4);
+    memcpy(h + 24, &freq, 4);
+    memcpy(h + 28, &br, 4);
+    memcpy(h + 40, &dataBytes, 4);
+    long pos = ftell(tfDump);
+    fseek(tfDump, 0, SEEK_SET);
+    fwrite(h, 1, 44, tfDump);
+    fseek(tfDump, pos, SEEK_SET);
+    fflush(tfDump);
+}
+
+// RSDK_AUDIO_DUMP=path: tap of the final mixed output (what is handed to the device), stereo s16 WAV
+static void TF_AudioDumpWrite(const Sint16 *buf, size_t samples)
+{
+    if (!tfDump) {
+        if (tfDumpTried)
+            return;
+        tfDumpTried     = true;
+        const char *path = getenv("RSDK_AUDIO_DUMP");
+        if (!path || !path[0] || audioDeviceFormat.format != AUDIO_S16SYS || audioDeviceFormat.channels != 2)
+            return;
+        tfDump = fopen(path, "wb");
+        if (!tfDump)
+            return;
+        unsigned char zero[44] = { 0 };
+        fwrite(zero, 1, 44, tfDump);
+        printf("TF: audio dump -> %s (%d Hz)\n", path, audioDeviceFormat.freq);
+    }
+    fwrite(buf, sizeof(Sint16), samples, tfDump);
+    tfDumpFrames += samples / 2;
+}
+#endif
+
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
 SDL_AudioSpec audioDeviceFormat;
 
@@ -60,9 +295,16 @@ int InitAudioPlayback()
         audioEnabled = true;
         SDL_PauseAudioDevice(audioDevice, 0);
         PrintLog("Opened audio device: %d", audioDevice);
+#if !RETRO_USE_ORIGINAL_CODE
+        printf("Audio: opened device %d: %d Hz, %d ch, format 0x%x, %d samples\n", (int)audioDevice, audioDeviceFormat.freq, audioDeviceFormat.channels,
+               audioDeviceFormat.format, audioDeviceFormat.samples);
+#endif
     }
     else {
         PrintLog("Unable to open audio device: %s", SDL_GetError());
+#if !RETRO_USE_ORIGINAL_CODE
+        printf("Audio: unable to open audio device: %s\n", SDL_GetError());
+#endif
         audioEnabled = false;
         return true; // no audio but game wont crash now
     }
@@ -250,8 +492,16 @@ void ProcessMusicStream(Sint32 *stream, size_t bytes_wanted)
             if (bytes_done == -1) {
                 return;
             }
-            if (bytes_done != 0)
+            if (bytes_done != 0) {
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfGainA != 1.0f || tfGainB != 1.0f) { // crossfade: fade-in ramp over this chunk
+                    int cnt = bytes_done / (int)sizeof(Sint16);
+                    for (int i = 0; i < cnt; ++i)
+                        streamInfoPtr->buffer[i] = (Sint16)(streamInfoPtr->buffer[i] * (tfGainA + (tfGainB - tfGainA) * i / cnt));
+                }
+#endif
                 ProcessAudioMixing(stream, streamInfoPtr->buffer, bytes_done / sizeof(Sint16), (bgmVolume * masterVolume) / MAX_VOLUME, 0);
+            }
 #endif
 
 #if RETRO_USING_SDL1
@@ -337,7 +587,35 @@ void ProcessAudioPlayback(void *userdata, Uint8 *stream, int len)
         const size_t samples_to_do = (samples_remaining < MIX_BUFFER_SAMPLES) ? samples_remaining : MIX_BUFFER_SAMPLES;
 
         // Mix music
+#if !RETRO_USE_ORIGINAL_CODE && RETRO_USING_SDL2
+        float xfOut0 = 0, xfOut1 = 0;
+        bool xfOn    = tfXf.active;
+        long long xfFrames = samples_to_do / 2;
+        if (xfOn) {
+            double t0 = tfXf.total ? (double)tfXf.done / tfXf.total : 1.0;
+            double t1 = tfXf.total ? (double)(tfXf.done + xfFrames) / tfXf.total : 1.0;
+            if (t0 > 1.0) t0 = 1.0;
+            if (t1 > 1.0) t1 = 1.0;
+            tfGainA = (float)sin(t0 * 1.5707963);
+            tfGainB = (float)sin(t1 * 1.5707963);
+            xfOut0  = (float)cos(t0 * 1.5707963);
+            xfOut1  = (float)cos(t1 * 1.5707963);
+        }
+        else
+            tfGainA = tfGainB = 1.0f;
+#endif
         ProcessMusicStream(mix_buffer, samples_to_do * sizeof(Sint16));
+#if !RETRO_USE_ORIGINAL_CODE && RETRO_USING_SDL2
+        if (xfOn) {
+            TF_MusicMixFade(mix_buffer, samples_to_do * sizeof(Sint16), xfOut0, xfOut1);
+            tfXf.done += xfFrames;
+            if (tfXf.done >= tfXf.total) {
+                tfXf.active   = false;
+                tfXf.finished = true; // the main thread frees the stream (TF_MusicService)
+                tfGainA = tfGainB = 1.0f;
+            }
+        }
+#endif
 
 #if RETRO_USING_SDL2
         // Process music being played by a ogv video
@@ -461,7 +739,10 @@ void ProcessAudioPlayback(void *userdata, Uint8 *stream, int len)
                 }
 
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
-                ProcessAudioMixing(mix_buffer, buffer, (int)samples_done, sfxVolume, sfx->pan);
+#if !RETRO_USE_ORIGINAL_CODE
+                if (!tfSfxMute)
+#endif
+                    ProcessAudioMixing(mix_buffer, buffer, (int)samples_done, sfxVolume, sfx->pan);
 #endif
             }
         }
@@ -481,8 +762,15 @@ void ProcessAudioPlayback(void *userdata, Uint8 *stream, int len)
                 *output_buffer++ = sample;
         }
 
+#if !RETRO_USE_ORIGINAL_CODE
+        TF_AudioDumpWrite(output_buffer - samples_to_do, samples_to_do);
+#endif
         samples_remaining -= samples_to_do;
     }
+#if !RETRO_USE_ORIGINAL_CODE
+    if (tfDump)
+        TF_AudioDumpHeader();
+#endif
 }
 
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
@@ -558,6 +846,22 @@ void LoadMusic()
 
     LockAudioDevice();
 
+#if !RETRO_USE_ORIGINAL_CODE
+    double tfT0       = MusNowMs();
+    int tfPrevIndex   = (currentStreamIndex + STREAMFILE_COUNT - 1) % STREAMFILE_COUNT;
+    bool tfCanFade    = false;
+    memset(&tfLast, 0, sizeof(tfLast));
+#if RETRO_USING_SDL2
+    // the stream that is playing now is the crossfade source; the slot about to be reused may still hold an older fade stream
+    tfCanFade = tfXfWant && streamInfoPtr == &streamInfo[tfPrevIndex] && streamInfo[tfPrevIndex].loaded && streamInfo[tfPrevIndex].stream
+                && tfMusicFadeMs > 0;
+    if (tfXf.slot == currentStreamIndex) {
+        tfXf.active   = false;
+        tfXf.finished = false;
+    }
+#endif
+#endif
+
     if (streamFile[currentStreamIndex].fileSize > 0)
         FreeMusInfo();
 
@@ -594,6 +898,24 @@ void LoadMusic()
             strmInfo->vorbBitstream = -1;
             strmInfo->vorbisFile.vi = ov_info(&strmInfo->vorbisFile, -1);
 
+#if !RETRO_USE_ORIGINAL_CODE
+            tfLast.total = (long long)ov_pcm_total(&strmInfo->vorbisFile, -1);
+            tfLast.loop  = musicTracks[currentMusicTrack].trackLoop ? musicTracks[currentMusicTrack].loopPoint : 0;
+            tfLast.newSec = tfLast.total / (double)strmInfo->vorbisFile.vi->rate;
+            if (tfSeekSec >= 0) {
+                // start where the previous track was (see the comment at the top of this section)
+                double ts       = MusNowMs();
+                ogg_int64_t pos = TF_MusicMapPos(tfSeekSec, &strmInfo->vorbisFile, musicTracks[currentMusicTrack].trackLoop,
+                                                 musicTracks[currentMusicTrack].loopPoint);
+                if (pos > 0 && ov_pcm_seek(&strmInfo->vorbisFile, pos) == 0) {
+                    tfLast.seeked     = true;
+                    tfLast.seekedSmp  = pos;
+                    tfLast.seekedSec  = pos / (double)strmInfo->vorbisFile.vi->rate;
+                }
+                tfLast.seekMs = MusNowMs() - ts;
+            }
+#endif
+
 #if RETRO_USING_SDL2
             strmInfo->stream = SDL_NewAudioStream(AUDIO_S16, strmInfo->vorbisFile.vi->channels, (int)strmInfo->vorbisFile.vi->rate,
                                                   audioDeviceFormat.format, audioDeviceFormat.channels, audioDeviceFormat.freq);
@@ -614,6 +936,22 @@ void LoadMusic()
             strmInfo->trackLoop = musicTracks[currentMusicTrack].trackLoop;
             strmInfo->loopPoint = musicTracks[currentMusicTrack].loopPoint;
             strmInfo->loaded    = true;
+#if !RETRO_USE_ORIGINAL_CODE
+            StrCopy(tfCurFile, musicTracks[currentMusicTrack].fileName);
+            if (tfSwapOn)
+                printf("TF: music load: %s track %d starts at %lld smp (%.1f ms) fade=%d audio_frame=%lld\n", tfCurFile, currentMusicTrack, tfLast.seeked ? tfLast.seekedSmp : 0LL,
+                       tfLast.seeked ? tfLast.seekedSec * 1000.0 : 0.0, tfCanFade ? 1 : 0, tfDumpFrames);
+            if (tfCanFade) { // the old stream keeps playing underneath for the fade length
+                tfXf.slot     = tfPrevIndex;
+                tfXf.done     = 0;
+                tfXf.total    = (long long)tfMusicFadeMs * audioDeviceFormat.freq / 1000;
+                tfXf.eof      = false;
+                tfXf.finished = false;
+                tfXf.active   = tfXf.total > 0;
+            }
+            else
+                tfGainA = tfGainB = 1.0f;
+#endif
             streamFilePtr       = &streamFile[currentStreamIndex];
             streamInfoPtr       = &streamInfo[currentStreamIndex];
             currentMusicTrack   = -1;
@@ -634,6 +972,11 @@ void LoadMusic()
     else {
         musicStatus = MUSIC_STOPPED;
     }
+#if !RETRO_USE_ORIGINAL_CODE
+    tfSeekSec     = -1;
+    tfXfWant      = false;
+    tfLast.loadMs = MusNowMs() - tfT0;
+#endif
     UnlockAudioDevice();
 }
 
@@ -660,6 +1003,33 @@ bool PlayMusic(int track)
 #endif
 
     if (musicTracks[track].fileName[0]) {
+#if !RETRO_USE_ORIGINAL_CODE
+        if (tfSwapLoading && tfMusicSync != TF_MUSIC_RESTART) {
+            tfPendingTrack = track; // decided in TF_MusicSwapCommit once the swap has succeeded
+            return true;
+        }
+        if (tfMusicSync != TF_MUSIC_RESTART) {
+            LockAudioDevice();
+            double now;
+            if (track != 0 && trackID == 0 && musicStatus == MUSIC_PLAYING && TF_MusicNowSec(now)) {
+                // a jingle starts over the stage track: remember where the stage track was
+                tfResume.valid = true;
+                tfResume.sec   = now;
+                tfResume.ticks = SDL_GetTicks();
+                tfJingleSwap   = false;
+            }
+            else if (track == 0 && tfJingleSwap && tfResume.valid && (trackID == 2 || trackID == 3)) {
+                // the jingle ended after a swap happened during it: the stage track continues where it would be by now
+                tfSeekSec = tfResume.sec + (SDL_GetTicks() - tfResume.ticks) / 1000.0;
+                printf("TF: music: jingle (track %d) over after a swap, stage track resumes at %.0f ms\n", trackID, tfSeekSec * 1000.0);
+            }
+            if (track == 0) {
+                tfResume.valid = false;
+                tfJingleSwap   = false;
+            }
+            UnlockAudioDevice();
+        }
+#endif
         if (musicStatus != MUSIC_LOADING) {
             currentMusicTrack = track;
             musicStatus       = MUSIC_LOADING;
@@ -675,6 +1045,56 @@ bool PlayMusic(int track)
     }
     return false;
 }
+
+#if !RETRO_USE_ORIGINAL_CODE
+void TF_MusicSwapCommit()
+{
+    int track      = tfPendingTrack;
+    tfPendingTrack = -1;
+    if (track < 0 || tfMusicSync == TF_MUSIC_RESTART)
+        return;
+    double t0 = MusNowMs();
+    LockAudioDevice();
+    bool playing = audioEnabled && (musicStatus == MUSIC_PLAYING || musicStatus == MUSIC_PAUSED) && streamInfoPtr && streamInfoPtr->loaded
+                   && streamFilePtr && streamFilePtr->buffer;
+    char oldFile[0x40];
+    StrCopy(oldFile, tfCurFile);
+    int oldTrack = trackID;
+    double oldSec = 0;
+    bool haveOld  = playing && TF_MusicNowSec(oldSec);
+    long long oldSmp = haveOld ? (long long)(oldSec * streamInfoPtr->vorbisFile.vi->rate + 0.5) : 0;
+    long long audioFrame = tfDumpFrames;
+    if (playing && oldTrack != 0 && oldTrack != -1) {
+        // a jingle is playing (invincibility, speed shoes, boss, game over...): leave it alone, whatever the arrival script asked for
+        tfJingleSwap = true;
+        printf("TF: music swap: jingle track %d (%s) at %.0f ms keeps playing, requested track %d ignored; stage track resumes in the new period after it audio_frame=%lld\n",
+               oldTrack, oldFile, oldSec * 1000.0, track, audioFrame);
+        UnlockAudioDevice();
+        return;
+    }
+    if (playing && track == 0 && !strcmp(oldFile, musicTracks[0].fileName)) {
+        printf("TF: music swap: same file %s keeps playing at %.0f ms\n", oldFile, oldSec * 1000.0);
+        UnlockAudioDevice();
+        return;
+    }
+    if (playing && track == 0 && haveOld) {
+        tfSeekSec = oldSec;
+        tfXfWant  = tfMusicSync == TF_MUSIC_CROSSFADE;
+    }
+    PlayMusic(track);
+    double totalMs = MusNowMs() - t0;
+    if (haveOld && track == 0)
+        printf("TF: music swap: old=%s track %d pos=%.1f ms -> new=%s pos=%.1f ms (len %.0f ms, loop %u smp) mode=%s%s seek=%.3f ms load=%.3f ms total=%.3f ms audio_frame=%lld old_smp=%lld new_smp=%lld\n",
+               oldFile, oldTrack, oldSec * 1000.0, tfCurFile, tfLast.seekedSec * 1000.0, tfLast.newSec * 1000.0, tfLast.loop,
+               tfMusicSync == TF_MUSIC_CROSSFADE ? "crossfade" : "seek", tfLast.seeked ? "" : " (seek failed: restarted)", tfLast.seekMs, tfLast.loadMs,
+               totalMs, audioFrame, oldSmp, tfLast.seekedSmp);
+    else
+        printf("TF: music swap: old=%s track %d -> new=%s track %d (no sync: %s) load=%.3f ms audio_frame=%lld\n", playing ? oldFile : "(none)", oldTrack,
+               tfCurFile, track, playing ? "not the stage track" : "nothing was playing", tfLast.loadMs, audioFrame);
+    fflush(stdout);
+    UnlockAudioDevice();
+}
+#endif
 
 void LoadSfx(char *filePath, byte sfxID)
 {
