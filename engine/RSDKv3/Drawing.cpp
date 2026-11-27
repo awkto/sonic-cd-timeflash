@@ -110,7 +110,15 @@ int InitRenderDevice()
            1); // This is a workaround to eliminate audio delay, since we use SDL 2.28 (as of this commit this is coming from.)
                // This could be resolved by properly updating SDL to 2.32.10, but that'd involve updating a lot of app related files.
 #endif
-    SDL_Init(SDL_INIT_EVERYTHING);
+    if (SDL_Init(SDL_INIT_EVERYTHING) < 0) {
+#if !RETRO_USE_ORIGINAL_CODE
+        printf("SDL_Init(EVERYTHING) failed: %s (audio initialised: %d)\n", SDL_GetError(), SDL_WasInit(SDL_INIT_AUDIO) != 0);
+#endif
+    }
+#if !RETRO_USE_ORIGINAL_CODE
+    if (!SDL_WasInit(SDL_INIT_AUDIO))
+        SDL_InitSubSystem(SDL_INIT_AUDIO); // a failing joystick/haptic/sensor subsystem must not take the audio down with it
+#endif
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, Engine.vsync ? "1" : "0");

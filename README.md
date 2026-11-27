@@ -70,7 +70,42 @@ A swap restores that with memcpy and still runs `ProcessStartupObjects` live (it
 - The run log has `TF: prof ...` (per-phase ms of every load) and, at exit, `TF: frametime ...` (swap frame vs neighbours).
 Limits: snapshots are of the freshly loaded state, so runtime edits made by scripts (tiles, palette, layouts) in the period you left
 are not carried over; they are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
-runs on every swap (not measured on the droplet, which has no GPU). Music still restarts (issue #7).
+runs on every swap (not measured on the droplet, which has no GPU). Music continuity: see "Music continuity across swaps" (issue #7).
+
+### Music continuity across swaps (issue #7)
+`[TimeFlash] MusicSync=crossfade|seek|restart` (default `crossfade`) and `MusicFadeMs=300` (env `RSDK_MUSIC_SYNC`, `RSDK_MUSIC_FADE_MS`); shipped in all three ini files.
+- `restart`: vanilla (the new period's track starts from 0). `seek`: the new period's track starts at the position the old one had reached, hard cut.
+  `crossfade`: the same, and the old stream keeps playing underneath while the new one fades in (equal power, `MusicFadeMs`, starting on the swap
+  frame, so it overlaps the start of a visual transition). Crossfade is the default because the four themes are not beat-aligned (below): a hard cut between
+  unrelated waveforms clicks, a 300 ms blend does not.
+- Where it hooks in: stage scripts call `SetMusicTrack(file, 0, loopPoint)` during `ProcessStartupObjects` and `TimeFlash_Arrive` calls `PlayMusic`. During a
+  swap load the engine only records that request (`PlayMusic` in `Audio.cpp`); `TF_MusicSwapCommit` runs it after the swap (and the spawn check) succeeded, so a
+  refused swap never touches the music. Snapshots already hold the ogg bytes of every period (`TF_MusicCached`), so there is no file read.
+- Position mapping: **same time offset**. Position = the old stream's decoder position minus the audio still queued in its SDL stream (what has really been
+  mixed), in seconds; the new track is opened and `ov_pcm_seek`ed to the same offset; if that is beyond the new track's length it wraps into the new track's
+  own loop region (`loopPoint + (pos - loopPoint) mod (length - loopPoint)`), and it loops with its own loop point afterwards. Proportional mapping was rejected:
+  the lengths differ (R11 JP: A 113.1 s, B 92.3 s, C 85.5 s, D 88.9 s; US: 112.7/92.3/81.5/95.6 s, loop points differ too), so it would skew the clock by up to 25 %,
+  and the same offset keeps the elapsed time of the song.
+- Tempo check (`tests/music_tempo.py`, onset-envelope autocorrelation, JP set): the periods are not bar-aligned (Present ~139 bpm, Past ~118, Good Future ~187/2,
+  Bad Future ~139 estimated; onset correlation with the Present at the same offset ~0), so the position is time-continuous, not beat-continuous. Only the US Present
+  and Bad Future tracks come within a few 10 ms of each other. A beat-snapping step would need per-track tempo/phase tables (not done).
+- Jingles (invincibility, speed shoes, boss, game over, zone clear = every track except 0) are never replaced by a swap: the arrival script's `PlayMusic` is ignored
+  while one plays, so `Music.CurrentTrack` stays and the player script's own end-of-power-up `PlayMusic(0)` loads the stage track of the new period. That load starts at
+  the position the stage track would have reached by then (position when the jingle started + wall time in the jingle), only after a swap happened during the jingle;
+  otherwise vanilla behaviour (from 0).
+- Threading: the main thread does the open/seek/crossfade set-up inside `LockAudioDevice()`; the audio callback only mixes (the old stream decodes in the callback
+  like the main one) and advances the fade counter; the main thread frees the faded-out stream (`TF_MusicService`, once per frame). No threads are created, the web build runs the same code.
+  Note: `LockAudioDevice()` used `SDL_LockAudio()`, which does nothing for a device opened with `SDL_OpenAudioDevice()` (a stage load could race the callback, and the swap's
+  `MUSIC_LOADING` state produced up to 46 ms of silence); it now locks the real device.
+- Cost: `ov_open` + `ov_pcm_seek` on the in-memory ogg is about 0.6-1.0 ms (seek) and 0.8-1.2 ms for the whole music swap on the 2 vCPU droplet; it is logged on every swap:
+  `TF: music swap: old=... pos=... ms -> new=... pos=... ms ... seek=0.7 ms load=... audio_frame=...`.
+- Audio verification, no sound card needed: `RSDK_AUDIO_DUMP=out.wav` writes the final mixed output (SDL dummy driver, run with `PACE=60`), `RSDK_SFX_MUTE=1` leaves only
+  music, `RSDK_MUSIC_EXPORT=dir` writes the oggs the act uses (analysis only, never commit them), `RSDK_SOUNDTRACK=jp|us` picks the soundtrack
+  (`Options.Soundtrack`: 0 JP/EU, 1 US, normally the options menu), harness line `<frame> music <track>` calls `PlayMusic`. `tests/music_verify.py` decodes the same oggs
+  with ffmpeg and compares: output == expected mix (error 0.01 %), start sample exact (lag 0), jingle untouched, plus waveform PNGs. `tests/check_music_sync.sh` runs it
+  for a debug swap (JP and US), seek, a longer fade, restart, a transition swap, a gameplay warp, the act 3 C/D swap and swaps during the invincibility jingle.
+Known gaps: swaps closer together than the fade length cut the older fade-out abruptly; the position is time-exact but not beat-aligned; Tails/2P is
+not special-cased; SDL1 builds do seek but not crossfade; browser audio output was not listened to (headless).
 
 ### Spawn safety and refused swaps (issue #6)
 The swap keeps absolute X/Y, but the target period's layout differs (R11A is 86x16 chunks, R11B/C/D are 86x8; elsewhere the sizes match
@@ -124,7 +159,7 @@ loop/corkscrew is treated like any other position; Tails / 2P follower not handl
   fast enough. Either way the "tired" sound plays and he tries again after another `RunFrames` of running.
 - The music restarts at the warp for now (#7).
 - Test aids in the harness (input file lines): `<frame> teleport <x> <y> [speed]` (also snaps the camera), `<frame> global <name> <value>`,
-  `<frame> pvalue <n> <value>` (Player.ValueN); `RSDK_OBJ_LIST=<text>` lists matching objects at load, `RSDK_WATCH_ENT=<n>` prints an entity per frame.
+  `<frame> pvalue <n> <value>` (Player.ValueN), `<frame> music <track>` (PlayMusic); `RSDK_OBJ_LIST=<text>` lists matching objects at load, `RSDK_WATCH_ENT=<n>` prints an entity per frame.
   The trace has the extra columns `wtimer wdest ssh inv top`, and `rings` is now `Player.Value0` of the player entity.
 - Tests: `tests/check_gameplay_warp.sh` (inputs `tests/gw_*.input`): flat-ground warp with identical X velocity and Y, the first Past post of R11A
   (natural run at RunFrames=100, vanilla 204), Future post to Bad / Good Future, carry-over, refused swap, Mode keys, Mode=debug cutscene, DashOnly.
@@ -174,6 +209,10 @@ skipped), and the Plus code is off. Output (plain static files):
 - Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 swap period, 5-8 swap with a transition, 9 next effect, 0 live/frozen (F-keys are `preventDefault`ed by the page).
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
+- Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
+  web build silent (no music, no SFX). `InitRenderDevice` now initialises the audio subsystem on its own when that happens (`Drawing.cpp`); the browser runs the music sync
+  of #7 (SDL audio via a ScriptProcessorNode on the main thread, so no threads and the lock is a no-op there). Headless Chrome log: `TF: music swap: ... seek=2.000 ms ... total=3.000 ms`
+  (the page clock has ms resolution; wasm is slower than native, 3-5 ms for the whole music swap).
 - `tools/wasm-test.js` is the headless-Chrome check (puppeteer, SwiftShader) used for verification.
 - Credit: the idea follows the upstream web-build PR RSDKModding/RSDKv3-Decompilation#197 (some100); the code here is our own.
 
