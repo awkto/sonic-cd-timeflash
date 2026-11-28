@@ -17,10 +17,10 @@ media() { # <run dir> <name> <title> [gif scale] [sheet stride]
   rm -rf $d
 }
 R=/root/tf43media; mkdir -p $R
-# anchored vs tiles, standing still: R11A start, swap at 400 (slow = 80 frames)
+# anchored vs tiles, standing still: R11A after a run, swap at 1130 (slow = 80 frames)
 for st in anchored tiles; do
-  RSDK_TRANS_STYLE=$st tools/play.sh $R/still_$st 500 tests/r11a_trans_still.input $(seq -s, 395 1 488) >/dev/null
-  media $R/still_$st ${st}_standing_still "R11A standing still, $st (live, slow), swap at 400"
+  RSDK_TRANS_STYLE=$st tools/play.sh $R/still_$st 1230 tests/r11a_trans_still.input $(seq -s, 1125 1 1218) >/dev/null
+  media $R/still_$st ${st}_standing_still "R11A standing still, $st (live, slow), swap at 1130"
 done
 # anchored vs tiles, running fast: R12A running right (swap at 540) and R11A running right (swap at 860)
 for st in anchored tiles; do

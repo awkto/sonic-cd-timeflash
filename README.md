@@ -381,8 +381,9 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   - `tiles`: 16x16 world tiles flip in a hashed order biased towards Sonic, each flashes when it flips.
   - `anchored` (#43): the `tiles` flip fixed to the map. The pattern's origin is Sonic's world position at the swap (it does not follow him), and
     only the world area that was on screen at the swap takes part: what the camera reveals after the swap is the new period at once, so while he
-    runs the flipping region scrolls off with the level and is left behind. Standing still (camera unmoved) it is pixel-identical to `tiles`
-    (checked). The grid is the 16 px map tile grid (`16*tx - xScrollOffset` on screen, so the camera's sub-tile offset is included). Why "new at
+    runs the flipping region scrolls off with the level and is left behind. Standing still it looks the same as `tiles` (the only difference:
+    `tiles` follows the swap->Sonic segment, so the 1-2 px ground snap on arrival moves a few flips by a frame; the test allows 5% of the pixels,
+    measured 3.5%, while running fast the two differ on up to 57%). The grid is the 16 px map tile grid (`16*tx - xScrollOffset` on screen, so the camera's sub-tile offset is included). Why "new at
     once" for the revealed area: the old period never had a picture there in frozen mode (the frozen frame is exactly the swap-time screen), so live
     and frozen look the same, and the new area in front of a running Sonic is where he is going.
   - `dither`: 2x2-pixel Bayer dissolve with a soft front spreading from Sonic.
@@ -413,14 +414,17 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
     `motion` (default) = **against Sonic's travel** (his X velocity, or his facing when he is almost still): running left sweeps
     left to right, running right sweeps right to left, so the new period comes from in front of him. `reverse` = with his travel
     (running right sweeps left to right), `ltr` / `rtl` = fixed left-to-right / right-to-left. (Before #17 `motion` was the opposite.)
+- Cost of the #43-#45 styles (same droplet, R11A, live): `anchored` 1.1-1.5 ms per frame (as `tiles`), `warpstrip` about 2.0 ms (max 2.7), frozen
+  0.7 / 1.0 ms. The first warpstrip transition also decodes the sheet (begin 1.3-1.5 ms instead of about 0.9 ms, once per run).
 - Cost on the 2 vCPU droplet: 1.0-2.3 ms extra per transition frame on average (tiles cheapest, blinds/dither most; single frames up to about 4 ms),
   frozen mode 0.6-1.2 ms. The swap itself is unchanged (2.2-2.4 ms; the ghost copy adds 0.15-0.65 ms). Normal frames are unchanged
   (median 5.37 ms vs 5.52-5.56 ms on main for the R11A swap test).
 - SW renderer only (the web build uses it); under the HW renderer or in HQ 3D modes the swap is instant.
 - Tests: `tests/r11a_trans.input`, `tests/r12a_trans.input`, `tests/trans_sheets.sh [styles] [live]` (contact sheet + GIF per style in `shots/issue14/`, via `tools/trans_sheet.py`).
   `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's; #43-#45: anchored
-  standing still == tiles, anchored and warpstrip in frozen mode, the warpstrip -> rip fallback, warpstrip directions, and the random pool over six
+  standing still ~ tiles, anchored and warpstrip in frozen mode, the warpstrip -> rip fallback, warpstrip directions, and the random pool over six
   travels (`tests/pool_swaps.input`): the same picks / trace / pictures twice, trace == instant swaps, no repeats, another seed = other picks).
+  `tests/issue43_media.sh` makes the #43-#45 GIFs, MP4s and contact sheets (anchored still / running, warpstrip both ways, a pool sequence).
   `tests/check_modes.sh` also checks both new styles at every speed, a comma list in settings.ini, the Android / web pool path (`tfset tpool <bits>`)
   and the cycle order with Random (`tfset tcycle 1|-1`).
   `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (1-4, 9 + toast and button, quick start dropdown).
