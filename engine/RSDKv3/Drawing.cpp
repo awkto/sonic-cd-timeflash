@@ -1343,6 +1343,55 @@ void UpdateHardwareTextures()
     }
     SetActivePalette(0, 0, SCREEN_YSIZE);
 }
+#if !RETRO_USE_ORIGINAL_CODE && RETRO_USING_SDL2 && !RETRO_USING_OPENGL
+// #34: change the screen width while the game runs (web aspect ratio selector). Software renderer only: the window (the web
+// canvas) is resized, the screen textures and frame buffers are made again at the new size. Called between frames (the page's
+// request is polled at the start of a frame). Everything that depends on the width (camera, scripts' Screen.XSize / CenterX,
+// the 3D floor, the transition buffers) reads it every frame.
+bool TF_ResizeScreen(int width)
+{
+    width &= ~1;
+    if (width < 320)
+        width = 320;
+    if (width > TF_SCREEN_XSIZE_MAX)
+        width = TF_SCREEN_XSIZE_MAX;
+    if (renderType != RENDER_SW || !Engine.window || !Engine.renderer || width == SCREEN_XSIZE)
+        return false;
+
+    SCREEN_XSIZE        = width;
+    SCREEN_XSIZE_CONFIG = width;
+
+    if (Engine.screenBuffer)
+        SDL_DestroyTexture(Engine.screenBuffer);
+    if (Engine.screenBuffer2x)
+        SDL_DestroyTexture(Engine.screenBuffer2x);
+    Engine.screenBuffer   = NULL;
+    Engine.screenBuffer2x = NULL;
+    delete[] Engine.frameBuffer;
+    delete[] Engine.frameBuffer2x;
+    Engine.frameBuffer   = nullptr;
+    Engine.frameBuffer2x = nullptr;
+
+    if (!Engine.isFullScreen)
+        SDL_SetWindowSize(Engine.window, SCREEN_XSIZE * Engine.windowScale, SCREEN_YSIZE * Engine.windowScale);
+    SDL_RenderSetLogicalSize(Engine.renderer, SCREEN_XSIZE, SCREEN_YSIZE);
+    Engine.screenBuffer = SDL_CreateTexture(Engine.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, SCREEN_XSIZE, SCREEN_YSIZE);
+    if (Engine.useHQModes)
+        Engine.screenBuffer2x =
+            SDL_CreateTexture(Engine.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, SCREEN_XSIZE * 2, SCREEN_YSIZE * 2);
+
+    SetScreenDimensions(SCREEN_XSIZE, SCREEN_YSIZE, SCREEN_XSIZE * Engine.windowScale, SCREEN_YSIZE * Engine.windowScale);
+    Engine.frameBuffer = new ushort[GFX_LINESIZE * SCREEN_YSIZE];
+    memset(Engine.frameBuffer, 0, (GFX_LINESIZE * SCREEN_YSIZE) * sizeof(ushort));
+    if (Engine.useHQModes) {
+        Engine.frameBuffer2x = new ushort[GFX_LINESIZE_DOUBLE * (SCREEN_YSIZE * 2)];
+        memset(Engine.frameBuffer2x, 0, GFX_LINESIZE_DOUBLE * (SCREEN_YSIZE * 2) * sizeof(ushort));
+    }
+    printf("TF: screen width %d (line %d)\n", SCREEN_XSIZE, GFX_LINESIZE);
+    return true;
+}
+#endif
+
 void SetScreenDimensions(int width, int height, int winWidth, int winHeight)
 {
     bufferWidth  = width;

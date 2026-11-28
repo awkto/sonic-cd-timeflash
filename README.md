@@ -575,14 +575,35 @@ skipped), and the Plus code is off. Output (plain static files):
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, GameMode=rings, DebugKeys on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
+- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), R (or the Record button) record video (#35), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
   web build silent (no music, no SFX). `InitRenderDevice` now initialises the audio subsystem on its own when that happens (`Drawing.cpp`); the browser runs the music sync
   of #7 (SDL audio via a ScriptProcessorNode on the main thread, so no threads and the lock is a no-op there). Headless Chrome log: `TF: music swap: ... seek=2.000 ms ... total=3.000 ms`
   (the page clock has ms resolution; wasm is slower than native, 3-5 ms for the whole music swap).
-- `tools/wasm-test.js` is the headless-Chrome check (puppeteer, SwiftShader) used for verification.
+- Aspect ratio (#34): the **Aspect** dropdown under the game sets the engine's screen width (always 240 lines): 4:3 (320), 16:10 (384), 16:9 (424),
+  Wide 2.2:1 (530, the default and the `ScreenWidth` in `settings.web.ini`), 21:9 (560) or **Fit window** (the width that matches the browser window,
+  320-640, and the page drops its 1100 px column). It is written into `settings.ini` at Play and changes **live** while playing
+  (`Module.tfReq = 30000 + width` -> `TF_ResizeScreen` in `Drawing.cpp`: the canvas, the screen textures and the frame buffers are made again at the
+  new width between two frames; objects that placed themselves when the scene started, such as a title card, keep their place until the next scene).
+  **Scale**: Sharp fit (as big as fits, square pixels), Integer (whole device pixels per game pixel) or Smooth fit (bilinear). The page gives the canvas
+  an exact CSS size with the game's aspect and centres it on black, so the picture is never stretched, whatever the window shape. Both are remembered;
+  `?aspect=4:3|16:10|16:9|wide|21:9|fit|<width>` and `?scale=sharp|integer|smooth` set them from the URL.
+- Special stage "stretched" (#39): not stretched, in the page or in the engine. The canvas CSS size has exactly the engine's aspect (measured: CSS scale
+  x = y at every width), and the special stage is width-aware: the 3D floor steps by the same amount per pixel at any width and is centred on
+  `SCREEN_CENTERX`, the UFOs / rings / Sonic are drawn with one uniform scale around `Screen.CenterX`, so the native build at 320 / 424 / 530 shows the
+  same picture with more floor at the sides (round planets everywhere). What looks wide is the field of view: 530 shows 66% more width than the
+  original 320 (2011's widescreen is 424), with the same focal length. Pick 4:3 or 16:9 in Aspect for the classic look.
+- Recording (#35): **Record** (or `R`) records the gameplay to a 60 fps WebM (`timeflash-YYYYMMDD-HHMMSS.webm`, downloaded at Stop) with the game
+  sound, `web/tfrec.js`. The engine calls `Module.tfOnFrame()` right after every presented frame (`RetroEngine.cpp`); the page wraps the canvas in a
+  WebCodecs `VideoFrame` stamped with the recorded frame count / 60, so every game frame is in the file once, at exact 1/60 s steps, even if the
+  browser's frame rate jitters. The sound is copied from SDL's ScriptProcessorNode output (stamped by sample count) and encoded to Opus; VP9 (VP8 if
+  not available) + Opus are muxed by webm-muxer 5.1.4 (MIT, loaded from jsDelivr with SRI only when recording starts). Without WebCodecs (or with
+  `?rec=mediarecorder`) it falls back to `canvas.captureStream(60)` + MediaRecorder (real-time capture). Encoding is asynchronous and never drops
+  frames. If the game itself runs below 60 fps (a slow machine) the video, which has the game's frames, is shorter than the sound, which is real
+  time; the toast says so.
+- `tools/wasm-test.js` is the headless-Chrome check (puppeteer, SwiftShader) used for verification (modes `aspect` and `record` for #34 / #35).
 - Credit: the idea follows the upstream web-build PR RSDKModding/RSDKv3-Decompilation#197 (some100); the code here is our own.
 
 ## Native test builds (Linux / Windows)
