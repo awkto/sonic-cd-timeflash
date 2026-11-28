@@ -63,21 +63,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
-
-  native-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    if: github.event_name != 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: tools/package-native.sh linux
-      - name: Guard - no game data
-        run: |
-          ! tar -tzf dist/timeflash-linux-x86_64.tar.gz | grep -i -E '\.rsdk$' 
-          test "$(stat -c %s dist/timeflash-linux-x86_64.tar.gz)" -lt 60000000
-      - uses: actions/upload-artifact@v4
-        with:
-          name: timeflash-linux-x86_64
-          path: dist/timeflash-linux-x86_64.tar.gz
