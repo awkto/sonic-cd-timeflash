@@ -323,13 +323,15 @@ void TF_TransSetPool(unsigned mask)
 
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
 // JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 10000 + list * 1000 + pos = restart at that stage,
-// 20000 + style bits = transition choice / pool #44);
+// 20000 + style bits = transition choice / pool #44, 30000 + width = screen width #34);
 // polled once per frame
 void TF_TransWebPoll()
 {
 #ifdef __EMSCRIPTEN__
     int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
-    if (r >= 20000 && r < 20000 + (1 << TF_TRANS_COUNT))
+    if (r >= 30000 && r <= 30000 + TF_SCREEN_XSIZE_MAX)
+        TF_ResizeScreen(r - 30000); // #34 aspect ratio: 30000 + screen width (320-640)
+    else if (r >= 20000 && r < 20000 + (1 << TF_TRANS_COUNT))
         TF_TransSetPool((unsigned)(r - 20000)); // #44: the page's ticked styles (1 = that style, 2+ = random from them)
     else if (r >= 10000)
         TF_RestartAt((r - 10000) / 1000, r % 1000); // restart button: 10000 + list * 1000 + position
