@@ -14,8 +14,25 @@
 #if RETRO_USING_SDL2
 // The device is opened with SDL_OpenAudioDevice(), so SDL_LockAudio() (which only guards the legacy device 1) would lock nothing.
 extern SDL_AudioDeviceID audioDevice;
+#if !RETRO_USE_ORIGINAL_CODE
+// Issue #29: the device lock is a recursive mutex, so a Lock without its Unlock does not hang the main thread, it blocks the
+// audio callback forever (all audio stops, the game keeps running). The depth is counted (every caller is the main thread) and
+// checked once per frame by TF_AudioWatch(); AudioLock is the scoped form for functions with early returns.
+extern int tfAudioLockDepth;
+inline void LockAudioDevice()
+{
+    SDL_LockAudioDevice(audioDevice);
+    ++tfAudioLockDepth;
+}
+inline void UnlockAudioDevice()
+{
+    --tfAudioLockDepth;
+    SDL_UnlockAudioDevice(audioDevice);
+}
+#else
 #define LockAudioDevice()   SDL_LockAudioDevice(audioDevice)
 #define UnlockAudioDevice() SDL_UnlockAudioDevice(audioDevice)
+#endif
 #else
 #define LockAudioDevice()   SDL_LockAudio()
 #define UnlockAudioDevice() SDL_UnlockAudio()
@@ -25,6 +42,14 @@ extern SDL_AudioDeviceID audioDevice;
 #define LockAudioDevice()   ;
 #define UnlockAudioDevice() ;
 #endif
+
+// Scoped audio lock: unlocks on every return path
+struct AudioLock {
+    AudioLock() { LockAudioDevice(); }
+    ~AudioLock() { UnlockAudioDevice(); }
+    AudioLock(const AudioLock &) = delete;
+    AudioLock &operator=(const AudioLock &) = delete;
+};
 
 #define TRACK_COUNT   (0x10)
 #define SFX_COUNT     (0x100)
@@ -168,6 +193,7 @@ void TF_MusicSwapCommit();      // after a swap succeeded: runs the PlayMusic th
 void TF_MusicStageLoad();       // a normal (non-swap) stage load: forget swap state
 void TF_MusicService();         // once per frame on the main thread: frees a finished crossfade stream, closes the dump
 void TF_AudioDumpClose();
+void TF_AudioWatch();           // once per frame on the main thread: logs a leaked audio lock or a stalled audio callback (#29)
 #endif
 
 void LoadMusic();
