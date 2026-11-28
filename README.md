@@ -172,8 +172,8 @@ loop/corkscrew is treated like any other position; Tails / 2P follower not handl
 ### Visual transition swap (issue #14)
 **Shift+F1-F4** (web: **5-8**) swap like F1-F4, but the old period stays visible for `TransitionFrames` frames (default 40)
 and the new one spreads through it. F1-F4 / 1-4 are still instant. **F6** (web **9**) cycles the effect, **F7** (web **0**) toggles live/frozen;
-the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds`,
-`TransitionFrames=40`, `TransitionLive=true`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`.
+the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds|rip`,
+`TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
   drawing data is copied (layouts of the active layers, parallax, chunk visuals, tileset pixels, palettes: about 0.8 MB, 0.15-0.65 ms).
@@ -188,6 +188,11 @@ the choice is printed, put in the window title and shown as a toast on the web p
   - `dither`: 2x2-pixel Bayer dissolve with a soft front spreading from Sonic.
   - `radial`: a circle grows from Sonic with a bright, sparkling rim.
   - `blinds`: 16 px slats open from the middle, near Sonic first.
+  - `rip` (#15): a torn-paper edge sweeps across the whole screen (screen space, ease-in-out, crossing within `TransitionFrames`) and the new
+    period is behind it. The edge is jagged per row (deterministic noise, part of it re-rolled every 2 frames), with a white torn rim, a glow on
+    the new side, a dark curl shadow behind it on the old side and a few sparks. Direction (`TransitionRipDir`): `motion` (default) = the rip
+    travels the way Sonic moves (X velocity, or his facing when nearly still), so the new period comes from behind him and overtakes;
+    `reverse` = against his motion; `ltr` / `rtl` = fixed left-to-right / right-to-left. Works in live and frozen mode; cost about 1.0 ms/frame.
 - Cost on the 2 vCPU droplet: 1.0-2.3 ms extra per transition frame on average (tiles cheapest, blinds/dither most; single frames up to about 4 ms),
   frozen mode 0.6-1.2 ms. The swap itself is unchanged (2.2-2.4 ms; the ghost copy adds 0.15-0.65 ms). Normal frames are unchanged
   (median 5.37 ms vs 5.52-5.56 ms on main for the R11A swap test).

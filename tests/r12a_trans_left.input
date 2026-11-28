@@ -1,0 +1,9 @@
+# R12A rip transition swap (#15) while running LEFT on the ground: run right, turn round at frame 480, Shift+F4 at frame 620.
+# Run with STAGE_POS=4. Used with RSDK_TRANS_STYLE=rip (the rip travels right to left, in Sonic's direction of travel).
+200 right down
+480 right up
+480 left down
+620 LShift down
+620 F4 down
+621 F4 up
+621 LShift up
