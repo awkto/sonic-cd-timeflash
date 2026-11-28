@@ -131,6 +131,10 @@ bool ProcessEvents()
             }
 #endif
             case SDL_KEYDOWN:
+#if RETRO_USING_SDL2
+                if (!Engine.sdlEvents.key.repeat)
+                    TF_KeyLatch(Engine.sdlEvents.key.keysym.scancode);
+#endif
                 switch (Engine.sdlEvents.key.keysym.sym) {
                     default: break;
 
@@ -231,16 +235,26 @@ bool ProcessEvents()
                             TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_1 + 1, true);
                         break;
                     case SDLK_9:
-                        if (tfDebugSwap)
+                        if (tfSwapOn)
                             TF_TransCycleStyle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                         break;
                     case SDLK_0:
-                        if (tfDebugSwap)
+                        if (tfSwapOn)
                             TF_TransToggleLive();
+                        break;
+                    case SDLK_5: // play mode (F5 is the browser's reload)
+                        if (tfSwapOn)
+                            TF_CycleGameMode((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                         break;
 #endif
 
                     case SDLK_F5:
+                        // TimeFlash (#20): F5 cycles the play mode classic -> modern -> free (Shift = back). The dev menu's
+                        // "reload all assets & scripts" moves to Ctrl+F5 while TimeFlash is on.
+                        if (tfSwapOn && !(Engine.sdlEvents.key.keysym.mod & KMOD_CTRL)) {
+                            TF_CycleGameMode((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
+                            break;
+                        }
                         if (Engine.devMenu) {
                             currentStageFolder[0] = 0; // reload all assets & scripts
                             stageMode             = STAGEMODE_LOAD;
@@ -269,7 +283,7 @@ bool ProcessEvents()
 
 #if RETRO_PLATFORM == RETRO_OSX
                     case SDLK_F6:
-                        if (tfDebugSwap) {
+                        if (tfSwapOn) {
                             TF_TransCycleStyle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                             break;
                         }
@@ -278,7 +292,7 @@ bool ProcessEvents()
                         break;
 
                     case SDLK_F7:
-                        if (tfDebugSwap) {
+                        if (tfSwapOn) {
                             TF_TransToggleLive();
                             break;
                         }
@@ -286,13 +300,14 @@ bool ProcessEvents()
                             Engine.masterPaused ^= 1;
                         break;
 #else
-                    // TimeFlash transitions (#14): F6 = next transition (Shift = previous), F7 = live / frozen
+                    // TimeFlash transitions (#14): F6 = next transition (Shift = previous), F7 = live / frozen. Any TimeFlash
+                    // mode (they change the look, not the game), not only with the debug keys.
                     case SDLK_F6:
-                        if (tfDebugSwap)
+                        if (tfSwapOn)
                             TF_TransCycleStyle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                         break;
                     case SDLK_F7:
-                        if (tfDebugSwap)
+                        if (tfSwapOn)
                             TF_TransToggleLive();
                         break;
                     case SDLK_F11:

@@ -435,6 +435,16 @@ void ProcessInput()
     }
 #endif //! RETRO_USING_MOUSE
 
+    // TimeFlash buttons (#20-#22): select Past / select Future / time travel, keyboard and gamepad at the same time
+    {
+        bool held[TF_BTN_COUNT];
+        for (int b = 0; b < TF_BTN_COUNT; ++b) {
+            int k   = tfKeyMap[b];
+            held[b] = (k > 0 && k < length && keyState[k]) || (tfPadMap[b] >= 0 && getControllerButton(tfPadMap[b]));
+        }
+        TF_ButtonsUpdate(held[TF_BTN_PAST], held[TF_BTN_FUTURE], held[TF_BTN_TRAVEL]);
+    }
+
 #elif RETRO_USING_SDL1
     if (SDL_NumJoysticks() > 0) {
         controller = SDL_JoystickOpen(0);

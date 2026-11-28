@@ -1,0 +1,20 @@
+# Rings mode (#23), R11A flat stretch y=236 x=4806..5050 (same layout in R11A and R11B here). Also used for Free (no cost) and Classic (ignored).
+# 25 rings; pick Past (A) and travel (D) -> R11B with 15; in the Past: Past is not a direction (tired), pick Future, travel -> R11A with 5;
+# pick Past, travel with 5 rings -> refused (tired), nothing paid.
+200 right down
+300 teleport 4806 236 398893
+302 pvalue 0 25
+305 tfpast down
+306 tfpast up
+310 tftravel down
+311 tftravel up
+318 tfpast down
+319 tfpast up
+322 tffuture down
+323 tffuture up
+326 tftravel down
+327 tftravel up
+340 tfpast down
+341 tfpast up
+344 tftravel down
+345 tftravel up

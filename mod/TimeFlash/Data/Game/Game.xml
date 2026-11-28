@@ -35,5 +35,27 @@
     <variable name="TimeFlash.StartGate" value="0" />
     <!-- Play the visual transition on gameplay warps -->
     <variable name="TimeFlash.WarpTrans" value="1" />
+    <!-- Play modes (#20-#22), pushed by the engine on every stage load and on a live mode switch (F5 / web):
+         GameMode 0 debug, 1 classic, 2 modern, 3 free, 4 rings; RingCost = rings a Rings mode travel costs; ModernRun = frames of
+         top-speed running after arming before a Modern warp fires. PostRun/PostMin/PostLate = the time post values of
+         RunFrames/MinFrames/LateFrames (the player script switches between these and the Modern ones). -->
+    <variable name="TimeFlash.GameMode" value="0" />
+    <variable name="TimeFlash.RingCost" value="10" />
+    <variable name="TimeFlash.ModernRun" value="90" />
+    <variable name="TimeFlash.PostRun" value="204" />
+    <variable name="TimeFlash.PostMin" value="99" />
+    <variable name="TimeFlash.PostLate" value="220" />
+    <!-- TimeFlash buttons pressed this frame (engine, every step): 1 select Past, 2 select Future, 4 time travel -->
+    <variable name="TimeFlash.Buttons" value="0" />
+    <!-- Player's Past/Future selection: 0 none, 1 Past, 2 Future (same values as Warp.Destination) -->
+    <variable name="TimeFlash.Select" value="0" />
+    <!-- Modern: 1 while a button-armed warp is pending (Warp.Destination holds the target) -->
+    <variable name="TimeFlash.Armed" value="0" />
+    <!-- Rings: rings to take on arrival (charged in the new period, never on a refused or rolled back swap) -->
+    <variable name="TimeFlash.Cost" value="0" />
+    <!-- Modern: time posts touched in this act and not spent yet (one credit = one warp, either direction) -->
+    <variable name="TimeFlash.Credits" value="0" />
+    <!-- Modern: 1 while the swap in flight spends a credit (taken on arrival in the new period, like Cost) -->
+    <variable name="TimeFlash.Spend" value="0" />
   </variables>
 </game>

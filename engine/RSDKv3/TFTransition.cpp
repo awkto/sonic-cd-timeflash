@@ -28,11 +28,11 @@
 // and follows him while he runs.
 // ---------------------------------------------------------------------------------------------------------------------
 
-int tfTransStyle   = TF_TRANS_TILES;
+int tfTransStyle   = TF_TRANS_SWEEP;
 char tfStartStageCfg[0x100] = "Title";
 int tfTransFrames  = 40;
 bool tfTransLive   = true;
-char tfTransStyleCfg[0x100] = "tiles";
+char tfTransStyleCfg[0x100] = "sweep";
 char tfTransRipDirCfg[0x100] = "motion";
 enum { RIP_MOTION, RIP_REVERSE, RIP_LTR, RIP_RTL };
 static int tfRipMode = RIP_MOTION;
@@ -113,13 +113,16 @@ void TF_TransCycleStyle(int dir)
     TF_TransNotify();
 }
 
-// web: the page sets Module.tfReq (1 = next transition, -1 = previous, 10000 + list * 1000 + pos = restart at that stage); polled once per frame
+// web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 10000 + list * 1000 + pos = restart at that stage);
+// polled once per frame
 void TF_TransWebPoll()
 {
 #ifdef __EMSCRIPTEN__
     int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
     if (r >= 10000)
         TF_RestartAt((r - 10000) / 1000, r % 1000); // restart button: 10000 + list * 1000 + position
+    else if (r >= 100 && r < 100 + TF_GM_COUNT)
+        TF_SetGameMode(r - 100, true); // Mode dropdown while playing: 100 + mode (debug, classic, modern, free)
     else if (r)
         TF_TransCycleStyle(r);
 #endif
