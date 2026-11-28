@@ -29,6 +29,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 int tfTransStyle   = TF_TRANS_TILES;
+char tfStartStageCfg[0x100] = "Title";
 int tfTransFrames  = 40;
 bool tfTransLive   = true;
 char tfTransStyleCfg[0x100] = "tiles";
@@ -43,7 +44,7 @@ static TFDrawSet tfLiveSet = { stageLayouts,   activeTileLayers, &tLayerMidPoint
                                tilesetGFXData, fullPalette,      fullPalette32,   &lastXSize, &lastYSize };
 TFDrawSet *tfDraw          = &tfLiveSet;
 
-static const char *tfStyleNames[TF_TRANS_COUNT] = { "tiles", "dither", "radial", "blinds", "rip", "wind" };
+static const char *tfStyleNames[TF_TRANS_COUNT] = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds" };
 
 const char *TF_TransStyleName(int style) { return style >= 0 && style < TF_TRANS_COUNT ? tfStyleNames[style] : "?"; }
 
@@ -83,8 +84,11 @@ void TF_TransInitSettings()
         tfTransFrames = 2;
     if (tfTransFrames > 600)
         tfTransFrames = 600;
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module.tfStyle) Module.tfStyle(UTF8ToString($0)); }, TF_TransStyleName(tfTransStyle));
+#endif
     if (tfSwapOn)
-        printf("TF: transition style=%s frames=%d %s (Shift+F1-F4 = transition swap, F6 = next style, F7 = live/frozen)\n",
+        printf("TF: transition style=%s frames=%d %s (F1-F4 = time travel with this transition, F6 = next one, F7 = live/frozen)\n",
                TF_TransStyleName(tfTransStyle), tfTransFrames, tfTransLive ? "live" : "frozen");
 }
 
@@ -98,14 +102,27 @@ static void TF_TransNotify()
         SDL_SetWindowTitle(Engine.window, buf);
 #endif
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ if (Module.tfToast) Module.tfToast(UTF8ToString($0)); }, buf);
+    EM_ASM({ if (Module.tfToast) Module.tfToast(UTF8ToString($0)); if (Module.tfStyle) Module.tfStyle(UTF8ToString($1)); }, buf,
+           TF_TransStyleName(tfTransStyle));
 #endif
 }
 
-void TF_TransCycleStyle()
+void TF_TransCycleStyle(int dir)
 {
-    tfTransStyle = (tfTransStyle + 1) % TF_TRANS_COUNT;
+    tfTransStyle = (tfTransStyle + (dir < 0 ? TF_TRANS_COUNT - 1 : 1)) % TF_TRANS_COUNT;
     TF_TransNotify();
+}
+
+// web: the page sets Module.tfReq (1 = next transition, -1 = previous, 10000 + list * 1000 + pos = restart at that stage); polled once per frame
+void TF_TransWebPoll()
+{
+#ifdef __EMSCRIPTEN__
+    int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
+    if (r >= 10000)
+        TF_RestartAt((r - 10000) / 1000, r % 1000); // restart button: 10000 + list * 1000 + position
+    else if (r)
+        TF_TransCycleStyle(r);
+#endif
 }
 
 void TF_TransToggleLive()
@@ -202,6 +219,10 @@ void TF_TransCancel()
 
 void TF_TransBegin()
 {
+    if (tfTransStyle == TF_TRANS_INSTANT) { // the hard cut
+        tr.active = false;
+        return;
+    }
     if (!TF_TransSupported()) {
         tr.active = false;
         return;
@@ -287,7 +308,7 @@ void TF_TransBegin()
         tr.active  = true;
     }
     printf("TF: transition start style=%s %s frames=%d begin=%.3f ms%s\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen", tr.frames,
-           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : "");
+           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : tr.style == TF_TRANS_SWEEP ? (tr.ripDir > 0 ? " sweep=ltr" : " sweep=rtl") : "");
 }
 
 // ---- wind: detached tiles in flight ----
@@ -356,8 +377,11 @@ static void TF_BuildMask()
 
     switch (tr.style) {
         default:
+        case TF_TRANS_SWEEP:
         case TF_TRANS_TILES: {
-            // 16x16 world tiles flip in a hashed order, biased towards Sonic; a flipped tile flashes for a few frames
+            // 16x16 world tiles flip in a hashed order, biased towards Sonic; a flipped tile flashes for a few frames.
+            // sweep: the same flip, but ordered by a horizontal sweep in tr.ripDir (world-anchored from the camera at the swap,
+            // so scrolling never flips a tile back) with per-tile jitter and a gentle wave down the rows
             float pe = p * 1.02f;
             int tx0 = xs >> 4, ty0 = ys >> 4, tx1 = (xs + W - 1) >> 4, ty1 = (ys + H - 1) >> 4;
             for (int ty = ty0; ty <= ty1; ++ty) {
@@ -368,9 +392,20 @@ static void TF_BuildMask()
                     int x0 = (tx << 4) - xs, x1 = x0 + 16;
                     if (x0 < 0) x0 = 0;
                     if (x1 > W) x1 = W;
-                    float d   = sqrtf(SegDist2(sg, (float)((tx << 4) + 8 - xs), (float)((ty << 4) + 8 - ys))) * invR;
-                    if (d > 1) d = 1;
-                    float thr = 0.42f * Hash01(tx, ty, 77) + 0.58f * d;
+                    float thr;
+                    if (tr.style == TF_TRANS_SWEEP) {
+                        const int S = SCREEN_XSIZE;
+                        float u = tr.ripDir > 0 ? (float)((tx << 4) + 8 - tr.xs0) : (float)(tr.xs0 + S - ((tx << 4) + 8));
+                        float f = u / S;
+                        f       = f < 0 ? 0 : (f > 1 ? 1 : f);
+                        thr     = 0.68f * f + 0.20f * Hash01(tx, ty, 77) + 0.04f * sinf(ty * 0.55f);
+                        if (thr < 0) thr = 0;
+                    }
+                    else {
+                        float d = sqrtf(SegDist2(sg, (float)((tx << 4) + 8 - xs), (float)((ty << 4) + 8 - ys))) * invR;
+                        if (d > 1) d = 1;
+                        thr = 0.42f * Hash01(tx, ty, 77) + 0.58f * d;
+                    }
                     ushort m  = pe > thr ? 0 : 0xFFFF;
                     byte fx   = 0;
                     if (!m) {

@@ -1,7 +1,5 @@
 # R12A transition swap (#14) while running right on the ground (frames ~525-640, ~6.5 px/frame):
-# Shift+F4 (Present -> Bad Future) at frame 540. Run with STAGE_POS=4.
+# F4 (Present -> Bad Future) at frame 540. Run with STAGE_POS=4.
 200 right down
-540 LShift down
 540 F4 down
 541 F4 up
-541 LShift up

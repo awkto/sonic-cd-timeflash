@@ -27,11 +27,18 @@
   .legend section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
   .legend h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 6px; }
   kbd { background:var(--bg); border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 6px; font:12px monospace; }
-  table { border-collapse:collapse; width:100%; } td { padding:2px 0; } td:first-child { white-space:nowrap; padding-right:12px; }
+  .legend section { min-width:0; }
+  table { border-collapse:collapse; width:100%; table-layout:fixed; } td { padding:2px 0; overflow-wrap:anywhere; vertical-align:top; } td:first-child { white-space:nowrap; padding-right:12px; width:8.2em; } td[colspan] { white-space:normal; width:auto; }
   small { color:var(--mute); }
   #toast { position:absolute; left:50%; top:10px; transform:translateX(-50%); background:rgba(0,0,0,.7); color:#fff; font:13px sans-serif;
            padding:4px 12px; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .3s; }
   #toast.on { opacity:1; }
+  .bar2 { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; }
+  button.sec { background:var(--panel); color:var(--ink); border:1px solid var(--line); padding:7px 14px; font-weight:600; }
+  button.sec:hover { border-color:var(--accent); }
+  #startrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; }
+  #startrow[hidden] { display:none; }
+  select { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; max-width:100%; }
 </style>
 </head>
 <body>
@@ -50,10 +57,19 @@
         <input id="file" type="file" accept=".rsdk,application/octet-stream" hidden>
         <button id="pickbtn">Choose Data.rsdk&hellip;</button>
       </div>
-      <button id="play" hidden>Play</button>
+      <div id="startrow" hidden>
+        <label>Start at <select id="startat"></select></label>
+        <button id="play" hidden>Play</button>
+      </div>
       <button id="forget" class="link" hidden>Forget stored Data.rsdk</button>
       <div id="err"></div>
     </div>
+  </div>
+
+  <div class="bar2">
+    <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: tiles &#9656;</button>
+    <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
+    <small><kbd>1</kbd>&ndash;<kbd>4</kbd> time travel with this transition &middot; <kbd>9</kbd> next transition</small>
   </div>
 
   <div class="legend">
@@ -66,25 +82,19 @@
         <tr><td><small>Moves</small></td><td><small>Hold &darr; + jump: Spin Dash &middot; hold &uarr; + jump: Super Peel Out</small></td></tr>
         <tr><td><small>Gamepad</small></td><td><small>works if your browser sees it</small></td></tr>
       </table></section>
-    <section><h2>TimeFlash: swap time period instantly</h2>
+    <section><h2>TimeFlash: time travel</h2>
       <table>
-        <tr><td><kbd>F1</kbd> or <kbd>1</kbd></td><td>Present</td></tr>
-        <tr><td><kbd>F2</kbd> or <kbd>2</kbd></td><td>Past</td></tr>
-        <tr><td><kbd>F3</kbd> or <kbd>3</kbd></td><td>Good Future</td></tr>
-        <tr><td><kbd>F4</kbd> or <kbd>4</kbd></td><td>Bad Future</td></tr>
-        <tr><td colspan="2"><small>Only while a stage is running. Act 3 only has Good / Bad Future.</small></td></tr>
-      </table></section>
-    <section><h2>TimeFlash: swap with a transition</h2>
-      <table>
-        <tr><td><kbd>5</kbd> <kbd>6</kbd> <kbd>7</kbd> <kbd>8</kbd></td><td>Present / Past / Good / Bad Future, both periods visible while the new one spreads from Sonic</td></tr>
-        <tr><td><kbd>Shift</kbd>+<kbd>F1</kbd>&ndash;<kbd>F4</kbd></td><td>Same (desktop key layout)</td></tr>
-        <tr><td><kbd>9</kbd> or <kbd>F6</kbd></td><td>Next effect: tiles, dither, radial, blinds, rip, wind</td></tr>
-        <tr><td><kbd>0</kbd> or <kbd>F7</kbd></td><td>Old period live or frozen</td></tr>
-        <tr><td colspan="2"><small>The level itself switches at once; the effect is only visual (about 2/3 of a second).</small></td></tr>
+        <tr><td><kbd>1</kbd> or <kbd>F1</kbd></td><td>Present</td></tr>
+        <tr><td><kbd>2</kbd> or <kbd>F2</kbd></td><td>Past</td></tr>
+        <tr><td><kbd>3</kbd> or <kbd>F3</kbd></td><td>Good Future</td></tr>
+        <tr><td><kbd>4</kbd> or <kbd>F4</kbd></td><td>Bad Future</td></tr>
+        <tr><td><kbd>9</kbd> or <kbd>F6</kbd></td><td>Next transition (or use the button): instant, tiles, sweep, wind, rip, radial, dither, blinds</td></tr>
+        <tr><td colspan="2" style="padding-top:4px"><small>Only while a stage is running. Act 3 only has Good / Bad Future. The level switches at once; the transition is only visual (about 2/3 of a second).</small></td></tr>
       </table></section>
     <section><h2>Notes</h2>
       <small>Progress is saved in this browser. Cutscene videos are skipped in the web build.
       Click the game once if the keys do nothing.
+      Pick the stage to boot into with <b>Start at</b> next to Play (it skips the title, menu and character select; Sonic, 3 lives, nothing is saved). Remembered in this browser.
       Direct stage start for testing: <code>?list=1&amp;pos=0</code> (Palmtree Panic 1 Present). <code>?fps=1</code> shows an fps counter.</small></section>
   </div>
 
@@ -196,12 +206,50 @@
     onAbort: function (w) { fail("Engine aborted: " + w); },
     onRuntimeInitialized: function () { runtimeReady = true; boot(); },
     // the engine calls this when the transition effect changes (9 / F6, 0 / F7)
+    // the engine tells the page the current transition (at start and on every change: 9 / F6, the button)
+    tfStyle: function (name) { curStyle = name; lsSet("tfStyle", name); showStyle(); },
     tfToast: function (t) {
       var el = $("toast"); el.textContent = t; el.classList.add("on");
       clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove("on"); }, 1500);
     }
   };
   var runtimeReady = false, dataBlob = null;
+
+  // ---- transition button, start-at dropdown (choices are remembered in localStorage, which may be unavailable) ----
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window, blocked storage */ } }
+  var STYLES = ["instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds"]; // same order as the engine's cycle
+  var curStyle = lsGet("tfStyle"); if (STYLES.indexOf(curStyle) < 0) curStyle = "tiles";
+  function showStyle() { $("trbtn").innerHTML = "Transition: " + curStyle + " &#9656;"; }
+  showStyle();
+  $("trbtn").onclick = function () {
+    if (window.__tfStarted) Module.tfReq = 1; // the engine cycles and calls tfStyle back
+    else { curStyle = STYLES[(STYLES.indexOf(curStyle) + 1) % STYLES.length]; lsSet("tfStyle", curStyle); showStyle(); }
+    $("canvas").focus();
+  };
+  // stage lists: [name, stage folder, position in stage list 1]; Present for acts 1-2, Good Future for act 3 (it has no Present)
+  var ZONES = [["Palmtree Panic", "R1", 0], ["Collision Chaos", "R3", 10], ["Tidal Tempest", "R4", 20], ["Quartz Quadrant", "R5", 30],
+               ["Wacky Workbench", "R6", 40], ["Stardust Speedway", "R7", 50], ["Metallic Madness", "R8", 60]];
+  var startSel = $("startat"), STARTS = {};
+  (function () {
+    var o = document.createElement("option"); o.value = "Title"; o.textContent = "Title screen (normal)"; startSel.appendChild(o);
+    ZONES.forEach(function (z) {
+      for (var act = 1; act <= 3; act++) {
+        var folder = z[1] + act + (act === 3 ? "C" : "A"), pos = z[2] + (act - 1) * 4;
+        if (act === 3) pos = z[2] + 8;
+        STARTS[folder] = pos;
+        var op = document.createElement("option"); op.value = folder;
+        op.textContent = z[0] + " " + act + (act === 3 ? " (Good Future)" : "");
+        startSel.appendChild(op);
+      }
+    });
+    var saved = lsGet("tfStart"); startSel.value = STARTS[saved] !== undefined || saved === "Title" ? saved : "R11A";
+    startSel.onchange = function () { lsSet("tfStart", startSel.value); };
+  })();
+  $("restart").onclick = function () {
+    if (window.__tfStarted) { var f = startSel.value; Module.tfReq = 10000 + 1000 + (STARTS[f] !== undefined ? STARTS[f] : 0); }
+    $("canvas").focus();
+  };
 
   function loadEngine() {
     setStatus("Loading engine and mod", 0);
@@ -226,13 +274,18 @@
       FS.writeFile("settings.ini", ini);
       setStatus("Ready", 100);
       bar.hidden = true;
-      var play = $("play"); play.hidden = false; play.focus();
+      var play = $("play"); $("startrow").hidden = false; play.hidden = false; play.focus();
       play.onclick = start;
       window.__tfReady = true;
     }).catch(function (e) { fail(e.message || String(e)); });
   }
 
   function start() {
+    try { // starting stage and transition from the page's choices ("?list=" / "?pos=" in the URL win over Start at)
+      var ini = Module.FS.readFile("/game/settings.ini", { encoding: "utf8" });
+      ini = ini.replace(/^StartStage=.*$/m, "StartStage=" + startSel.value).replace(/^TransitionStyle=.*$/m, "TransitionStyle=" + curStyle);
+      Module.FS.writeFile("/game/settings.ini", ini);
+    } catch (e) { console.warn("could not apply Start at / transition:", e); }
     overlay.hidden = true; $("canvas").focus();
     if (qs.get("fps")) { $("fps").style.display = "block"; fpsLoop(); }
     window.__tfStarted = true;
