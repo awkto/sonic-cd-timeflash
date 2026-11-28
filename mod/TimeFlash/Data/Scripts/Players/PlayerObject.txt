@@ -1038,7 +1038,13 @@ function Player_HandleAirFriction
 		end if
 	end if
 
-	if Options.OriginalControls == true
+	// TimeFlash (#41): speed carried through a time travel is not cut by the Classic air cap below until he lands again
+	// (the travel can leave him in the air where the other period has a gap or a lower floor; TimeFlash_Arrive sets AirKeep)
+	TempValue0 = Options.OriginalControls
+	if TimeFlash.AirKeep > 0
+		TempValue0 = false
+	end if
+	if TempValue0 == true
 		if Player.Left == true
 			TempValue0 = Player.TopSpeed
 			FlipSign(TempValue0)
@@ -4607,6 +4613,17 @@ sub ObjectMain
 			end if
 		end if
 		Screen.CameraStyle = Options.OriginalControls
+	end if
+	// TimeFlash (#41): the Classic air cap is off from a time travel until he has been back on the ground for a few frames
+	if TimeFlash.AirKeep > 0
+		if Player.Gravity == 0
+			TimeFlash.AirKeep++
+			if TimeFlash.AirKeep > 3
+				TimeFlash.AirKeep = 0
+			end if
+		else
+			TimeFlash.AirKeep = 1
+		end if
 	end if
 	// TimeFlash: handle a pending period-swap request before this frame's player update
 	if TimeFlash.Request > 0

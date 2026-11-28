@@ -309,6 +309,7 @@ void ProcessStage(void)
                     tfSwapLoading = true;
                     TF_SaveCarryState();
                     TF_WorldSwapOut(); // the period being left keeps its objects as they are now
+                    TF_LinkSwapOut();  // loop chunk states and platform phases to carry (#37, #38)
                     if (tfTransWanted)
                         TF_TransBegin(); // the live state is still the old period here
                     else
@@ -317,6 +318,7 @@ void ProcessStage(void)
                     tfSwapLoading = false;
                     if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL) {
                         TF_WorldSwapIn(); // objects of the target period as they were left (before the carried water level)
+                        TF_LinkSwapIn();
                         TF_RestoreCarryState();
                         if (!TF_FixSpawn() && TF_CanRevert()) {
                             // no safe landing spot in the target period: stay where we were
@@ -325,6 +327,7 @@ void ProcessStage(void)
                             ProcessStageLoad();
                             tfSwapLoading = false;
                             TF_WorldSwapIn();
+                            TF_LinkSwapIn();
                             TF_RestoreCarryState();
                             TF_SetRefused();
                             TF_TransCancel();

@@ -1,0 +1,6 @@
+# Issue #38: R12A loop at x=2176 (Tile Trigger L at 2176,812, V at 2036 and 2312). Run right through it at speed, then time
+# travel to the Past just after the exit, while still inside the loop's chunk block.
+200 right down
+230 teleport 2000 980 720896
+294 F2 down
+295 F2 up

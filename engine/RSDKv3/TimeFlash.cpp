@@ -26,7 +26,7 @@ char tfObjContCfg[0x20] = "world";
 static struct {
     int xScrollOffset, yScrollOffset, xScrollA, xScrollB, yScrollA, yScrollB, yScrollMove;
     int cameraShakeX, cameraShakeY, cameraAdjustY;
-    int screenXPos, screenYPos, lookPos, trackScroll;
+    int screenXPos, screenYPos, lookPos, trackScroll, controlLock;
     int frameCounter;
     int lw, lh, yb2, nyb2, xb2, water;
     bool hasWater; int waterObjY, newWater; // Tidal Tempest water object (Y of the entity) and Stage.NewWaterLevel
@@ -602,6 +602,7 @@ void TF_SaveCarryState()
     tfCarry.screenYPos    = p.screenYPos;
     tfCarry.lookPos       = p.lookPos;
     tfCarry.trackScroll   = p.trackScroll;
+    tfCarry.controlLock   = p.controlLock; // e.g. the 16-frame lock of a horizontal spring (#41)
     tfCarry.frameCounter  = frameCounter;
     tfCarry.lw = stageLayouts[0].xsize; tfCarry.lh = stageLayouts[0].ysize; tfCarry.yb2 = yBoundary2; tfCarry.nyb2 = newYBoundary2; tfCarry.xb2 = xBoundary2; tfCarry.water = waterLevel;
     tfCarry.extraLife = TF_GetGlobal("Ring.ExtraLife");
@@ -625,6 +626,7 @@ void TF_RestoreCarryState()
     p.screenYPos  = tfCarry.screenYPos;
     p.lookPos     = tfCarry.lookPos;
     p.trackScroll = tfCarry.trackScroll;
+    p.controlLock = tfCarry.controlLock;
     frameCounter  = tfCarry.frameCounter; // sub-second part of the stage timer
     // Without this every swap re-armed the 100-ring life: with 100+ rings, swap, collect one ring, 1-up, repeat (issue #9)
     int el = FindGlobal("Ring.ExtraLife");
@@ -812,7 +814,7 @@ static void TF_LayoutMap()
 // freshly loaded layout and, if needed, moves him to the nearest safe one. Layout size mismatch: all periods of an act share
 // their top-left origin (R11A's extra 8 chunk rows are an underground area below the shared 86x8 part), so positions are kept
 // as they are (top aligned), then clamped into the target layout and boundaries, then searched vertically (up first) and sideways.
-static bool TF_HitboxFree(int cx, int cy, const Hitbox &hb, int plane, int bx1, int bx2, int by1, int by2)
+static bool TF_HitboxFree(int cx, int cy, const Hitbox &hb, int plane, int bx1, int bx2, int by1, int by2, bool needFloor = true)
 {
     int x0 = cx + hb.left[0], x1 = cx + hb.right[0], y0 = cy + hb.top[0], y1 = cy + hb.bottom[0];
     if (x0 < bx1 || x1 >= bx2 || y0 < by1 || y1 >= by2)
@@ -824,6 +826,8 @@ static bool TF_HitboxFree(int cx, int cy, const Hitbox &hb, int plane, int bx1, 
             if (TF_SolidPx(x, y, plane, true) || (y + 4 > ylim && TF_SolidPx(x, ylim, plane, true)))
                 return false;
     // and there must be something to land on below (any solid, top-only platforms included), or he falls out of the level
+    if (!needFloor)
+        return true;
     for (int y = y1; y < by2; ++y)
         if (TF_SolidPx(cx, y, plane, true) || TF_SolidPx(x0, y, plane, true) || TF_SolidPx(x1, y, plane, true))
             return true;
@@ -853,6 +857,41 @@ bool TF_FixSpawn()
     const int step = 4, range = 400;
     int fx = 0, fy = 0;
     bool found = false;
+    if (getenv("RSDK_SPAWN_DEBUG")) {
+        printf("TF: spawn check %d,%d grav=%d hitbox x %d..%d y %d..%d; columns l/c/r from y %d (S solid, t top-only):\n", cx, cy, p.gravity, hb.left[0],
+               hb.right[0], hb.top[0], hb.bottom[0], cy - 60);
+        for (int c = 0; c < 3; ++c) {
+            int x = c == 0 ? cx + hb.left[0] + 2 : c == 1 ? cx : cx + hb.right[0] - 2;
+            printf("TF:   ");
+            for (int y = cy - 60; y < cy + 100; ++y)
+                printf("%c", TF_SolidPx(x, y, plane, false) ? 'S' : TF_SolidPx(x, y, plane, true) ? 't' : '.');
+            printf("\n");
+        }
+    }
+    // standing on a platform that is linked into this period (#37): it is under him, so the spot needs no floor tile
+    if (tfLinkPlatformUnder && cx == ox && cy == oy && TF_HitboxFree(cx, cy, hb, plane, bx1, bx2, by1, by2, false)) {
+        fx = cx, fy = cy, found = true;
+        printf("TF: swap spawn on a linked platform at %d,%d\n", fx, fy);
+    }
+    // A grounded player stays grounded (#41): the new period's floor is often a few px higher or lower (or a jump-through ledge
+    // where he ran on solid ground). Moving him into the air there would end his run: in the air the Classic controls cap the
+    // speed at the top speed (Player_HandleAirFriction), and air drag applies while rising. So first look straight up and down
+    // (up first, 48 px; floor mode only, not on walls or in loops) for a free spot with a floor right under the feet; only then the general search.
+    if (!found && p.gravity == 0 && p.collisionMode == CMODE_FLOOR) {
+        const int snap = 48;
+        for (int d = 0; d <= snap && !found; ++d)
+            for (int sgn = (d == 0 ? 1 : -1); sgn <= 1 && !found; sgn += 2) {
+                int ty = cy + sgn * d, fb = ty + hb.bottom[0];
+                if (!TF_HitboxFree(cx, ty, hb, plane, bx1, bx2, by1, by2))
+                    continue;
+                bool floor = false;
+                for (int k = 0; k <= 2 && !floor; ++k)
+                    floor = TF_SolidPx(cx, fb + k, plane, true) || TF_SolidPx(cx + hb.left[0] + 2, fb + k, plane, true)
+                            || TF_SolidPx(cx + hb.right[0] - 2, fb + k, plane, true);
+                if (floor)
+                    fx = cx, fy = ty, found = true;
+            }
+    }
     for (size_t i = 0; i < sizeof(dxs) / sizeof(dxs[0]) && !found; ++i) {
         for (int d = 0; d <= range && !found; d += step) {
             for (int sgn = (d == 0 ? 1 : -1); sgn <= 1 && !found; sgn += 2) { // up first, then down
@@ -872,8 +911,10 @@ bool TF_FixSpawn()
         return false;
     }
     if (fx != ox || fy != oy) {
-        bool grounded = TF_SolidPx(fx, fy + hb.bottom[0], plane, true) || TF_SolidPx(fx, fy + hb.bottom[0] + 1, plane, true)
-                        || TF_SolidPx(fx, fy + hb.bottom[0] + 2, plane, true);
+        bool grounded = false;
+        for (int k = 0; k <= 2 && !grounded; ++k)
+            grounded = TF_SolidPx(fx, fy + hb.bottom[0] + k, plane, true) || TF_SolidPx(fx + hb.left[0] + 2, fy + hb.bottom[0] + k, plane, true)
+                       || TF_SolidPx(fx + hb.right[0] - 2, fy + hb.bottom[0] + k, plane, true);
         printf("TF: swap spawn moved %d,%d -> %d,%d in %s (%s)\n", ox, oy, fx, fy, currentStageFolder, grounded ? "on ground" : "airborne");
         if (getenv("RSDK_SPAWN_DEBUG")) {
             printf("TF: hitbox l%d t%d r%d b%d plane %d; column x=%d (S solid, t top-only, . empty), y from %d:\n", hb.left[0], hb.top[0], hb.right[0], hb.bottom[0], plane, fx, fy - 40);
@@ -1790,6 +1831,7 @@ struct TFPeriodWorld {
     std::vector<Entity> ents; // slots 32..ENTITY_COUNT-1 as last left
     std::vector<ushort> fg;   // foreground layout (layer 0) rows 0..ysize-1 as last left (loop chunk swaps, broken floors, ...)
     int fgW = 0, fgH = 0;
+    std::vector<std::pair<unsigned, unsigned> > chunkDiff; // 128x128 chunk definitions edited at runtime (word offset, value), #40
 };
 
 struct TFGone {
@@ -1833,6 +1875,7 @@ static void TF_WorldReset(bool keepPlacement)
         tfWorld[i].saved = false;
         tfWorld[i].ents.clear();
         tfWorld[i].fg.clear();
+        tfWorld[i].chunkDiff.clear();
         if (!keepPlacement) {
             tfWorld[i].pos = -1;
             tfWorld[i].place.clear();
@@ -1956,6 +1999,17 @@ void TF_WorldSwapOut()
     w->fgH = stageLayouts[0].ysize;
     w->fg.assign(stageLayouts[0].tiles, stageLayouts[0].tiles + TILELAYER_CHUNK_W * w->fgH);
     w->saved = true;
+    // runtime edits of the chunk definitions (Set16x16TileInfo: Collision Chaos glass bumpers blank their tiles when broken, #40):
+    // the snapshot restores the pristine definitions, so keep this period's difference to its snapshot and put it back on arrival
+    w->chunkDiff.clear();
+    if (TFSnap *sn = FindSnap(w->pos)) {
+        if (sn->loaded && sn->chunks.size() == sizeof(tiles128x128) && memcmp(sn->chunks.data(), &tiles128x128, sizeof(tiles128x128))) {
+            const unsigned *a = (const unsigned *)sn->chunks.data(), *b = (const unsigned *)&tiles128x128;
+            for (unsigned i = 0; i < sizeof(tiles128x128) / 4; ++i)
+                if (a[i] != b[i])
+                    w->chunkDiff.push_back(std::make_pair(i, b[i]));
+        }
+    }
     int rings = 0, mons = 0;
     size_t before = tfGone.size();
     if (tfObjCont >= 2 && !w->place.empty()) {
@@ -1969,8 +2023,8 @@ void TF_WorldSwapOut()
                 TF_AddGone(1, o.x, o.y, w->pos), ++mons;
         }
     }
-    printf("TF: objects: left pos %d (%d rings, %d monitors gone there; world list %d (+%d)) %.3f ms\n", w->pos, rings, mons, (int)tfGone.size(),
-           (int)(tfGone.size() - before), NowMs() - t0);
+    printf("TF: objects: left pos %d (%d rings, %d monitors gone there; world list %d (+%d); %d chunk definition words edited) %.3f ms\n", w->pos,
+           rings, mons, (int)tfGone.size(), (int)(tfGone.size() - before), (int)w->chunkDiff.size(), NowMs() - t0);
 }
 
 void TF_WorldSwapIn()
@@ -1997,6 +2051,9 @@ void TF_WorldSwapIn()
                 fgDiff += stageLayouts[0].tiles[i] != w->fg[i];
             memcpy(stageLayouts[0].tiles, w->fg.data(), w->fg.size() * sizeof(ushort));
         }
+        unsigned *cw = (unsigned *)&tiles128x128;
+        for (size_t i = 0; i < w->chunkDiff.size(); ++i)
+            cw[w->chunkDiff[i].first] = w->chunkDiff[i].second;
     }
     int rings = 0, mons = 0;
     if (tfObjCont >= 2 && !tfGone.empty()) {
@@ -2024,9 +2081,9 @@ void TF_WorldSwapIn()
             }
         }
     }
-    printf("TF: objects: arrived pos %d: %d objects restored as left (%d layout chunks differ from the pristine period), %d rings + %d monitors "
-           "removed (collected in other periods) %.3f ms\n",
-           w->pos, restored, fgDiff, rings, mons, NowMs() - t0);
+    printf("TF: objects: arrived pos %d: %d objects restored as left (%d layout chunks differ from the pristine period, %d chunk definition "
+           "words re-applied), %d rings + %d monitors removed (collected in other periods) %.3f ms\n",
+           w->pos, restored, fgDiff, w->saved ? (int)w->chunkDiff.size() : 0, rings, mons, NowMs() - t0);
     static bool memLogged = false;
     if (!memLogged) {
         memLogged = true;
@@ -2035,6 +2092,206 @@ void TF_WorldSwapIn()
                ((ENTITY_COUNT - 32) * sizeof(Entity) + (TEMPENTITY_START - 32) * sizeof(TFPlaceObj) + fgBytes) / 1024.0, ENTITY_COUNT - 32,
                (int)sizeof(Entity), (int)(fgBytes / 1024), TF_WORLD_MAX);
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Period links (issues #37, #38): state that must line up between the period you leave and the one you arrive in, at the
+// same place in the world, so the arrival looks like the same moment in another time.
+//  - Loop chunk swappers (#38). Sonic CD loops are not collision planes: R1's Tile Trigger L/V/H objects (and R7's setup
+//    scripts) swap 2x2 blocks of layout chunks when Sonic passes, so the loop's exit side stops being a wall. The target
+//    period's layout has its own (usually pre-loop) state, so after a travel he ran into the loop again. Each Tile Trigger of
+//    the new period takes the state (startup / next chunk set) of the same trigger (same type within TF_LINK_TOL px) in the
+//    period you left; in R7 the loop blocks (chunk ids 16..31, 2x2 aligned) take the old period's block of the same kind.
+//  - Moving / swinging platforms (#37). Platforms driven by the global Oscillation were already in phase, but swinging and
+//    rotating ones (R1 Swing Platform, R7 RPlatform, ...) and the R5 platforms keep their own timers, which restart at load
+//    or (object continuity) stand still in a period you are not in. Every platform of the new period whose placement matches
+//    one of the old period (same type name, same property value, within TF_LINK_TOL px) takes that platform's whole state
+//    (position, values, state, timers), shifted by the placement difference, so a platform Sonic stands on is under him in
+//    the new period too. Needs the placements of object continuity (ObjectContinuity=world|period).
+// ---------------------------------------------------------------------------------------------------------------------
+
+#define TF_LINK_TOL 8 // px
+
+enum { TF_LINK_PLATFORM = 1, TF_LINK_TRIGGER = 2 };
+
+struct TFLinkObj {
+    byte kind;
+    char name[0x40];
+    int px, py; // placement (platforms) or position (triggers), px
+    byte prop;
+    sbyte trig; // triggers: 0 startup chunks, 1 next chunks, -1 neither
+    Entity ent;
+};
+
+static std::vector<TFLinkObj> tfLinkOld;
+static std::vector<ushort> tfLinkFg;
+static int tfLinkFgH = 0;
+static char tfLinkFolder[0x40];
+static bool tfLinkOnObject = false; // the player stood on an object (not on tiles) when he left
+bool tfLinkPlatformUnder = false;   // ... and a linked platform is under him in the new period (TF_FixSpawn)
+
+static void TF_LinkKey(const char *src, char *dst)
+{
+    int n = 0;
+    for (const char *c = src; *c && n < 0x3F; ++c)
+        if (*c != ' ')
+            dst[n++] = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
+    dst[n] = 0;
+}
+
+static int TF_LinkKind(const char *key)
+{
+    if (!strcmp(key, "tiletriggerl") || !strcmp(key, "tiletriggerv") || !strcmp(key, "tiletriggerh"))
+        return TF_LINK_TRIGGER;
+    if (strstr(key, "platform") || strstr(key, "swingplat") || !strcmp(key, "movingblock") || !strcmp(key, "movingblocks"))
+        return TF_LINK_PLATFORM;
+    return 0;
+}
+
+static sbyte TF_TriggerState(const Entity &e)
+{
+    int cx = e.values[2], cy = e.values[3];
+    if (cx < 0 || cy < 0 || cx >= TILELAYER_CHUNK_W || cy >= stageLayouts[0].ysize)
+        return -1;
+    int t = stageLayouts[0].tiles[cx + (cy << 8)];
+    return t == e.values[7] ? 1 : t == e.values[6] ? 0 : -1;
+}
+
+void TF_LinkSwapOut()
+{
+    tfLinkOld.clear();
+    tfLinkOnObject = false;
+    if (!tfSwapOn)
+        return;
+    TFPeriodWorld *w = TF_WorldOn() ? TF_WorldFor(tfCurList, tfCurPos, false) : NULL;
+    char key[0x40];
+    for (int e = 32; e < TEMPENTITY_START; ++e) {
+        const Entity &en = objectEntityList[e];
+        if (!en.type)
+            continue;
+        TF_LinkKey(typeNames[en.type], key);
+        int kind = TF_LinkKind(key);
+        if (!kind)
+            continue;
+        TFLinkObj o;
+        o.kind = kind;
+        strcpy(o.name, key);
+        o.prop = en.propertyValue;
+        o.trig = -1;
+        o.ent  = en;
+        if (kind == TF_LINK_TRIGGER) {
+            o.px   = en.XPos >> 16;
+            o.py   = en.YPos >> 16;
+            o.trig = TF_TriggerState(en);
+        }
+        else {
+            if (!w || (int)w->place.size() != TEMPENTITY_START - 32 || w->place[e - 32].type != en.type)
+                continue;
+            o.px = w->place[e - 32].x;
+            o.py = w->place[e - 32].y;
+        }
+        tfLinkOld.push_back(o);
+    }
+    tfLinkFgH = stageLayouts[0].ysize;
+    tfLinkFg.assign(stageLayouts[0].tiles, stageLayouts[0].tiles + TILELAYER_CHUNK_W * tfLinkFgH);
+    StrCopy(tfLinkFolder, currentStageFolder);
+    // standing on an object: grounded, but no solid tile right under the feet
+    Player &p = playerList[0];
+    if (!p.gravity && p.boundEntity) {
+        int x = p.XPos >> 16, y = (p.YPos >> 16) + 20; // Sonic's standing hitbox bottom is +19/+20
+        bool tile = false;
+        for (int dy = 0; dy < 6 && !tile; ++dy)
+            tile = TF_SolidPx(x - 8, y + dy, p.collisionPlane, true) || TF_SolidPx(x, y + dy, p.collisionPlane, true)
+                   || TF_SolidPx(x + 8, y + dy, p.collisionPlane, true);
+        tfLinkOnObject = !tile;
+    }
+}
+
+static void TF_SetBlock(int cx, int cy, int base)
+{
+    if (cx < 0 || cy < 0 || cx + 1 >= TILELAYER_CHUNK_W || cy + 1 >= stageLayouts[0].ysize)
+        return;
+    ushort *t           = stageLayouts[0].tiles;
+    t[cx + (cy << 8)]           = base;
+    t[cx + 1 + (cy << 8)]       = base + 1;
+    t[cx + ((cy + 1) << 8)]     = base + 2;
+    t[cx + 1 + ((cy + 1) << 8)] = base + 3;
+}
+
+void TF_LinkSwapIn()
+{
+    tfLinkPlatformUnder = false;
+    if (!tfSwapOn)
+        return;
+    double t0  = NowMs();
+    int trigs = 0, blocks = 0, plats = 0;
+    TFPeriodWorld *w = TF_WorldOn() ? TF_WorldFor(activeStageList, stageListPosition, false) : NULL;
+    bool placeOk     = w && (int)w->place.size() == TEMPENTITY_START - 32;
+    char key[0x40];
+    int px = playerList[0].XPos >> 16, py = playerList[0].YPos >> 16;
+    for (int e = 32; e < TEMPENTITY_START && !tfLinkOld.empty(); ++e) {
+        Entity &en = objectEntityList[e];
+        if (!en.type)
+            continue;
+        TF_LinkKey(typeNames[en.type], key);
+        int kind = TF_LinkKind(key);
+        if (!kind)
+            continue;
+        int x = en.XPos >> 16, y = en.YPos >> 16;
+        if (kind == TF_LINK_PLATFORM) {
+            if (!placeOk || w->place[e - 32].type != en.type)
+                continue;
+            x = w->place[e - 32].x;
+            y = w->place[e - 32].y;
+        }
+        const TFLinkObj *best = NULL;
+        int bd                = 1 << 30;
+        for (size_t i = 0; i < tfLinkOld.size(); ++i) {
+            const TFLinkObj &o = tfLinkOld[i];
+            if (o.kind != kind || strcmp(o.name, key) || abs(o.px - x) > TF_LINK_TOL || abs(o.py - y) > TF_LINK_TOL)
+                continue;
+            if (kind == TF_LINK_PLATFORM && o.prop != en.propertyValue)
+                continue;
+            int d = abs(o.px - x) + abs(o.py - y);
+            if (d < bd)
+                bd = d, best = &o;
+        }
+        if (!best)
+            continue;
+        if (kind == TF_LINK_TRIGGER) {
+            sbyte now = TF_TriggerState(en);
+            if (best->trig >= 0 && now >= 0 && now != best->trig) {
+                TF_SetBlock(en.values[2], en.values[3], best->trig ? en.values[7] : en.values[6]);
+                ++trigs;
+            }
+        }
+        else {
+            byte type = en.type, prop = en.propertyValue;
+            en        = best->ent;
+            en.type   = type;
+            en.propertyValue = prop;
+            en.XPos += (x - best->px) << 16;
+            en.YPos += (y - best->py) << 16;
+            ++plats;
+            if (tfLinkOnObject && abs((en.XPos >> 16) - px) < 96 && abs((en.YPos >> 16) - py) < 96)
+                tfLinkPlatformUnder = true;
+        }
+    }
+    // R7 (Stardust Speedway): the setup scripts swap 2x2 blocks of chunks 16-19 <-> 20-23 (loops) and 24-27 <-> 28-31 (waves)
+    if (!strncmp(currentStageFolder, "R7", 2) && !strncmp(tfLinkFolder, "R7", 2)) {
+        int h = std::min(tfLinkFgH, (int)stageLayouts[0].ysize);
+        ushort *t = stageLayouts[0].tiles;
+        for (int cy = 0; cy + 1 < h; cy += 2)
+            for (int cx = 0; cx + 1 < TILELAYER_CHUNK_W; cx += 2) {
+                int o = tfLinkFg[cx + (cy << 8)], n = t[cx + (cy << 8)];
+                if (o < 16 || o > 31 || n < 16 || n > 31 || (o & 3) || (n & 3) || o == n || ((o - 16) >> 3) != ((n - 16) >> 3))
+                    continue;
+                TF_SetBlock(cx, cy, o);
+                ++blocks;
+            }
+    }
+    printf("TF: links: %d loop triggers + %d R7 loop blocks set as in %s, %d platforms in phase%s %.3f ms\n", trigs, blocks, tfLinkFolder, plats,
+           tfLinkPlatformUnder ? " (standing on one)" : "", NowMs() - t0);
 }
 
 #endif
