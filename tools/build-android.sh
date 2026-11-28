@@ -84,7 +84,7 @@ printf '[mods]\nTimeFlash=true\n' > "$STAGE/mods/modconfig.ini"
 sed -e 's/^DevMenu=.*/DevMenu=false/' \
     -e 's/^DebugKeys=.*/DebugKeys=false/' \
     -e 's/^GameMode=.*/GameMode=rings/' \
-    -e 's/^TransitionStyle=.*/TransitionStyle=sweep/' \
+    -e 's/^TransitionStyle=.*/TransitionStyle=tiles/' \
     -e 's/^StartStage=.*/StartStage=R11A/' \
     -e 's/^FullScreen=.*/FullScreen=true/' \
     -e 's/^VSync=.*/VSync=false/' \

@@ -336,7 +336,7 @@ final class Ui {
             bg = rounded(SURFACE_HI, r, dp(1), OUTLINE);
         }
         b.setBackground(ripple(bg, rounded(Color.WHITE, r, 0, 0)));
-        if (kind == PRIMARY) b.setElevation(dp(6));
+        // no elevation shadow: with the gradient + ripple it took down the emulator's swiftshader GPU host (see NOTES)
         b.setClickable(true);
         b.setFocusable(true);
         b.setOnClickListener(l);

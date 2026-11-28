@@ -139,6 +139,9 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   from the mod's text scripts), and a playing stage track restarts in the other version with the usual crossfade (a different arrangement, so
   from the start; jingles keep playing and end into the new track). The Past tracks are the same in both. After a live switch the first swaps
   read the new oggs from the data file instead of the per-act memory cache (a few ms).
+- **Transition style default: tiles** (#43, "tiles is the best one"): engine default, all three ini files, the Android app and the web
+  page. As with the speed, a remembered `sweep` (the old default, stored by the 0.2 front screen and by the web page without a choice)
+  moves to tiles once (Android `styleDefault43`, web `tfStyleDef43`); a style picked after that is kept.
 - **Transition speed default: slow** (#31, 1.33 s, "the half speed transition looks much nicer"): engine default, all three ini files,
   the Android app (a stored `normal` from 0.2, which the old settings page wrote as soon as it was opened, moves to slow once) and the web page.
 - **Transition speed** only stretches the picture: every style is driven by `frame / frames` (tiles / sweep flip thresholds and flashes, rip and
@@ -285,7 +288,7 @@ cycles to the next one, **Shift+F6** / **Shift+9** to the previous. Cycle order:
 `radial`, `dither`, `blinds`. The choice is printed, put in the window title and shown as a toast on the web page (the button label follows it and
 the web page remembers it in localStorage). Gameplay-mode time-post warps use the current transition too (`instant` = hard cut).
 **F7** (web **0**) toggles live / frozen (old period keeps rendering, or a frozen frame of it). Settings: `[TimeFlash] TransitionStyle=instant|tiles|sweep|wind|rip|radial|dither|blinds`
-(starting value, default **`sweep`** since #20, shipped in all three ini files and the web page default), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
+(starting value, default **`tiles`** (#43; `sweep` from #20 to 0.2), shipped in all three ini files, the web page and the Android app), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 (The older Shift+F1-F4 / web 5-8 "swap with a transition" keys are gone: F1-F4 / 1-4 always use the current transition.)
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
@@ -431,7 +434,7 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
   `res/values/colors.xml`) so in-app menus can reuse it (#25).
 - **Front screen** (`FrontActivity`, one portrait screen, no scrolling): version chip and settings gear on top, the logo, Mode as four cards
   (Rings / Free / Modern / Classic, a one-line description of the selected one), Transition and Start at as picker rows (tap = list), a big Play.
-  Values: Transition (sweep default, tiles, wind, rip, radial, dither, blinds,
+  Values: Transition (tiles default, sweep, wind, rip, radial, dither, blinds,
   instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
   `TransitionStyle`, `StartStage`, `ScreenWidth` and the settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`) into `settings.ini` (`GameFiles.java`; in-game volumes / language carry over).
   It is plain Android so it can shrink to data import + device settings if in-engine menus replace it (#25).

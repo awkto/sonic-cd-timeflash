@@ -89,7 +89,7 @@
 
   <div class="bar2">
     <button id="modebtn" class="sec" type="button" title="Next play mode (5)">Mode: rings &#9656;</button>
-    <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: sweep &#9656;</button>
+    <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: tiles &#9656;</button>
     <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
     <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
@@ -253,7 +253,11 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window, blocked storage */ } }
   var STYLES = ["instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds"]; // same order as the engine's cycle
-  var curStyle = lsGet("tfStyle"); if (STYLES.indexOf(curStyle) < 0) curStyle = "sweep";
+  // #43: tiles is the default again. A remembered "sweep" from before is the old default (the engine reports its style back
+  // at every start, so it was stored without a choice): move it to tiles once; a choice made after that is kept.
+  var curStyle = lsGet("tfStyle");
+  if (lsGet("tfStyleDef43") !== "1") { lsSet("tfStyleDef43", "1"); if (curStyle === "sweep") { curStyle = "tiles"; lsSet("tfStyle", curStyle); } }
+  if (STYLES.indexOf(curStyle) < 0) curStyle = "tiles";
   function showStyle() { $("trbtn").innerHTML = "Transition: " + curStyle + " &#9656;"; }
   showStyle();
   $("trbtn").onclick = function () {

@@ -28,11 +28,11 @@
 // and follows him while he runs.
 // ---------------------------------------------------------------------------------------------------------------------
 
-int tfTransStyle   = TF_TRANS_SWEEP;
+int tfTransStyle   = TF_TRANS_TILES; // #43: tiles is the default again
 char tfStartStageCfg[0x100] = "Title";
 int tfTransFrames  = 40;
 bool tfTransLive   = true;
-char tfTransStyleCfg[0x100] = "sweep";
+char tfTransStyleCfg[0x100] = "tiles";
 char tfTransRipDirCfg[0x100] = "motion";
 enum { RIP_MOTION, RIP_REVERSE, RIP_LTR, RIP_RTL };
 static int tfRipMode = RIP_MOTION;

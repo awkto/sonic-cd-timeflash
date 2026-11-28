@@ -36,10 +36,14 @@ public final class Prefs {
 
     // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds
     public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds" };
-    /** front-screen order: the default (sweep) first */
-    public static final String[] TRANSITIONS = { "sweep", "tiles", "wind", "rip", "radial", "dither", "blinds", "instant" };
+    /**
+     * picker order: the default (tiles, #43) first. One flat list of ids + titles; the picker shows TRANSITION_TITLES and stores
+     * TRANSITIONS[i], so a later multi-select pool (#44) can store a comma list of the same ids.
+     */
+    public static final String[] TRANSITIONS = { "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "instant" };
+    public static final String DEFAULT_TRANSITION = "tiles";
     public static final String[] TRANSITION_TITLES = {
-        "Sweep", "Tiles", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
+        "Tiles", "Sweep", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
     };
 
     static int transitionIndex(String style) {
@@ -98,7 +102,7 @@ public final class Prefs {
     public static int transitionEngineId(String style) {
         for (int i = 0; i < TRANSITIONS_ENGINE.length; i++)
             if (TRANSITIONS_ENGINE[i].equals(style)) return i;
-        return 2;
+        return 1; // tiles
     }
 
     // ---- start level: the same list as the web page's "Start at" (web/index.html). Present for acts 1-2, Good Future for act 3.
@@ -148,7 +152,17 @@ public final class Prefs {
     }
 
     public static String mode(Context c) { return get(c, "mode", "rings"); }
-    public static String transition(Context c) { return get(c, "transition", "sweep"); }
+    public static String transition(Context c) {
+        // #43: tiles is the default again. Up to 0.2 the front screen stored "sweep" (the old default) as soon as it was shown
+        // (the spinner's first callback), so a stored sweep is not a choice: move it to tiles once; choices from 0.3 on are kept.
+        if (!"1".equals(get(c, "styleDefault43", "0"))) {
+            set(c, "styleDefault43", "1");
+            if ("sweep".equals(get(c, "transition", DEFAULT_TRANSITION))) set(c, "transition", DEFAULT_TRANSITION);
+        }
+        String t = get(c, "transition", DEFAULT_TRANSITION);
+        for (String s : TRANSITIONS_ENGINE) if (s.equals(t)) return t;
+        return DEFAULT_TRANSITION;
+    }
     public static String startStage(Context c) { return get(c, "startStage", "R11A"); }
     public static boolean portrait(Context c) { return !"landscape".equals(get(c, "orientation", "portrait")); }
     /** auto (hide while a gamepad is connected) | on | off */

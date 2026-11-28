@@ -1,4 +1,30 @@
-# Issue #30 / #31: work in progress (paused)
+# Issue #30 / #31 / #43-default: work in progress (paused, second time)
+
+## Update after resume (latest state)
+- User: peel-out stays as is (no 1993 option); nothing to do.
+- **#43 default style = tiles**, done in code:
+  - engine (`TFTransition.cpp`, `Userdata.cpp`), the three ini files, the Android staging sed in `tools/build-android.sh`, the web page (fallback and button label) and the Android `Prefs`. Tiles is now first in the picker.
+  - One-time migration of a stored `sweep` to tiles: Android `styleDefault43`, web localStorage `tfStyleDef43`. The engine reports its style to the web page at every start, so a stored sweep was never a real choice.
+  - README updated.
+  - Picker stays a flat id/title list (`Prefs.TRANSITIONS` / `TRANSITION_TITLES`), so it is ready for a multi-select pool (#44).
+- `tests/check_modes.sh`: the default style is now expected to be tiles; added "shipped ini = tiles" and "no key = tiles". Both of these pass.
+- **check_modes run on sonic-cd-1:** 94 ok, but FAILs in the transition-speed block:
+  - The baseline run `md_ts_base` (`RSDK_TRANS_STYLE=sweep RSDK_TRANS_SPEED=normal`) logged no "transition end", so "normal: 40 frames" fails.
+  - Every slow/slower run then fails `same=n` against that baseline.
+  - Next: look at `~/tf-ui/shots/md_ts_base/run.log` on sonic-cd-1.
+  - Suspicion: md_tspeed.input with the 440-frame exit, or a play retry; compare with main's behaviour, since this test passed on main with no speed env.
+- check_trans_determinism: partly through (tiles..wind identical) when paused; log `~/tf-ui-tdet.log` on sonic-cd-1. It may still be running there.
+- **Swiftshader crash: intermittent, not a fixed component.**
+  - Removed the text shadow and the primary button elevation; the import screen still crashed once on its first launch after install.
+  - A bisect APK (a temporary `dbg` intent extra, NOT committed) showed every single component alive. The full import screen was also alive in a later run.
+  - So it looks like an emulator gfxstream/swiftshader host flake on a cold first render.
+  - `-gpu guest` never crashed (full flow, game, settings, landscape).
+  - To finish: document it as an emulator quirk; screenshots can use `-gpu guest`.
+  - Boot helper: `~/ui30/boot.sh [gpu]`; bisect: `~/ui30/bisect.sh` with `~/ui30/dbg.apk`.
+- Still to do: the after screenshots and `results/issue30/compare.png`, the check_modes fix and rerun, finishing tdet, the PR, and notes on #30, #31 and #43.
+- Emulator `tfui` (5556) is stopped.
+
+# Issue #30 / #31: earlier notes
 
 Branch `issue-30-ui`, based on main 020bc9b. Version bumped to 0.3.0 (versionCode 300). No PR yet.
 
