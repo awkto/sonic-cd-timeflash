@@ -301,6 +301,10 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg);
     ini.SetComment("TimeFlash", "TFTransSpeedComment", "Transition speed, any style: normal (TransitionFrames) | slow (x2, default) | slower (x3)");
     ini.SetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg);
+    ini.SetComment("TimeFlash", "TFCameraComment", "Camera: classic (Sonic CD, default) | mania (Sonic Mania vertical follow: jumps and small drops do not move it, eases back after landing)");
+    ini.SetString("TimeFlash", "CameraStyle", tfCameraStyleCfg);
+    ini.SetComment("TimeFlash", "TFCameraOffsetComment", "CameraStyle=mania only: px Sonic sits below Mania's focus row (0 = as in Mania; 16 = screen centre)");
+    ini.SetInteger("TimeFlash", "CameraOffsetY", tfCameraOffsetYCfg);
 }
 #endif
 
@@ -554,6 +558,10 @@ void InitUserdata()
             StrCopy(tfRingsFutureCfg, "vanilla");
         if (!ini.GetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg))
             StrCopy(tfTransSpeedCfg, "slow"); // #31
+        if (!ini.GetString("TimeFlash", "CameraStyle", tfCameraStyleCfg))
+            StrCopy(tfCameraStyleCfg, "classic"); // #42
+        if (!ini.GetInteger("TimeFlash", "CameraOffsetY", &tfCameraOffsetYCfg))
+            tfCameraOffsetYCfg = 0;
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))

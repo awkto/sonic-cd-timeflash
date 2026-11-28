@@ -1445,70 +1445,75 @@ void SetPlayerScreenPosition(Player *player)
         }
     }
 
-    int yscrollA     = yScrollA;
-    int yscrollB     = yScrollB;
-    int adjustYPos   = cameraAdjustY + playerYPos;
-    int adjustAmount = player->lookPos + adjustYPos - (yscrollA + SCREEN_SCROLL_UP);
-    if (player->trackScroll) {
-        yScrollMove = 32;
-    }
-    else {
-        if (yScrollMove == 32) {
-            yScrollMove = 2 * ((SCREEN_SCROLL_UP - player->screenYPos - player->lookPos) >> 1);
-            if (yScrollMove > 32)
-                yScrollMove = 32;
-            if (yScrollMove < -32)
-                yScrollMove = -32;
+#if !RETRO_USE_ORIGINAL_CODE
+    if (!TF_CameraManiaY(player)) // CameraStyle=mania (#42) does the vertical part itself
+#endif
+    {
+        int yscrollA     = yScrollA;
+        int yscrollB     = yScrollB;
+        int adjustYPos   = cameraAdjustY + playerYPos;
+        int adjustAmount = player->lookPos + adjustYPos - (yscrollA + SCREEN_SCROLL_UP);
+        if (player->trackScroll) {
+            yScrollMove = 32;
         }
-        if (yScrollMove > 0)
-            yScrollMove -= 6;
-        yScrollMove += yScrollMove < 0 ? 6 : 0;
-    }
+        else {
+            if (yScrollMove == 32) {
+                yScrollMove = 2 * ((SCREEN_SCROLL_UP - player->screenYPos - player->lookPos) >> 1);
+                if (yScrollMove > 32)
+                    yScrollMove = 32;
+                if (yScrollMove < -32)
+                    yScrollMove = -32;
+            }
+            if (yScrollMove > 0)
+                yScrollMove -= 6;
+            yScrollMove += yScrollMove < 0 ? 6 : 0;
+        }
 
-    if (abs(adjustAmount) >= abs(yScrollMove) + 17) {
-        if (adjustAmount <= 0)
-            yscrollA -= 16;
-        else
-            yscrollA += 16;
-        yscrollB = yscrollA + SCREEN_YSIZE;
-    }
-    else if (yScrollMove == 32) {
-        if (player->lookPos + adjustYPos > yscrollA + yScrollMove + SCREEN_SCROLL_UP) {
-            yscrollA = player->lookPos + adjustYPos - (yScrollMove + SCREEN_SCROLL_UP);
+        if (abs(adjustAmount) >= abs(yScrollMove) + 17) {
+            if (adjustAmount <= 0)
+                yscrollA -= 16;
+            else
+                yscrollA += 16;
             yscrollB = yscrollA + SCREEN_YSIZE;
         }
-        if (player->lookPos + adjustYPos < yscrollA + SCREEN_SCROLL_UP - yScrollMove) {
-            yscrollA = player->lookPos + adjustYPos - (SCREEN_SCROLL_UP - yScrollMove);
+        else if (yScrollMove == 32) {
+            if (player->lookPos + adjustYPos > yscrollA + yScrollMove + SCREEN_SCROLL_UP) {
+                yscrollA = player->lookPos + adjustYPos - (yScrollMove + SCREEN_SCROLL_UP);
+                yscrollB = yscrollA + SCREEN_YSIZE;
+            }
+            if (player->lookPos + adjustYPos < yscrollA + SCREEN_SCROLL_UP - yScrollMove) {
+                yscrollA = player->lookPos + adjustYPos - (SCREEN_SCROLL_UP - yScrollMove);
+                yscrollB = yscrollA + SCREEN_YSIZE;
+            }
+        }
+        else {
+            yscrollA = player->lookPos + adjustYPos + yScrollMove - SCREEN_SCROLL_UP;
             yscrollB = yscrollA + SCREEN_YSIZE;
         }
-    }
-    else {
-        yscrollA = player->lookPos + adjustYPos + yScrollMove - SCREEN_SCROLL_UP;
-        yscrollB = yscrollA + SCREEN_YSIZE;
-    }
-    if (yscrollA < yBoundary1) {
-        yscrollA = yBoundary1;
-        yscrollB = yBoundary1 + SCREEN_YSIZE;
-    }
-    if (yscrollB > yBoundary2) {
-        yscrollB = yBoundary2;
-        yscrollA = yBoundary2 - SCREEN_YSIZE;
-    }
-    yScrollA = yscrollA;
-    yScrollB = yscrollB;
-    if (player->lookPos + adjustYPos <= yScrollA + SCREEN_SCROLL_UP) {
-        player->screenYPos = adjustYPos - yScrollA - cameraShakeY;
-        yScrollOffset      = cameraShakeY + yScrollA;
-    }
-    else {
-        yScrollOffset      = cameraShakeY + adjustYPos + player->lookPos - SCREEN_SCROLL_UP;
-        player->screenYPos = SCREEN_SCROLL_UP - player->lookPos - cameraShakeY;
-        if (player->lookPos + adjustYPos > yScrollB - SCREEN_SCROLL_DOWN) {
-            player->screenYPos = adjustYPos - (yScrollB - SCREEN_SCROLL_DOWN) + cameraShakeY + SCREEN_SCROLL_UP;
-            yScrollOffset      = yScrollB - SCREEN_YSIZE - cameraShakeY;
+        if (yscrollA < yBoundary1) {
+            yscrollA = yBoundary1;
+            yscrollB = yBoundary1 + SCREEN_YSIZE;
         }
+        if (yscrollB > yBoundary2) {
+            yscrollB = yBoundary2;
+            yscrollA = yBoundary2 - SCREEN_YSIZE;
+        }
+        yScrollA = yscrollA;
+        yScrollB = yscrollB;
+        if (player->lookPos + adjustYPos <= yScrollA + SCREEN_SCROLL_UP) {
+            player->screenYPos = adjustYPos - yScrollA - cameraShakeY;
+            yScrollOffset      = cameraShakeY + yScrollA;
+        }
+        else {
+            yScrollOffset      = cameraShakeY + adjustYPos + player->lookPos - SCREEN_SCROLL_UP;
+            player->screenYPos = SCREEN_SCROLL_UP - player->lookPos - cameraShakeY;
+            if (player->lookPos + adjustYPos > yScrollB - SCREEN_SCROLL_DOWN) {
+                player->screenYPos = adjustYPos - (yScrollB - SCREEN_SCROLL_DOWN) + cameraShakeY + SCREEN_SCROLL_UP;
+                yScrollOffset      = yScrollB - SCREEN_YSIZE - cameraShakeY;
+            }
+        }
+        player->screenYPos -= cameraAdjustY;
     }
-    player->screenYPos -= cameraAdjustY;
 
     if (cameraShakeX) {
         if (cameraShakeX <= 0) {
@@ -1633,71 +1638,76 @@ void SetPlayerScreenPositionCDStyle(Player *player)
     }
     xScrollA         = xScrollOffset;
     xScrollB         = SCREEN_XSIZE + xScrollOffset;
-    int yscrollA     = yScrollA;
-    int yscrollB     = yScrollB;
-    int adjustY      = cameraAdjustY + playerYPos;
-    int adjustOffset = player->lookPos + adjustY - (yScrollA + SCREEN_SCROLL_UP);
-    if (player->trackScroll == 1) {
-        yScrollMove = 32;
-    }
-    else {
-        if (yScrollMove == 32) {
-            yScrollMove = 2 * ((SCREEN_SCROLL_UP - player->screenYPos - player->lookPos) >> 1);
-            if (yScrollMove > 32)
-                yScrollMove = 32;
-            if (yScrollMove < -32)
-                yScrollMove = -32;
+#if !RETRO_USE_ORIGINAL_CODE
+    if (!TF_CameraManiaY(player)) // CameraStyle=mania (#42) does the vertical part itself
+#endif
+    {
+        int yscrollA     = yScrollA;
+        int yscrollB     = yScrollB;
+        int adjustY      = cameraAdjustY + playerYPos;
+        int adjustOffset = player->lookPos + adjustY - (yScrollA + SCREEN_SCROLL_UP);
+        if (player->trackScroll == 1) {
+            yScrollMove = 32;
         }
-        if (yScrollMove > 0)
-            yScrollMove -= 6;
-        yScrollMove += yScrollMove < 0 ? 6 : 0;
-    }
+        else {
+            if (yScrollMove == 32) {
+                yScrollMove = 2 * ((SCREEN_SCROLL_UP - player->screenYPos - player->lookPos) >> 1);
+                if (yScrollMove > 32)
+                    yScrollMove = 32;
+                if (yScrollMove < -32)
+                    yScrollMove = -32;
+            }
+            if (yScrollMove > 0)
+                yScrollMove -= 6;
+            yScrollMove += yScrollMove < 0 ? 6 : 0;
+        }
 
-    int absAdjust = abs(adjustOffset);
-    if (absAdjust >= abs(yScrollMove) + 17) {
-        if (adjustOffset <= 0)
-            yscrollA -= 16;
-        else
-            yscrollA += 16;
-        yscrollB = yscrollA + SCREEN_YSIZE;
-    }
-    else if (yScrollMove == 32) {
-        if (player->lookPos + adjustY > yscrollA + yScrollMove + SCREEN_SCROLL_UP) {
-            yscrollA = player->lookPos + adjustY - (yScrollMove + SCREEN_SCROLL_UP);
+        int absAdjust = abs(adjustOffset);
+        if (absAdjust >= abs(yScrollMove) + 17) {
+            if (adjustOffset <= 0)
+                yscrollA -= 16;
+            else
+                yscrollA += 16;
             yscrollB = yscrollA + SCREEN_YSIZE;
         }
-        if (player->lookPos + adjustY < yscrollA + SCREEN_SCROLL_UP - yScrollMove) {
-            yscrollA = player->lookPos + adjustY - (SCREEN_SCROLL_UP - yScrollMove);
+        else if (yScrollMove == 32) {
+            if (player->lookPos + adjustY > yscrollA + yScrollMove + SCREEN_SCROLL_UP) {
+                yscrollA = player->lookPos + adjustY - (yScrollMove + SCREEN_SCROLL_UP);
+                yscrollB = yscrollA + SCREEN_YSIZE;
+            }
+            if (player->lookPos + adjustY < yscrollA + SCREEN_SCROLL_UP - yScrollMove) {
+                yscrollA = player->lookPos + adjustY - (SCREEN_SCROLL_UP - yScrollMove);
+                yscrollB = yscrollA + SCREEN_YSIZE;
+            }
+        }
+        else {
+            yscrollA = player->lookPos + adjustY + yScrollMove - SCREEN_SCROLL_UP;
             yscrollB = yscrollA + SCREEN_YSIZE;
         }
-    }
-    else {
-        yscrollA = player->lookPos + adjustY + yScrollMove - SCREEN_SCROLL_UP;
-        yscrollB = yscrollA + SCREEN_YSIZE;
-    }
-    if (yscrollA < yBoundary1) {
-        yscrollA = yBoundary1;
-        yscrollB = yBoundary1 + SCREEN_YSIZE;
-    }
-    if (yscrollB > yBoundary2) {
-        yscrollB = yBoundary2;
-        yscrollA = yBoundary2 - SCREEN_YSIZE;
-    }
-    yScrollA = yscrollA;
-    yScrollB = yscrollB;
-    if (player->lookPos + adjustY <= yscrollA + SCREEN_SCROLL_UP) {
-        player->screenYPos = adjustY - yscrollA - cameraShakeY;
-        yScrollOffset      = cameraShakeY + yscrollA;
-    }
-    else {
-        yScrollOffset      = cameraShakeY + adjustY + player->lookPos - SCREEN_SCROLL_UP;
-        player->screenYPos = SCREEN_SCROLL_UP - player->lookPos - cameraShakeY;
-        if (player->lookPos + adjustY > yscrollB - SCREEN_SCROLL_DOWN) {
-            player->screenYPos = adjustY - (yscrollB - SCREEN_SCROLL_DOWN) + cameraShakeY + SCREEN_SCROLL_UP;
-            yScrollOffset      = yscrollB - SCREEN_YSIZE - cameraShakeY;
+        if (yscrollA < yBoundary1) {
+            yscrollA = yBoundary1;
+            yscrollB = yBoundary1 + SCREEN_YSIZE;
         }
+        if (yscrollB > yBoundary2) {
+            yscrollB = yBoundary2;
+            yscrollA = yBoundary2 - SCREEN_YSIZE;
+        }
+        yScrollA = yscrollA;
+        yScrollB = yscrollB;
+        if (player->lookPos + adjustY <= yscrollA + SCREEN_SCROLL_UP) {
+            player->screenYPos = adjustY - yscrollA - cameraShakeY;
+            yScrollOffset      = cameraShakeY + yscrollA;
+        }
+        else {
+            yScrollOffset      = cameraShakeY + adjustY + player->lookPos - SCREEN_SCROLL_UP;
+            player->screenYPos = SCREEN_SCROLL_UP - player->lookPos - cameraShakeY;
+            if (player->lookPos + adjustY > yscrollB - SCREEN_SCROLL_DOWN) {
+                player->screenYPos = adjustY - (yscrollB - SCREEN_SCROLL_DOWN) + cameraShakeY + SCREEN_SCROLL_UP;
+                yScrollOffset      = yscrollB - SCREEN_YSIZE - cameraShakeY;
+            }
+        }
+        player->screenYPos -= cameraAdjustY;
     }
-    player->screenYPos -= cameraAdjustY;
 
     if (cameraShakeX) {
         if (cameraShakeX <= 0) {
@@ -1761,71 +1771,76 @@ void SetPlayerHLockedScreenPosition(Player *player)
         }
     }
 
-    int yscrollA   = yScrollA;
-    int yscrollB   = yScrollB;
-    int adjustY    = cameraAdjustY + playerYPos;
-    int lookOffset = player->lookPos + adjustY - (yScrollA + SCREEN_SCROLL_UP);
-    if (player->trackScroll == 1) {
-        yScrollMove = 32;
-    }
-    else {
-        if (yScrollMove == 32) {
-            yScrollMove = 2 * ((SCREEN_SCROLL_UP - player->screenYPos - player->lookPos) >> 1);
-            if (yScrollMove > 32)
-                yScrollMove = 32;
-            if (yScrollMove < -32)
-                yScrollMove = -32;
+#if !RETRO_USE_ORIGINAL_CODE
+    if (!TF_CameraManiaY(player)) // CameraStyle=mania (#42) does the vertical part itself
+#endif
+    {
+        int yscrollA   = yScrollA;
+        int yscrollB   = yScrollB;
+        int adjustY    = cameraAdjustY + playerYPos;
+        int lookOffset = player->lookPos + adjustY - (yScrollA + SCREEN_SCROLL_UP);
+        if (player->trackScroll == 1) {
+            yScrollMove = 32;
         }
-        if (yScrollMove > 0)
-            yScrollMove -= 6;
-        yScrollMove += yScrollMove < 0 ? 6 : 0;
-    }
+        else {
+            if (yScrollMove == 32) {
+                yScrollMove = 2 * ((SCREEN_SCROLL_UP - player->screenYPos - player->lookPos) >> 1);
+                if (yScrollMove > 32)
+                    yScrollMove = 32;
+                if (yScrollMove < -32)
+                    yScrollMove = -32;
+            }
+            if (yScrollMove > 0)
+                yScrollMove -= 6;
+            yScrollMove += yScrollMove < 0 ? 6 : 0;
+        }
 
-    int absLook = abs(lookOffset);
-    if (absLook >= abs(yScrollMove) + 17) {
-        if (lookOffset <= 0)
-            yscrollA -= 16;
-        else
-            yscrollA += 16;
-        yscrollB = yscrollA + SCREEN_YSIZE;
-    }
-    else if (yScrollMove == 32) {
-        if (player->lookPos + adjustY > yscrollA + yScrollMove + SCREEN_SCROLL_UP) {
-            yscrollA = player->lookPos + adjustY - (yScrollMove + SCREEN_SCROLL_UP);
+        int absLook = abs(lookOffset);
+        if (absLook >= abs(yScrollMove) + 17) {
+            if (lookOffset <= 0)
+                yscrollA -= 16;
+            else
+                yscrollA += 16;
             yscrollB = yscrollA + SCREEN_YSIZE;
         }
-        if (player->lookPos + adjustY < yscrollA + SCREEN_SCROLL_UP - yScrollMove) {
-            yscrollA = player->lookPos + adjustY - (SCREEN_SCROLL_UP - yScrollMove);
+        else if (yScrollMove == 32) {
+            if (player->lookPos + adjustY > yscrollA + yScrollMove + SCREEN_SCROLL_UP) {
+                yscrollA = player->lookPos + adjustY - (yScrollMove + SCREEN_SCROLL_UP);
+                yscrollB = yscrollA + SCREEN_YSIZE;
+            }
+            if (player->lookPos + adjustY < yscrollA + SCREEN_SCROLL_UP - yScrollMove) {
+                yscrollA = player->lookPos + adjustY - (SCREEN_SCROLL_UP - yScrollMove);
+                yscrollB = yscrollA + SCREEN_YSIZE;
+            }
+        }
+        else {
+            yscrollA = player->lookPos + adjustY + yScrollMove - SCREEN_SCROLL_UP;
             yscrollB = yscrollA + SCREEN_YSIZE;
         }
-    }
-    else {
-        yscrollA = player->lookPos + adjustY + yScrollMove - SCREEN_SCROLL_UP;
-        yscrollB = yscrollA + SCREEN_YSIZE;
-    }
-    if (yscrollA < yBoundary1) {
-        yscrollA = yBoundary1;
-        yscrollB = yBoundary1 + SCREEN_YSIZE;
-    }
-    if (yscrollB > yBoundary2) {
-        yscrollB = yBoundary2;
-        yscrollA = yBoundary2 - SCREEN_YSIZE;
-    }
-    yScrollA = yscrollA;
-    yScrollB = yscrollB;
-    if (player->lookPos + adjustY <= yscrollA + SCREEN_SCROLL_UP) {
-        player->screenYPos = adjustY - yscrollA - cameraShakeY;
-        yScrollOffset      = cameraShakeY + yscrollA;
-    }
-    else {
-        yScrollOffset      = cameraShakeY + adjustY + player->lookPos - SCREEN_SCROLL_UP;
-        player->screenYPos = SCREEN_SCROLL_UP - player->lookPos - cameraShakeY;
-        if (player->lookPos + adjustY > yscrollB - SCREEN_SCROLL_DOWN) {
-            player->screenYPos = adjustY - (yscrollB - SCREEN_SCROLL_DOWN) + cameraShakeY + SCREEN_SCROLL_UP;
-            yScrollOffset      = yscrollB - SCREEN_YSIZE - cameraShakeY;
+        if (yscrollA < yBoundary1) {
+            yscrollA = yBoundary1;
+            yscrollB = yBoundary1 + SCREEN_YSIZE;
         }
+        if (yscrollB > yBoundary2) {
+            yscrollB = yBoundary2;
+            yscrollA = yBoundary2 - SCREEN_YSIZE;
+        }
+        yScrollA = yscrollA;
+        yScrollB = yscrollB;
+        if (player->lookPos + adjustY <= yscrollA + SCREEN_SCROLL_UP) {
+            player->screenYPos = adjustY - yscrollA - cameraShakeY;
+            yScrollOffset      = cameraShakeY + yscrollA;
+        }
+        else {
+            yScrollOffset      = cameraShakeY + adjustY + player->lookPos - SCREEN_SCROLL_UP;
+            player->screenYPos = SCREEN_SCROLL_UP - player->lookPos - cameraShakeY;
+            if (player->lookPos + adjustY > yscrollB - SCREEN_SCROLL_DOWN) {
+                player->screenYPos = adjustY - (yscrollB - SCREEN_SCROLL_DOWN) + cameraShakeY + SCREEN_SCROLL_UP;
+                yScrollOffset      = yscrollB - SCREEN_YSIZE - cameraShakeY;
+            }
+        }
+        player->screenYPos -= cameraAdjustY;
     }
-    player->screenYPos -= cameraAdjustY;
 
     if (cameraShakeX) {
         if (cameraShakeX <= 0) {

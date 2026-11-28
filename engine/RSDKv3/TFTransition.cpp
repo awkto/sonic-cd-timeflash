@@ -166,7 +166,7 @@ void TF_TransSetStyle(int style)
 }
 
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
-// JP/US, 220/221 spindash S2/CD, 10000 + list * 1000 + pos = restart at that stage);
+// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 10000 + list * 1000 + pos = restart at that stage);
 // polled once per frame
 void TF_TransWebPoll()
 {
@@ -182,6 +182,8 @@ void TF_TransWebPoll()
         TF_SetSoundtrack(r - 210); // #28 soundtrack: 210 JP, 211 US
     else if (r == 220 || r == 221)
         TF_SetSpindash(r - 220); // #28 spindash: 220 Sonic 2 style, 221 Sega CD style
+    else if (r >= 230 && r < 230 + TF_CAM_COUNT)
+        TF_SetCameraStyle(r - 230, true); // #42 camera: 230 classic, 231 mania
     else if (r)
         TF_TransCycleStyle(r);
 #endif

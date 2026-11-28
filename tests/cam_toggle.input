@@ -1,0 +1,8 @@
+# live switch classic -> mania -> classic while running and jumping (R11A)
+200 right down
+300 tfset camera 1
+330 A down
+345 A up
+500 tfset camera 0
+520 A down
+530 A up

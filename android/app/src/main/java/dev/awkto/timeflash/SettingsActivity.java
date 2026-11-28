@@ -20,7 +20,7 @@ import java.io.File;
 /**
  * Settings (the gear on the controls, the Back key or gamepad Select in game; the gear on the front screen).
  * #30: grouped cards (Game, Screen, Controls, Data) with segmented controls, switches and pickers; Back to game fixed at the bottom.
- * Mode, transition, transition speed, spindash, soundtrack and full screen apply live in a running game
+ * Mode, transition, transition speed, spindash, soundtrack, camera and full screen apply live in a running game
  * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
  */
 public class SettingsActivity extends Activity {
@@ -133,7 +133,7 @@ public class SettingsActivity extends Activity {
         ui.addRow(card, row);
     }
 
-    // ---- Game: mode, transition, transition speed, spindash, soundtrack (all live)
+    // ---- Game: mode, transition, transition speed, spindash, soundtrack, camera (all live)
     private void buildGame(LinearLayout list) {
         LinearLayout card = ui.section(list, "Game");
         seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
@@ -151,6 +151,10 @@ public class SettingsActivity extends Activity {
         seg(card, "Soundtrack", new String[] { "JP / EU", "US" },
                 new String[] { "The original score (default)", "The North American score; the Past is the same in both" },
                 "us".equals(Prefs.soundtrack(this)) ? 1 : 0, i -> Prefs.set(this, "soundtrack", i == 1 ? "us" : "jp"));
+        seg(card, "Camera", new String[] { "Classic", "Mania" },
+                new String[] { "Sonic CD: the camera keeps Sonic near the middle (default)",
+                               "Sonic Mania: jumps and small drops do not move the camera, it eases back after landing" },
+                "mania".equals(Prefs.camera(this)) ? 1 : 0, i -> Prefs.set(this, "camera", i == 1 ? "mania" : "classic"));
         ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next Play."));
     }
 

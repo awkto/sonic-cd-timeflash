@@ -1,0 +1,5 @@
+# look up 3 s, then look down 3 s (R11A start)
+230 up down
+420 up up
+470 down down
+660 down up
