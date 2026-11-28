@@ -1,0 +1,9 @@
+# Modern mode (#22): run through the first R11A Past post (3724,424) -> one credit, no charge starts. Pick Future (a credit works for
+# either direction), arm, then the same teleport as gw_past.input along the route -> warp to the (Bad) Future after ModernRunFrames.
+200 right down
+300 teleport 3650 427 420000
+330 tffuture down
+331 tffuture up
+333 tftravel down
+334 tftravel up
+345 teleport 4634 145 398893

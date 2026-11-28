@@ -11,11 +11,37 @@
 
 #if !RETRO_USE_ORIGINAL_CODE
 
-extern bool tfDebugSwap;       // effective value (settings.ini, overridden by RSDK_DEBUG_SWAP)
-extern bool tfSwapOn;          // swap machinery on (snapshots, logs): hotkeys or gameplay warp
-extern bool tfGameplay;        // Mode=gameplay|both: time posts warp in place
-extern int tfMode;             // 0 debug, 1 gameplay, 2 both
+extern bool tfDebugSwap;       // debug keys F1-F4 (web 1-4) on: DebugKeys (or the old DebugSwap/Mode=both), env RSDK_TF_DEBUGKEYS / RSDK_DEBUG_SWAP
+extern bool tfSwapOn;          // swap machinery on (snapshots, logs): hotkeys or any play mode
+extern bool tfGameplay;        // any play mode (classic/modern/free): time posts warp in place
+extern int tfMode;             // legacy script value TimeFlash.Mode: 0 debug, 1 gameplay, 2 both (gameplay + keys)
 extern char tfModeCfg[0x20];   // settings.ini values (written back unchanged)
+
+// ---- Play modes (issues #20-#22) ----
+// GameMode=rings|free|modern|classic|debug. The names live in one table (TimeFlash.cpp tfGameModeNames) so they are easy to rename.
+//   classic: vanilla time posts, the warp is the live in-place transition (the old Mode=gameplay)
+//   modern:  every time post touched is one credit; pick Past/Future, the travel button arms it, it fires after
+//            ModernRunFrames of top-speed running (a credit is spent on arrival)
+//   free:    pick Past/Future, the travel button travels at once, any time; time posts are scenery
+//   rings:   free, for RingCost rings per travel (shipped default)
+//   debug:   vanilla time warp cutscene (with DebugKeys the F1-F4 keys)
+enum TFGameMode { TF_GM_DEBUG, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_COUNT };
+extern int tfGameMode;
+extern char tfGameModeCfg[0x20]; // settings.ini GameMode ("" = derive from the old Mode key)
+extern int tfDebugKeysCfg;       // settings.ini DebugKeys: -1 missing (use DebugSwap), 0, 1
+extern int tfRingCost, tfRingCostCfg;
+extern int tfModernRun, tfModernRunCfg;
+// TimeFlash buttons: select Past, select Future, time travel (keyboard scancodes, gamepad buttons)
+enum { TF_BTN_PAST, TF_BTN_FUTURE, TF_BTN_TRAVEL, TF_BTN_COUNT };
+extern int tfKeyMap[TF_BTN_COUNT], tfPadMap[TF_BTN_COUNT];
+const char *TF_GameModeName(int mode);
+int TF_GameModeFromName(const char *name); // -1 if unknown
+void TF_SetGameMode(int mode, bool notify); // switch live (F5 / web), pushes the script globals
+void TF_CycleGameMode(int dir);             // F5 (web 5): classic -> modern -> free -> rings -> classic (debug -> classic)
+void TF_ButtonsUpdate(bool past, bool future, bool travel); // once per engine step from ProcessInput: held state -> press bits
+void TF_KeyLatch(int scancode);             // SDL key-down of a TimeFlash key (short taps at low fps)
+void TF_NoticeDraw();                       // short on-screen notice (mode change), SW renderer, end of DrawStageGFX
+void TF_Notice(const char *text);
 extern int tfRunFramesCfg;
 extern bool tfDashOnlyCfg, tfWarpTransCfg;
 extern int tfRunFrames;

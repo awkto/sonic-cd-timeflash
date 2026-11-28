@@ -45,6 +45,11 @@ static int ButtonFromName(const char *s)
     for (int i = 0; i < 8; ++i)
         if (!strcasecmp(s, names[i]))
             return i;
+    // TimeFlash buttons (#20): pressed through their configured keyboard key (KeyPast/KeyFuture/KeyTravel)
+    static const char *tf[] = { "tfpast", "tffuture", "tftravel" };
+    for (int i = 0; i < 3; ++i)
+        if (!strcasecmp(s, tf[i]))
+            return 100 + i;
     return -1;
 }
 
@@ -204,7 +209,7 @@ void TH_Init()
 
     if (thTraceStdout || thTraceFile) {
         FILE *o = thTraceFile ? thTraceFile : stdout;
-        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top\n", thTraceFile ? "" : "TRACE ");
+        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top tfsel tfarmed tfcredits\n", thTraceFile ? "" : "TRACE ");
     }
     printf("TH: active fps=%d turbo=%d exit=%d events=%d shots=%d\n", thFixedFps, (int)thTurbo, thExitFrame, (int)thEvents.size(),
            (int)thShotFrames.size());
@@ -287,6 +292,11 @@ void TH_BeginFrame()
             xScrollA = xScrollOffset; xScrollB = xScrollOffset + SCREEN_XSIZE; yScrollA = yScrollOffset; yScrollB = yScrollOffset + SCREEN_YSIZE;
             xBoundary1 = newXBoundary1; xBoundary2 = newXBoundary2; yBoundary1 = newYBoundary1; yBoundary2 = newYBoundary2;
             printf("TH: teleport to %d,%d speed=%d\n", e.tx, e.ty, e.tspeed);
+        }
+        else if (e.button >= 100) {
+            int k = tfKeyMap[e.button - 100];
+            if (k > 0 && k < SDL_NUM_SCANCODES)
+                thInjected[k] = e.down;
         }
         else if (e.button >= 0) {
             thInjected[inputDevice[e.button].keyMappings] = e.down;
@@ -411,11 +421,12 @@ void TH_EndFrame()
         FILE *o = thTraceFile ? thTraceFile : stdout;
         Player &p = playerList[0];
         Entity &e0 = objectEntityList[0];
-        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
+        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
                 currentStageFolder, Engine.gameMode, stageMode, p.XPos >> 16, p.YPos >> 16, p.XVelocity, p.YVelocity, p.speed, e0.type,
                 e0.state, xScrollOffset, yScrollOffset, objectEntityList[24].propertyValue, p.boundEntity ? p.boundEntity->values[0] : 0,
                 (e0.state >= 0 && e0.state < scriptFunctionCount) ? scriptFunctionList[e0.state].name : "-",
-                TF_GetGlobal("Warp.Timer"), TF_GetGlobal("Warp.Destination"), p.boundEntity ? p.boundEntity->values[3] : 0, p.boundEntity ? p.boundEntity->values[4] : 0, playerList[0].topSpeed);
+                TF_GetGlobal("Warp.Timer"), TF_GetGlobal("Warp.Destination"), p.boundEntity ? p.boundEntity->values[3] : 0, p.boundEntity ? p.boundEntity->values[4] : 0, playerList[0].topSpeed,
+                TF_GetGlobal("TimeFlash.Select"), TF_GetGlobal("TimeFlash.Armed"), TF_GetGlobal("TimeFlash.Credits"));
     }
     if (const char *w = getenv("RSDK_WATCH_ENT")) { // test aid: print one entity (and the player's collision plane) every frame
         int we = atoi(w);

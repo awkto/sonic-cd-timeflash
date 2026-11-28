@@ -1,0 +1,14 @@
+# Free mode (#21): travel with nothing selected (tired), select / clear by pressing the same button twice, hold the button (one press only)
+200 right down
+300 teleport 4806 236 398893
+302 pvalue 0 50
+305 tftravel down
+306 tftravel up
+308 tffuture down
+309 tffuture up
+312 tffuture down
+313 tffuture up
+316 tftravel down
+317 tftravel up
+320 tffuture down
+330 tftravel down

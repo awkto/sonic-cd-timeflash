@@ -75,6 +75,13 @@
 #function TimeFlash_Swap
 #function TimeFlash_Warp
 #function TimeFlash_Arrive
+#function TimeFlash_Buttons
+
+// TimeFlash play modes (#20-#22): global SFX
+#alias 12	:	TF_SFX_FUTURE
+#alias 13	:	TF_SFX_PAST
+#alias 25	:	TF_SFX_TIRED
+#alias 27	:	TF_SFX_SELECT
 
 
 function StageSetup_CheckGoodFuture
@@ -377,7 +384,12 @@ function TimeFlash_Warp
 		end if
 		TimeFlash.Transition = TimeFlash.WarpTrans
 		Warp.Timer = 1
+		// Modern: a button-armed warp spends one time post credit, taken on arrival in the new period
+		TimeFlash.Spend = TimeFlash.Armed
 		CallFunction(TimeFlash_Swap)
+		if TimeFlash.Active == 0
+			TimeFlash.Spend = 0
+		end if
 		if TimeFlash.Active == 1
 			// 88 Miles per Hour unlock criteria
 			if Stage.PlayerListPos == PLAYER_SONIC_A
@@ -387,6 +399,161 @@ function TimeFlash_Warp
 			end if
 		else
 			TimeFlash.Transition = 0
+		end if
+	end if
+end function
+
+
+
+// ---------------------------------------------------------------------------
+// TimeFlash play modes (#20-#22): the Past/Future selector and the time travel button. Called from the top of the player's
+// ObjectMain. TimeFlash.Buttons (set by the engine every step) = buttons pressed this frame: 1 select Past, 2 select Future,
+// 4 time travel. Classic and debug ignore them (vanilla). Modern: every time post touched is a credit (TimeFlash.Credits);
+// travel spends one on arming a warp to the selection (Warp.Destination + TimeFlash.Armed), which fires after
+// TimeFlash.ModernRun frames of top-speed running; the credit is only taken on a successful arrival (TimeFlash_Arrive).
+// Pressing travel again cancels it, selecting the other direction re-targets it. Free: travel goes there at once.
+// Rings: the same for TimeFlash.RingCost rings (paid on arrival, in TimeFlash_Arrive).
+// ---------------------------------------------------------------------------
+function TimeFlash_Buttons
+	TempValue0 = TimeFlash.Buttons
+	TimeFlash.Buttons = 0
+	if TimeFlash.GameMode < 2
+		TempValue0 = 0
+	end if
+	if TimeFlash.Active == 1
+		TempValue0 = 0
+	end if
+	// an armed warp that is gone (used, lost, stage reloaded) is no longer armed
+	if Warp.Destination == WARP_NONE
+		TimeFlash.Armed = 0
+	end if
+
+	if TempValue0 > 0
+		// Directions that exist from here (bit 1 Past, bit 2 Future), the vanilla Time Warp rules: the Present has both,
+		// the Past only the Future (= Present), a Future only the Past (= Present). None in act 3 (Good/Bad Future only)
+		// or outside the zone stage list.
+		TempValue1 = 3
+		if HUD.CurrentTimePeriod == TIME_PAST
+			TempValue1 = 2
+		end if
+		if HUD.CurrentTimePeriod > TIME_PAST
+			TempValue1 = 1
+		end if
+		if Stage.ActNo == 3
+			TempValue1 = 0
+		end if
+		if Stage.ActiveList != 1
+			TempValue1 = 0
+		end if
+
+		// Select Past (1) / Future (2); pressing the selected one again clears the selection
+		TempValue2 = 1
+		while TempValue2 < 3
+			TempValue3 = TempValue0
+			TempValue3 &= TempValue2
+			if TempValue3 != 0
+				TempValue3 = TempValue1
+				TempValue3 &= TempValue2
+				if TempValue3 == 0
+					PlaySfx(TF_SFX_TIRED, false)	// that way does not exist from here
+				else
+					if TimeFlash.Select == TempValue2
+						TimeFlash.Select = 0
+					else
+						TimeFlash.Select = TempValue2
+					end if
+					PlaySfx(TF_SFX_SELECT, false)
+					if TimeFlash.Armed == 1
+						if TimeFlash.Select == 0
+							// Modern: clearing the selection cancels the armed warp
+							TimeFlash.Armed = 0
+							Warp.Destination = WARP_NONE
+							if Warp.Timer > 0
+								Object[3].Type = TypeName[Blank Object]
+							end if
+							Warp.Timer = 0
+						else
+							// Modern: re-target the armed warp, the charge keeps going
+							Warp.Destination = TimeFlash.Select
+						end if
+					end if
+				end if
+			end if
+			TempValue2++
+		loop
+
+		TempValue3 = TempValue0
+		TempValue3 &= 4
+		if TempValue3 != 0
+			TempValue3 = TempValue1
+			TempValue3 &= TimeFlash.Select
+			if TimeFlash.GameMode == 2
+				// Modern
+				if TimeFlash.Armed == 1
+					// travel again = cancel
+					TimeFlash.Armed = 0
+					Warp.Destination = WARP_NONE
+					if Warp.Timer > 0
+						Object[3].Type = TypeName[Blank Object]
+					end if
+					Warp.Timer = 0
+					PlaySfx(TF_SFX_SELECT, false)
+				else
+					if TimeFlash.Credits < 1
+						TempValue3 = 0
+					end if
+					if TempValue3 == 0
+						PlaySfx(TF_SFX_TIRED, false)	// nothing selected or no time post credit
+					else
+						// arm: the same as hitting a time post of that direction (a post's charge in progress restarts)
+						Warp.Destination = TimeFlash.Select
+						if Warp.Timer > 0
+							Object[3].Type = TypeName[Blank Object]
+						end if
+						Warp.Timer = 0
+						TimeFlash.Armed = 1
+						if TimeFlash.Select == 1
+							PlaySfx(TF_SFX_PAST, false)
+						else
+							PlaySfx(TF_SFX_FUTURE, false)
+						end if
+					end if
+				end if
+			else
+				// Free: travel now. Rings: the same for TimeFlash.RingCost rings
+				TempValue4 = 0
+				if TimeFlash.GameMode == 4
+					TempValue4 = TimeFlash.RingCost
+				end if
+				if Player.Rings < TempValue4
+					TempValue3 = 0
+				end if
+				if TempValue3 == 0
+					TimeFlash.Refused = 1	// nothing selected or not enough rings: the player script plays the tired sound
+				else
+					if HUD.CurrentTimePeriod == TIME_PRESENT
+						if TimeFlash.Select == 1
+							TimeFlash.Request = 2
+						else
+							if Transporter_Destroyed == true
+								TimeFlash.Request = 3
+							else
+								TimeFlash.Request = 4
+							end if
+						end if
+					else
+						TimeFlash.Request = 1		// the past and the futures go back to the present
+					end if
+					TimeFlash.Cost = TempValue4
+					TimeFlash.Transition = TimeFlash.WarpTrans
+					CallFunction(TimeFlash_Swap)
+					if TimeFlash.Active == 0
+						// refused (hurt, tube, act finish, ...): no cost; TimeFlash_Swap set TimeFlash.Refused
+						TimeFlash.Cost = 0
+						TimeFlash.Transition = 0
+					end if
+				end if
+			end if
 		end if
 	end if
 end function
@@ -412,6 +579,28 @@ function TimeFlash_Arrive
 		Player.AnimationSpeed = TimeFlash.AniSpeed
 		Player.Angle	 	 = Warp.Angle
 		Player.Rings	 	 = Warp.Rings
+		// Rings mode: the rings are paid here, in the new period. A swap the engine rolls back (no safe spot) arrives back at
+		// TimeFlash.From with the pre-swap globals and pays nothing.
+		if TimeFlash.Cost > 0
+			if Stage.ListPos != TimeFlash.From
+				Player.Rings -= TimeFlash.Cost
+				if Player.Rings < 0
+					Player.Rings = 0
+				end if
+			end if
+			TimeFlash.Cost = 0
+		end if
+		// Modern: the credit of the warp is spent only now (a rolled back swap arrives back at TimeFlash.From: kept)
+		if TimeFlash.Spend > 0
+			if Stage.ListPos != TimeFlash.From
+				if TimeFlash.Credits > 0
+					TimeFlash.Credits -= 1
+				end if
+			end if
+			TimeFlash.Spend = 0
+		end if
+		TimeFlash.Select = 0
+		TimeFlash.Armed = 0
 		Player.MinRollSpeed  = Warp.MinRollSpeed
 		Player.Direction	 = TimeFlash.Direction
 		Player.Left			 = false

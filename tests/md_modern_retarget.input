@@ -1,0 +1,10 @@
+# Modern mode (#22): arm Past, then pick Future while charging -> the armed warp goes to the (Bad) Future, the charge keeps going
+200 right down
+300 teleport 4806 236 398893
+302 global TimeFlash.Credits 1
+303 tfpast down
+304 tfpast up
+306 tftravel down
+307 tftravel up
+312 tffuture down
+313 tffuture up
