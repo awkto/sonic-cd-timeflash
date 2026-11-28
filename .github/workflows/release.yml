@@ -1,0 +1,176 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NDK_VERSION: 26.3.11579264
+  SDL_VERSION: 2.28.5
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - uses: actions/cache@v4
+        with:
+          path: engine/dependencies/android
+          key: android-deps-sdl${{ env.SDL_VERSION }}-ogg1.3.5-vorbis1.3.7-theora1.1.1
+      - name: Android SDK / NDK
+        run: |
+          set -eu
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          need=""
+          [ -d "$ANDROID_HOME/ndk/$NDK_VERSION" ] || need="$need ndk;$NDK_VERSION"
+          [ -d "$ANDROID_HOME/build-tools/34.0.0" ] || need="$need build-tools;34.0.0"
+          [ -d "$ANDROID_HOME/platforms/android-34" ] || need="$need platforms;android-34"
+          [ -d "$ANDROID_HOME/cmake/3.22.1" ] || need="$need cmake;3.22.1"
+          if [ -n "$need" ]; then
+            echo "installing:$need"
+            yes | "$SM" --licenses >/dev/null || true
+            # shellcheck disable=SC2086
+            "$SM" $need >/dev/null
+          fi
+      - name: Build signed APK
+        env:
+          KS_B64: ${{ secrets.TF_KEYSTORE_B64 }}
+          TF_KEYSTORE_PASS: ${{ secrets.TF_KEYSTORE_PASS }}
+        run: |
+          set -eu
+          [ -n "$KS_B64" ] && [ -n "$TF_KEYSTORE_PASS" ] || { echo "::error::signing secrets missing"; exit 1; }
+          export TF_KEYSTORE="$RUNNER_TEMP/timeflash-release.jks"
+          printf '%s' "$KS_B64" | base64 -d > "$TF_KEYSTORE"
+          export TF_KEY_ALIAS=timeflash
+          trap 'rm -f "$TF_KEYSTORE"' EXIT
+          tools/build-android.sh
+          ls -la dist
+      - name: Verify signature
+        run: |
+          set -eu
+          apk=$(ls dist/timeflash-android-*.apk)
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt" | grep -E 'Verifies|SHA-256|Number of signers'
+          grep -q 'Signer #1 certificate SHA-256 digest: 4fd4d1eb456dfcbc95f4bb3927f4c055ff4f7b3a4f6e6d42846494a7867853c2' "$RUNNER_TEMP/certs.txt" \
+            || { echo "::error::APK is not signed with the TimeFlash release certificate"; exit 1; }
+      - name: Guard - no game data
+        run: tools/ci/guard-artifacts.sh dist/timeflash-android-*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timeflash-android
+          path: dist/timeflash-android-*.apk
+          if-no-files-found: error
+
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Windows toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64 cmake zip curl
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/tf-mingw
+          key: tf-mingw-${{ hashFiles('tools/native/windows-deps.sh') }}
+      - name: Package Linux + Windows
+        run: tools/package-native.sh all
+      - name: Guard - no game data
+        run: tools/ci/guard-artifacts.sh dist/timeflash-linux-x86_64.tar.gz dist/timeflash-windows-x64.zip
+      - name: Smoke - Linux package runs without Data.rsdk
+        run: |
+          set -eu
+          d=$(mktemp -d); tar -C "$d" -xzf dist/timeflash-linux-x86_64.tar.gz
+          cd "$d/timeflash-linux-x86_64"
+          ldd ./RSDKv3 | grep -E 'not found' && { echo "::error::missing libs"; exit 1; } || true
+          out=$(./run.sh 2>&1 || true); echo "$out"
+          echo "$out" | grep -q 'Data.rsdk not found' || { echo "::error::unexpected run.sh output"; exit 1; }
+          file RSDKv3.exe 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timeflash-native
+          path: |
+            dist/timeflash-linux-x86_64.tar.gz
+            dist/timeflash-windows-x64.zip
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Setup emsdk
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Build (bring-your-own-data, Plus DLC off)
+        run: tools/build-wasm.sh
+      - name: Guard - no game data
+        run: |
+          set -eu
+          bad=$(find dist/web -type f \( -iname '*.rsdk' -o -iname '*.ani' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.ogv' -o -iname '*.ogg' -o -size +10M \) -print)
+          if [ -n "$bad" ]; then echo "::error::game data / large asset in the web build:"; echo "$bad"; exit 1; fi
+          grep -q 'bundled: false' dist/web/config.js || { echo "::error::config.js is not bring-your-own"; exit 1; }
+          tools/ci/guard-artifacts.sh dist/timeflash-web.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timeflash-web
+          path: dist/timeflash-web.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, native, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Guard - no game data
+        run: tools/ci/guard-artifacts.sh assets/*.apk assets/*.tar.gz assets/*.zip
+      - name: Notes + release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "${tag}^" 2>/dev/null || true)
+          {
+            echo "TimeFlash ${tag}"
+            echo
+            echo "Bring your own Data.rsdk (Sonic CD 2011); no game data is included in any file here."
+            echo
+            echo "Changes${prev:+ since $prev}:"
+            git log --no-merges --pretty='- %s' ${prev:+"$prev..${tag}"} | head -40
+          } > notes.md
+          cat notes.md
+          gh release create "$tag" --title "$tag" --notes-file notes.md assets/*
