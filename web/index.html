@@ -45,7 +45,7 @@
       <div id="status">Loading&hellip;</div>
       <progress id="bar" value="0" max="100"></progress>
       <div id="pick" hidden>
-        <p>This page does not include the game. Pick your own <b>Data.rsdk</b> (from your copy of Sonic CD 2011).<br>
+        <p>This page does not include the game. Pick the <b>Data.rsdk</b> from your own copy of Sonic CD (2011).<br>
            <small>It stays in this browser (IndexedDB) and is never uploaded.</small></p>
         <input id="file" type="file" accept=".rsdk,application/octet-stream" hidden>
         <button id="pickbtn">Choose Data.rsdk&hellip;</button>
@@ -86,6 +86,18 @@
       <small>Progress is saved in this browser. Cutscene videos are skipped in the web build.
       Click the game once if the keys do nothing.
       Direct stage start for testing: <code>?list=1&amp;pos=0</code> (Palmtree Panic 1 Present). <code>?fps=1</code> shows an fps counter.</small></section>
+  </div>
+
+  <div class="legend">
+    <section><h2>You need your own copy of the game</h2>
+      <small>This page contains <b>no game data</b>. You need Sonic CD (2011) and its <code>Data.rsdk</code>, from the Steam, mobile (iOS/Android) or console release.
+      On Steam it is in the game folder (Steam &rarr; right-click Sonic CD &rarr; Manage &rarr; Browse local files). Pick it once; it is stored in this browser
+      (IndexedDB) and never uploaded anywhere. &ldquo;Forget stored Data.rsdk&rdquo; removes it.</small></section>
+    <section><h2>Credits and license</h2>
+      <small>TimeFlash is a fan mod built on the RSDKv3 decompilation by Rubberduckycooly and st&times;tic, of the Retro Engine by Christian &ldquo;Taxman&rdquo; Whitehead.
+      The web port idea follows RSDKv3-Decompilation PR #197. Sonic CD is &copy; SEGA; this project is not affiliated with SEGA.
+      <b>Non-commercial use only</b>, under the decompilation&rsquo;s license (<a href="LICENSE.md" style="color:var(--accent)">LICENSE.md</a>).
+      No game assets are distributed, and the Plus DLC code is not included.</small></section>
   </div>
 </main>
 
