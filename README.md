@@ -563,6 +563,25 @@ except object group names). Modelled on the sister project sonicmania-mobile's m
   is not tinted on the map; objects whose look depends on state that only their ObjectMain sets show their first frame (Monitor is
   special-cased to show its item); the map is SW-renderer only (all shipped builds); no HW renderer path.
 
+## Releases
+
+Pushing a version tag builds everything on GitHub Actions (`.github/workflows/release.yml`) and creates a GitHub Release:
+signed Android APK, Linux tarball, Windows zip and the bring-your-own-data web tarball, with notes from the commits since the previous tag.
+`workflow_dispatch` runs the same builds without a release (artifacts only). **No game data is ever built or uploaded by CI**: every job runs
+`tools/ci/guard-artifacts.sh` (fails on `.rsdk`/`.ogg`/`.ani`/video members or oversized files), and `Data.rsdk` stays local.
+
+```
+git tag v0.4.1 && git push --tags      # CI builds + publishes the release (about 15 min)
+tools/deploy-pro.sh v0.4.1             # on pro: deploy it (add --dry-run to preview, --new-in "text" to set the APK page line)
+```
+
+`tools/deploy-pro.sh` downloads the release (`gh release download`), puts the APK in `~/soniccd/site/apk/` and regenerates `apk/index.html`
+(version, link and the "New in" line, taken from the release notes unless `--new-in` is given), copies the Linux/Windows packages to
+`sessions/sonid-cd-flash/builds/`, and builds the LAN web build locally with no compile: the release's no-data web tarball + the local
+`Data.rsdk` + a bundled `config.js`, then `rsync -a --delete --exclude transitions --exclude apk` into `~/soniccd/site/`.
+Bump `versionName` in `android/app/build.gradle` before tagging (the APK file name comes from it). Secrets (repo): `TF_KEYSTORE_B64`, `TF_KEYSTORE_PASS`
+(from OpenBao `kv/sonic-cd-timeflash-android`); the job also checks the signer is the TimeFlash release certificate.
+
 ## Web build (WebAssembly, issue #10)
 `tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:
 `tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'`). SDL2, ogg and vorbis come from Emscripten ports, the
