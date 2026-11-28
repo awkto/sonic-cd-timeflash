@@ -383,7 +383,7 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
     only the world area that was on screen at the swap takes part: what the camera reveals after the swap is the new period at once, so while he
     runs the flipping region scrolls off with the level and is left behind. Standing still it looks the same as `tiles` (the only difference:
     `tiles` follows the swap->Sonic segment, so the 1-2 px ground snap on arrival moves a few flips by a frame; the test allows 5% of the pixels,
-    measured 3.5%, while running fast the two differ on up to 57%). The grid is the 16 px map tile grid (`16*tx - xScrollOffset` on screen, so the camera's sub-tile offset is included). Why "new at
+    measured 3.5%, while running fast the two differ on up to 20-57% of the pixels). The grid is the 16 px map tile grid (`16*tx - xScrollOffset` on screen, so the camera's sub-tile offset is included). Why "new at
     once" for the revealed area: the old period never had a picture there in frozen mode (the frozen frame is exactly the swap-time screen), so live
     and frozen look the same, and the new area in front of a running Sonic is where he is going.
   - `dither`: 2x2-pixel Bayer dissolve with a soft front spreading from Sonic.
