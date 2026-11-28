@@ -16,7 +16,8 @@ target_link_options(RetroEngine PRIVATE
     -sINITIAL_MEMORY=268435456
     -sSTACK_SIZE=1048576
     -sFORCE_FILESYSTEM=1
-    "-sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain"
+    "-sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain,UTF8ToString,HEAPU8"
+    "-sEXPORTED_FUNCTIONS=_main,_malloc,_free"
     -sINVOKE_RUN=0)
 
 set_target_properties(RetroEngine PROPERTIES SUFFIX ".js" CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)

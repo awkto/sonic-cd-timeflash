@@ -91,7 +91,9 @@
     <button id="modebtn" class="sec" type="button" title="Next play mode (5)">Mode: rings &#9656;</button>
     <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: tiles &#9656;</button>
     <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
-    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
+    <button id="mapbtn" class="sec" type="button" title="Level map of the act you are in, all four time periods (M)">Map</button>
+    <a href="map.html" class="sec" style="color:var(--mute);font-size:13px" title="Browse every zone, act and time period without playing">All level maps</a>
+    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
 
   <div class="legend">
@@ -112,6 +114,7 @@
         <tr><td><b>Classic</b></td><td>Vanilla Sonic CD: touch a Past / Future post, then keep running at top speed. The warp is the live in-place transition, no cutscene.</td></tr>
         <tr><td><small>HUD</small></td><td><small>Rings / Free: the time post sign next to the lives flashes the way you went (Past = back, Future = forward). Modern: solid = armed, flickering = charging. Act 3 has only the Futures: there Free <kbd>D</kbd> switches them, everything else is refused. Gamepad: X / Y / B.</small></td></tr>
         <tr><td><kbd>5</kbd></td><td>Next mode (or the Mode button / dropdown)</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Level map (or the Map button): the game pauses; drag / pinch / wheel to look around, Present / Past / Good Future / Bad Future at the top, <kbd>[</kbd> <kbd>]</kbd> switch period, &#9776; for the object groups. <kbd>M</kbd>, <kbd>Esc</kbd> or &#10005; returns to the game.</td></tr>
       </table></section>
     <section><h2>Debug time travel</h2>
       <table>
@@ -144,6 +147,7 @@
 </main>
 
 <script src="config.js"></script>
+<script src="tfmap.js"></script>
 <script>
 (function () {
   "use strict";
@@ -390,6 +394,31 @@
     document.addEventListener("visibilitychange", function () { if (document.hidden) sync(); });
     window.addEventListener("pagehide", sync);
   }
+
+  // ---- level map (#26): Map button / M pauses the game and shows the act from the game's own data ----
+  var mapView = null;
+  function openMap() {
+    if (!window.__tfStarted || mapView || !Module._tf_map_in_stage) return;
+    if (!Module._tf_map_in_stage()) { Module.tfToast("The map works inside a zone"); return; }
+    Module._tf_map_pause(1);
+    mapView = new TFMapView({ M: Module, onClose: function () { mapView = null; window.__tfMap = null; Module._tf_map_pause(0); $("canvas").focus(); } });
+    window.__tfMap = mapView;
+    mapView.open().catch(function (e) { fail("Map: " + (e.message || e)); });
+  }
+  $("mapbtn").onclick = function () { openMap(); };
+  // keys while the map is open never reach the game (key-ups do, so a key held when the map opened is released in the game)
+  window.addEventListener("keydown", function (e) {
+    if (mapView) {
+      e.stopImmediatePropagation(); e.preventDefault();
+      if (e.key === "Escape" || e.key === "m" || e.key === "M") mapView.close();
+      else mapView.key(e);
+      return;
+    }
+    if ((e.key === "m" || e.key === "M") && window.__tfStarted && e.target.tagName !== "INPUT" && e.target.tagName !== "SELECT") {
+      e.stopImmediatePropagation(); e.preventDefault(); openMap();
+    }
+  }, true);
+  window.__tfOpenMap = openMap;
 
   loadEngine();
   getData().then(function (b) { dataBlob = b; boot(); }).catch(function (e) { fail(e.message || String(e)); });

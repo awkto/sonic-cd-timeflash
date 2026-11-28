@@ -1638,6 +1638,15 @@ bool CheckOpcodeType(char *text)
 
 void ParseScriptFile(char *scriptName, int scriptID)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    // level map (#26) tool aid: RSDK_MAP_TYPES=file appends "type name<TAB>script" for tools/gen-object-groups.py (names only)
+    if (const char *mt = getenv("RSDK_MAP_TYPES")) {
+        if (FILE *f = fopen(mt, "a")) {
+            fprintf(f, "%s\t%s\n", typeNames[scriptID], scriptName);
+            fclose(f);
+        }
+    }
+#endif
 
     jumpTableStackPos = 0;
     lineID            = 0;
@@ -3021,7 +3030,7 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
                 opcodeSize = 0;
                 --jumpTableStackPos;
                 break;
-            case FUNC_RAND: scriptEng.operands[0] = rand() % scriptEng.operands[1]; break;
+            case FUNC_RAND: scriptEng.operands[0] = (tfMapCapturing ? TF_MapRand() : rand()) % scriptEng.operands[1]; break; // map (#26): private numbers
             case FUNC_SIN: {
                 scriptEng.operands[0] = Sin512(scriptEng.operands[1]);
                 break;

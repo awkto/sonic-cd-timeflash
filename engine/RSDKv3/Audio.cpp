@@ -1318,6 +1318,8 @@ static bool TF_SfxLog()
 void PlaySfx(int sfx, bool loop)
 {
 #if !RETRO_USE_ORIGINAL_CODE
+    if (tfMapCapturing) // level map (#26) drawing an object: silent
+        return;
     if (TF_SfxLog() && sfx >= 0 && sfx < SFX_COUNT)
         printf("TF: sfx frame=%d id=%d %s %d ms%s\n", thFrame, sfx, sfxList[sfx].name,
                audioDeviceFormat.freq ? (int)(sfxList[sfx].length / 2 * 1000LL / audioDeviceFormat.freq) : 0, loop ? " loop" : "");

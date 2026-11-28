@@ -118,6 +118,45 @@ void TF_LinkSwapOut();          // before a swap load, after TF_WorldSwapOut
 void TF_LinkSwapIn();           // after TF_WorldSwapIn
 extern bool tfLinkPlatformUnder; // the player stood on a platform that is linked into the new period (TF_FixSpawn)
 
+
+// ---- Level map (issue #26, TFMap.cpp) ----
+// Read-only view of one period's snapshot (TimeFlash.cpp) for the map. Pointers stay valid until the next stage load.
+struct TFMapSnapView {
+    int pos;
+    bool drawable; // post-startup tables are there (objects can be drawn with this period's scripts)
+    const int *code; int codePos; const int *jumps; int jumpPos;
+    const void *scriptFuncs; size_t scriptFuncsSize; int scriptFunctionCount;
+    const ObjectScript *objScripts; const char (*typeNames)[0x40];
+    const SpriteFrame *frames; int frameCount;
+    const AnimationFile *animFiles; int animFileCount;
+    const SpriteAnimation *anims; int animCount;
+    const SpriteFrame *animFrames; int animFrameCount;
+    const Hitbox *hitboxes; int hitboxCount;
+    const GFXSurface *surfaces; const byte *gfx; int gfxPos;
+    const byte *tileset; const Tiles128x128 *chunks;
+    const byte *layerHeader[LAYER_COUNT]; size_t layerHeaderSize;
+    const byte *layerTiles[LAYER_COUNT]; size_t layerTilesSize[LAYER_COUNT];
+    const byte *layerScroll[LAYER_COUNT]; size_t layerScrollSize[LAYER_COUNT];
+    bool layerFull[LAYER_COUNT];
+    const byte *activeLayers; byte midPoint;
+    const LineScroll *hpar, *vpar;
+    const ushort *pal16;          // PALETTE_COUNT banks after the startup scripts
+    const PaletteEntry *pal32;
+    const Entity *ents;           // ENTITY_COUNT, after the startup scripts (pristine)
+    const Entity *worldEnts;      // slots 32..ENTITY_COUNT-1 as the player left this period (object continuity), or NULL
+    const ushort *worldFg; int worldFgW, worldFgH; // foreground layout as left, or NULL
+};
+int TF_MapGroup(int *pos);                         // the act's periods that have snapshots (stage list positions), 0 = none
+int TF_MapGroupList();                             // their stage list
+bool TF_MapSnap(int pos, TFMapSnapView *v);        // false if that period has no complete snapshot
+int TF_MapGone(int *x, int *y, int *kind, int max); // rings (kind 0) / monitors (1) collected anywhere in this act (ObjectContinuity=world)
+extern bool tfMapPaused;                           // the map overlay is open: the main loop is parked
+extern bool tfMapCapturing;                        // an object is being drawn for the map (no sounds, private random numbers, no additive ink)
+void TF_MapParked();                               // main loop, every frame while parked
+void TF_MapUnparked();                             // main loop, first frame after the map closed
+int TF_MapRand();
+void TF_MapSelfTest(const char *arg);              // harness `<frame> map`: open, every period, capture, render, close (timings + state hash)
+
 void TF_ProfReset();
 void TF_ProfMark(const char *name);
 void TF_ProfDump(const char *label);

@@ -6437,6 +6437,10 @@ void DrawAlphaBlendedSprite(int XPos, int YPos, int width, int height, int sprX,
 }
 void DrawAdditiveBlendedSprite(int XPos, int YPos, int width, int height, int sprX, int sprY, int alpha, int sheetID)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    if (tfMapCapturing) // level map (#26): the black/white alpha recovery cannot represent additive / subtractive ink (glows)
+        return;
+#endif
     if (renderType == RENDER_SW) {
         if (width + XPos > GFX_LINESIZE)
             width = GFX_LINESIZE - XPos;
@@ -6537,6 +6541,10 @@ void DrawAdditiveBlendedSprite(int XPos, int YPos, int width, int height, int sp
 }
 void DrawSubtractiveBlendedSprite(int XPos, int YPos, int width, int height, int sprX, int sprY, int alpha, int sheetID)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    if (tfMapCapturing) // level map (#26): the black/white alpha recovery cannot represent additive / subtractive ink (glows)
+        return;
+#endif
     if (renderType == RENDER_SW) {
         if (width + XPos > GFX_LINESIZE)
             width = GFX_LINESIZE - XPos;
