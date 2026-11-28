@@ -60,6 +60,9 @@ fs.mkdirSync(out, { recursive: true });
     for (let n = 0; n < 2; n++) { await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); }
     await key("5", 60); await sleep(150); await shot("t-present-radial-0"); await sleep(150); await shot("t-present-radial-1");
     await sleep(900);
+    for (let n = 0; n < 2; n++) { await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); } // blinds, rip
+    await key("6", 60); await sleep(150); await shot("t-past-rip-0"); await sleep(150); await shot("t-past-rip-1"); await sleep(150); await shot("t-past-rip-2");
+    await sleep(900);
     await page.keyboard.down("Shift"); await key("F3", 60); await page.keyboard.up("Shift");
     await sleep(150); await shot("t-shiftF3-good-future-0"); await sleep(150); await shot("t-shiftF3-good-future-1");
     await page.keyboard.up("ArrowRight");

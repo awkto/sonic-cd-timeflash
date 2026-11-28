@@ -442,9 +442,10 @@ void InitUserdata()
         ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
         ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
         ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
-        ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds, length in frames, live = old period keeps rendering");
+        ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip, length in frames, live = old period keeps rendering");
         ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
         ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
+        ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
         ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
         ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
         ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
@@ -471,6 +472,8 @@ void InitUserdata()
             StrCopy(tfTransStyleCfg, "tiles");
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
             tfTransFramesCfg = 40;
+        if (!ini.GetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg))
+            StrCopy(tfTransRipDirCfg, "motion");
         if (!ini.GetBool("TimeFlash", "TransitionLive", &tfTransLiveCfg))
             tfTransLiveCfg = true;
         if (!ini.GetString("TimeFlash", "MusicSync", tfMusicSyncCfg))
@@ -919,9 +922,10 @@ void WriteSettings()
     ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
     ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
     ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
-    ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds, length in frames, live = old period keeps rendering");
+    ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip, length in frames, live = old period keeps rendering");
     ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
     ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
+    ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
     ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
     ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
     ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);

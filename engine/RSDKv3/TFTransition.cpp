@@ -32,6 +32,9 @@ int tfTransStyle   = TF_TRANS_TILES;
 int tfTransFrames  = 40;
 bool tfTransLive   = true;
 char tfTransStyleCfg[0x100] = "tiles";
+char tfTransRipDirCfg[0x100] = "motion";
+enum { RIP_MOTION, RIP_REVERSE, RIP_LTR, RIP_RTL };
+static int tfRipMode = RIP_MOTION;
 int tfTransFramesCfg       = 40;
 bool tfTransLiveCfg        = true;
 bool tfTransWanted = false;
@@ -40,7 +43,7 @@ static TFDrawSet tfLiveSet = { stageLayouts,   activeTileLayers, &tLayerMidPoint
                                tilesetGFXData, fullPalette,      fullPalette32,   &lastXSize, &lastYSize };
 TFDrawSet *tfDraw          = &tfLiveSet;
 
-static const char *tfStyleNames[TF_TRANS_COUNT] = { "tiles", "dither", "radial", "blinds" };
+static const char *tfStyleNames[TF_TRANS_COUNT] = { "tiles", "dither", "radial", "blinds", "rip" };
 
 const char *TF_TransStyleName(int style) { return style >= 0 && style < TF_TRANS_COUNT ? tfStyleNames[style] : "?"; }
 
@@ -70,6 +73,12 @@ void TF_TransInitSettings()
     e = getenv("RSDK_TRANS_LIVE");
     if (e)
         tfTransLive = atoi(e) != 0;
+    {
+        const char *rd = getenv("RSDK_TRANS_RIPDIR");
+        if (!rd || !*rd)
+            rd = tfTransRipDirCfg;
+        tfRipMode = !strcasecmp(rd, "reverse") ? RIP_REVERSE : !strcasecmp(rd, "ltr") ? RIP_LTR : !strcasecmp(rd, "rtl") ? RIP_RTL : RIP_MOTION;
+    }
     if (tfTransFrames < 2)
         tfTransFrames = 2;
     if (tfTransFrames > 600)
@@ -110,6 +119,8 @@ static struct {
     bool active;
     bool live;
     int style, frame, frames;
+    int ripDir;  // rip style: +1 = the tear travels left to right on screen, -1 = right to left
+    bool anyShade;
     int x0, y0;  // Sonic's world position at the swap
     float rmax;  // distance (px) that counts as "far from Sonic"
     bool ghostDrawn[4];
@@ -124,6 +135,7 @@ static int tfBufSize       = 0;
 static ushort *tfGhostFB   = NULL; // ghost layers are drawn here
 static ushort *tfMask      = NULL; // 0xFFFF = old period
 static byte *tfFx          = NULL; // highlight intensity (0 = none)
+static byte *tfShade       = NULL; // rip: shadow intensity (0 = none)
 static ushort *tfFrozen    = NULL; // frozen mode: old frame
 static ushort *tfCapture   = NULL; // frozen mode: pre-HUD copy of the last frame
 static int tfCapX, tfCapY, tfFrozenX, tfFrozenY;
@@ -149,11 +161,13 @@ static bool TF_TransBuffers()
         delete[] tfGhostFB;
         delete[] tfMask;
         delete[] tfFx;
+        delete[] tfShade;
         delete[] tfFrozen;
         delete[] tfCapture;
         tfGhostFB  = new ushort[n];
         tfMask     = new ushort[n];
         tfFx       = new byte[n];
+        tfShade    = new byte[n];
         tfFrozen   = new ushort[n];
         tfCapture  = new ushort[n];
         tfBufSize  = n;
@@ -197,6 +211,26 @@ void TF_TransBegin()
     tr.frame  = 0;
     tr.ms = tr.msMax = 0;
     tr.costFrames    = 0;
+    {
+        // rip: travel direction on screen. motion = the way Sonic moves (X velocity, or his facing when almost still)
+        int dir = 1;
+        if (tfRipMode == RIP_LTR)
+            dir = 1;
+        else if (tfRipMode == RIP_RTL)
+            dir = -1;
+        else {
+            const Player &pl = playerList[0];
+            if (pl.XVelocity > 0x10000)
+                dir = 1;
+            else if (pl.XVelocity < -0x10000)
+                dir = -1;
+            else if (pl.boundEntity)
+                dir = (pl.boundEntity->direction & FLIP_X) ? -1 : 1;
+            if (tfRipMode == RIP_REVERSE)
+                dir = -dir;
+        }
+        tr.ripDir = dir;
+    }
     tr.x0            = playerList[0].XPos >> 16;
     tr.y0            = playerList[0].YPos >> 16;
     {
@@ -245,8 +279,8 @@ void TF_TransBegin()
         tfCapValid = false;
         tr.active  = true;
     }
-    printf("TF: transition start style=%s %s frames=%d begin=%.3f ms\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen", tr.frames,
-           NowMs() - t0);
+    printf("TF: transition start style=%s %s frames=%d begin=%.3f ms%s\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen", tr.frames,
+           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : "");
 }
 
 // ---- masks ----
@@ -276,6 +310,16 @@ static inline float SegDist2(const Seg &s, float px, float py)
     return qx * qx + qy * qy;
 }
 
+// 1D value noise (smooth, deterministic), 0..1
+static inline float VNoise(float t, unsigned seed)
+{
+    int i   = (int)floorf(t);
+    float f = t - i;
+    f       = f * f * (3 - 2 * f);
+    float a = Hash01(i, 0, seed), b = Hash01(i + 1, 0, seed);
+    return a + (b - a) * f;
+}
+
 static inline float Smooth(float x) { return x <= 0 ? 0 : (x >= 1 ? 1 : x * x * (3 - 2 * x)); }
 
 static void TF_BuildMask()
@@ -291,7 +335,7 @@ static void TF_BuildMask()
     float l2 = sg.dx * sg.dx + sg.dy * sg.dy;
     sg.inv   = l2 > 0.5f ? 1.0f / l2 : 0.0f;
     const float invR = 1.0f / tr.rmax;
-    int nOld = 0, nFx = 0;
+    int nOld = 0, nFx = 0, nShade = 0;
 
     switch (tr.style) {
         default:
@@ -399,6 +443,58 @@ static void TF_BuildMask()
             break;
         }
 
+        case TF_TRANS_RIP: {
+            // a torn-paper edge sweeps across the screen (screen space), eased in and out. New period behind the edge.
+            // The edge is jagged (noise per row, a little of it re-rolled every 2 frames), has a white torn rim on the old
+            // side, a bright glow on the new side, a dark curl shadow behind it on the old side and a few sparks.
+            const int S = SCREEN_XSIZE, dir = tr.ripDir;
+            const float margin = 34.0f;
+            float pe    = Smooth(p);
+            float front = -margin + pe * (S + 2 * margin);
+            unsigned fs = (unsigned)tr.frame >> 1;
+            memset(tfShade, 0, (size_t)W * H);
+            for (int y = 0; y < H; ++y) {
+                ushort *mr = &tfMask[y * W];
+                byte *fr   = &tfFx[y * W];
+                byte *sr   = &tfShade[y * W];
+                float jag  = 13.0f * (VNoise(y * (1.0f / 14), 11) - 0.5f) + 7.0f * (VNoise(y * (1.0f / 5), 12) - 0.5f) +
+                            3.0f * (Hash01(y, 13) - 0.5f) + 3.0f * (VNoise(y * (1.0f / 7), 14 + fs) - 0.5f) + 5.0f * sinf(y * 0.045f + 1.3f);
+                float fy   = front + jag * (0.5f + 0.5f * (1 - fabsf(2 * pe - 1))); // calmer at both ends
+                int fi     = (int)floorf(fy);
+                for (int x = 0; x < W; ++x) {
+                    int u = dir > 0 ? x : S - 1 - x; // distance along the sweep
+                    int d = u - fi;                  // >= 0: still old
+                    bool old = x < S && d >= 0;
+                    mr[x]    = old ? 0xFFFF : 0;
+                    byte fx = 0, sh = 0;
+                    if (x < S && d > -16 && d < 14) {
+                        if (d >= 0) {
+                            if (d < 2)
+                                fx = 255; // torn white rim
+                            else if (d < 4)
+                                fx = 90;
+                            else if (d < 11)
+                                sh = (byte)(170 - d * 14); // curl shadow
+                        }
+                        else if (d >= -5) {
+                            float a = 1.0f + d / 6.0f; // glow just inside the new side
+                            fx      = (byte)(190 * a * a);
+                        }
+                        // sparks / paper bits flying off the edge
+                        unsigned h = Hash2(x, y, fs + 99);
+                        if (d > -14 && d < 12 && (h & 511) < 6)
+                            fx = 255;
+                    }
+                    fr[x] = fx;
+                    sr[x] = sh;
+                    nOld += old;
+                    nFx += fx != 0;
+                    nShade += sh != 0;
+                }
+            }
+            break;
+        }
+
         case TF_TRANS_BLINDS: {
             // venetian blinds: 16 px world-aligned slats open from their middle; slats near Sonic open first
             float pe = p * 1.0f;
@@ -428,6 +524,7 @@ static void TF_BuildMask()
             break;
         }
     }
+    tr.anyShade = tr.style == TF_TRANS_RIP && nShade > 0;
     tr.anyOld = nOld > 0;
     tr.anyFx  = nFx > 0;
 }
@@ -541,6 +638,21 @@ void TF_TransPreHUD()
                 r += ((28 - r) * a) >> 8;
                 g += ((63 - g) * a) >> 8;
                 b += ((31 - b) * a) >> 8;
+                row[x] = (ushort)((r << 11) | (g << 5) | b);
+            }
+        }
+    }
+    if (tr.anyShade) {
+        for (int y = 0; y < H; ++y) {
+            ushort *row   = &fb[y * W];
+            const byte *f = &tfShade[y * W];
+            for (int x = 0; x < SCREEN_XSIZE; ++x) {
+                int a = f[x];
+                if (!a)
+                    continue;
+                ushort c = row[x];
+                int k    = 256 - a;
+                int r = (((c >> 11) & 31) * k) >> 8, g = (((c >> 5) & 63) * k) >> 8, b = ((c & 31) * k) >> 8;
                 row[x] = (ushort)((r << 11) | (g << 5) | b);
             }
         }
