@@ -16,18 +16,23 @@ EMSDK_DIR="${EMSDK_DIR:-$HOME/emsdk}"
 BUNDLE=""
 [ "${1:-}" = "--bundle" ] && BUNDLE="$(realpath "$2")"
 
-if [ ! -x "$EMSDK_DIR/emsdk" ]; then
-  command -v git >/dev/null && command -v python3 >/dev/null && command -v cmake >/dev/null && command -v make >/dev/null \
-    || DEBIAN_FRONTEND=noninteractive apt-get install -y -q git python3 cmake make xz-utils
-  git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK_DIR"
+# Already have a matching emcc on PATH (GitHub Actions: mymindstorm/setup-emsdk)? Use it. Otherwise install emsdk on demand.
+if command -v emcc >/dev/null && emcc --version 2>/dev/null | head -1 | grep -q "$EMSDK_VERSION"; then
+  echo "Using emcc from PATH ($EMSDK_VERSION)"
+else
+  if [ ! -x "$EMSDK_DIR/emsdk" ]; then
+    command -v git >/dev/null && command -v python3 >/dev/null && command -v cmake >/dev/null && command -v make >/dev/null \
+      || DEBIAN_FRONTEND=noninteractive apt-get install -y -q git python3 cmake make xz-utils
+    git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK_DIR"
+  fi
+  if [ ! -d "$EMSDK_DIR/upstream/emscripten" ] || ! grep -q "\"$EMSDK_VERSION\"" "$EMSDK_DIR/.emscripten_installed_version" 2>/dev/null; then
+    "$EMSDK_DIR/emsdk" install "$EMSDK_VERSION"
+    "$EMSDK_DIR/emsdk" activate "$EMSDK_VERSION"
+    echo "\"$EMSDK_VERSION\"" > "$EMSDK_DIR/.emscripten_installed_version"
+  fi
+  # shellcheck disable=SC1091
+  source "$EMSDK_DIR/emsdk_env.sh" >/dev/null
 fi
-if [ ! -d "$EMSDK_DIR/upstream/emscripten" ] || ! grep -q "\"$EMSDK_VERSION\"" "$EMSDK_DIR/.emscripten_installed_version" 2>/dev/null; then
-  "$EMSDK_DIR/emsdk" install "$EMSDK_VERSION"
-  "$EMSDK_DIR/emsdk" activate "$EMSDK_VERSION"
-  echo "\"$EMSDK_VERSION\"" > "$EMSDK_DIR/.emscripten_installed_version"
-fi
-# shellcheck disable=SC1091
-source "$EMSDK_DIR/emsdk_env.sh" >/dev/null
 
 # Files preloaded into the virtual FS at /game: settings.ini + mods/TimeFlash + modconfig (the mod is always bundled)
 STAGE="$ROOT/engine/build-wasm/stage"
@@ -45,6 +50,8 @@ OUT="$ROOT/dist/web"
 rm -rf "$OUT"; mkdir -p "$OUT"
 cp "$ROOT"/engine/build-wasm/RSDKv3.{js,wasm,data} "$OUT/"
 cp "$ROOT/web/index.html" "$OUT/"
+cp "$ROOT/engine/LICENSE.md" "$OUT/LICENSE.md"
+touch "$OUT/.nojekyll"
 echo 'window.TF_CONFIG = { bundled: false };' > "$OUT/config.js"
 tar -C "$ROOT/dist" -czf "$ROOT/dist/timeflash-web.tar.gz" web
 echo "OK: $OUT ($(du -sh "$OUT" | cut -f1))"
