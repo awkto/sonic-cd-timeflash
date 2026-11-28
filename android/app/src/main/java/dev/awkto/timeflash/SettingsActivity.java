@@ -138,8 +138,26 @@ public class SettingsActivity extends Activity {
         LinearLayout card = ui.section(list, "Game");
         seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
                 i -> Prefs.set(this, "mode", Prefs.MODES[i]));
-        ui.addRow(card, ui.pickerRow("Transition", Prefs.TRANSITION_TITLES, Prefs.transitionIndex(Prefs.transition(this)),
-                i -> Prefs.set(this, "transition", Prefs.TRANSITIONS[i])));
+        // #44: tick one style, or several for a random one of them on every time travel
+        LinearLayout tr = ui.column();
+        tr.setPadding(0, ui.dp(12), 0, 0);
+        tr.addView(ui.text("Transition", 15, Ui.TEXT, true));
+        TextView trHint = ui.text(transitionHint(Prefs.transition(this)), 13, Ui.DIM, false);
+        tr.addView(trHint, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(2)));
+        java.util.List<String> cur = Prefs.transitionList(Prefs.transition(this));
+        boolean[] ticks = new boolean[Prefs.TRANSITIONS.length];
+        String[] chipTitles = new String[Prefs.TRANSITIONS.length];
+        for (int i = 0; i < ticks.length; i++) {
+            ticks[i] = cur.contains(Prefs.TRANSITIONS[i]);
+            chipTitles[i] = Prefs.TRANSITION_TITLES[i].replace(" (hard cut)", "");
+        }
+        tr.addView(ui.chipGrid(chipTitles, ticks, 2, t -> {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < t.length; i++) if (t[i]) b.append(b.length() > 0 ? "," : "").append(Prefs.TRANSITIONS[i]);
+            Prefs.set(this, "transition", b.toString());
+            trHint.setText(transitionHint(b.toString()));
+        }), ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(10)));
+        ui.addRow(card, tr);
         seg(card, "Transition speed", Prefs.SPEED_TITLES,
                 new String[] { "0.7 s \u00B7 the picture only, the level switches at once", "1.3 s (default) \u00B7 the picture only",
                                "2 s \u00B7 the picture only, the level switches at once" },
@@ -289,5 +307,12 @@ public class SettingsActivity extends Activity {
                 }
             }
         });
+    }
+
+    // #44: what the Transition chips mean right now
+    private static String transitionHint(String v) {
+        java.util.List<String> l = Prefs.transitionList(v);
+        if (l.size() == 1) return Prefs.TRANSITION_HINTS[Prefs.transitionIndex(l.get(0))] + ". Tick more for a random one each time.";
+        return "Random (" + l.size() + "): every time travel picks one of the ticked styles, never the same twice in a row.";
     }
 }

@@ -1,0 +1,3 @@
+# Transition while standing still (#43: anchored must look exactly like tiles): R11A start, no input, F2 (Present -> Past) at 400.
+400 F2 down
+401 F2 up

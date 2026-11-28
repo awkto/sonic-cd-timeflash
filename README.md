@@ -350,15 +350,24 @@ Now the `classic` play mode (see "Play modes" above); the rest of the modes reus
   arrives inside terrain and bounces); Tails flying / drop dash charge rules are the vanilla ones; the TubeSwitch object still starts the charge
   without the DashOnly gate; in gameplay mode the dev-menu hotkeys F1-F4 keep their vanilla meaning.
 
-### Visual transition swap (issues #14, #19)
+### Visual transition swap (issues #14, #19, #43, #44, #45)
 There is one **current transition**. **F1-F4** (web: **1-4**) time travel to Present / Past / Good Future / Bad Future with it, and the old period
 stays visible for `TransitionFrames` frames (default 40) while the new one takes over. **F6** (web **9**, or the button under the web canvas)
-cycles to the next one, **Shift+F6** / **Shift+9** to the previous. Cycle order: `instant` (the old hard cut), `tiles`, `sweep`, `wind`, `rip`,
-`radial`, `dither`, `blinds`. The choice is printed, put in the window title and shown as a toast on the web page (the button label follows it and
+cycles to the next one, **Shift+F6** / **Shift+9** to the previous. Cycle order: `instant` (the old hard cut), `tiles`, `anchored`, `sweep`, `wind`, `rip`,
+`warpstrip`, `radial`, `dither`, `blinds`, then **Random** (the pool, below). The choice is printed, put in the window title and shown as a toast on the web page (the button label follows it and
 the web page remembers it in localStorage). Gameplay-mode time-post warps use the current transition too (`instant` = hard cut).
-**F7** (web **0**) toggles live / frozen (old period keeps rendering, or a frozen frame of it). Settings: `[TimeFlash] TransitionStyle=instant|tiles|sweep|wind|rip|radial|dither|blinds`
+**F7** (web **0**) toggles live / frozen (old period keeps rendering, or a frozen frame of it). Settings: `[TimeFlash] TransitionStyle=instant|tiles|anchored|sweep|wind|rip|warpstrip|radial|dither|blinds`, a comma list of them, or `random`
 (starting value, default **`tiles`** (#43; `sweep` from #20 to 0.2), shipped in all three ini files, the web page and the Android app), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 (The older Shift+F1-F4 / web 5-8 "swap with a transition" keys are gone: F1-F4 / 1-4 always use the current transition.)
+- **Random pool** (#44): `TransitionStyle=tiles,anchored,wind` (two or more names, separated by commas) = every time travel picks one of them at
+  random, never the same one twice in a row; `TransitionStyle=random` = from every style except `instant`; one name = that style (old values keep
+  working; unknown names make the whole value invalid, so the default stays). The pick uses its own xorshift RNG, never `rand()`, so gameplay and the
+  harness traces are untouched; it is seeded from `RSDK_SEED` under the test harness (`RSDK_TRANS_SEED` varies only the picks) and from the clock
+  otherwise. Each pick is logged (`TF: random transition: wind (pool tiles,anchored,wind)`). The cycle (F6 / 9) goes through the single styles and
+  then "random" with the pool (the start value's pool, or every style when it started as a single one). The web page has a row of style checkboxes
+  under the canvas (tick several = Random; the button shows `Random (N)` and cycles the singles, then the ticked pool; `Module.tfReq` = 20000 +
+  style bits), the Android app a multi-select (below). Engine ids (also the bits): instant 0, tiles 1, sweep 2, wind 3, rip 4, radial 5, dither 6,
+  blinds 7, anchored 8, warpstrip 9.
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
   drawing data is copied (layouts of the active layers, parallax, chunk visuals, tileset pixels, palettes: about 0.8 MB, 0.15-0.65 ms).
@@ -370,6 +379,12 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
 - **Frozen mode**: the last pre-HUD frame of the old period is shifted by the camera movement and composited before the HUD.
 - Masks are anchored to the world (they move with the terrain). "Near Sonic" = distance to the segment from where he swapped to where he is now.
   - `tiles`: 16x16 world tiles flip in a hashed order biased towards Sonic, each flashes when it flips.
+  - `anchored` (#43): the `tiles` flip fixed to the map. The pattern's origin is Sonic's world position at the swap (it does not follow him), and
+    only the world area that was on screen at the swap takes part: what the camera reveals after the swap is the new period at once, so while he
+    runs the flipping region scrolls off with the level and is left behind. Standing still (camera unmoved) it is pixel-identical to `tiles`
+    (checked). The grid is the 16 px map tile grid (`16*tx - xScrollOffset` on screen, so the camera's sub-tile offset is included). Why "new at
+    once" for the revealed area: the old period never had a picture there in frozen mode (the frozen frame is exactly the swap-time screen), so live
+    and frozen look the same, and the new area in front of a running Sonic is where he is going.
   - `dither`: 2x2-pixel Bayer dissolve with a soft front spreading from Sonic.
   - `radial`: a circle grows from Sonic with a bright, sparkling rim.
   - `blinds`: 16 px slats open from the middle, near Sonic first.
@@ -385,7 +400,16 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   - `sweep` (#18): the `tiles` flip (same 16x16 in-place flip and flash, tiles do not move) but ordered by a horizontal sweep in the rip direction
     instead of by distance from Sonic: a ragged column of flipping tiles (per-tile jitter, a gentle wave down the rows) crosses the screen. The order is
     anchored to the world from the camera at the swap, so scrolling never flips a tile back. Live and frozen; same cost as `tiles`.
-  - **Direction of `rip`, `wind` and `sweep`** (`TransitionRipDir`, env `RSDK_TRANS_RIPDIR`): the way the tear/gust travels on screen.
+  - `warpstrip` (#45): a vertical band of the **original Time Warp background** slides across the screen like `rip` (eased in and out), old
+    period ahead of it, new period behind it. The band is the vanilla cutscene's field (`Scripts/Global/TimeWarp.txt`): 32x32 cells from
+    `Global/Items3.gif` (14 frames), each starting on its own frame, one frame every 2 game frames, randomly flipped, the field scrolling down
+    4 px per frame, drawn with the stage's live palette like the vanilla sprite (so it has the same colours as the cutscene in that zone). The
+    field moves with the band. Both edges have a bright rim, a glow, a soft inner shadow, sparks and a slow shared wave. Width 40 / 56 / 72 px at
+    normal / slow / slower speed; the crossing takes the transition's length. The sheet is **read at runtime from the player's Data.rsdk** at
+    the first warpstrip transition (decoded into a private buffer, about 64 KB; nothing is extracted or shipped). If it is missing or does not
+    look like the time-warp sheet, the transition falls back to `rip` with a log line (`RSDK_TRANS_WARPSHEET` points it elsewhere, for the test).
+    The band is drawn just before the HUD, so it passes over sprites too (Sonic goes "through" the warp for a few frames); the HUD stays on top.
+  - **Direction of `rip`, `wind`, `sweep` and `warpstrip`** (`TransitionRipDir`, env `RSDK_TRANS_RIPDIR`): the way the tear/gust travels on screen.
     `motion` (default) = **against Sonic's travel** (his X velocity, or his facing when he is almost still): running left sweeps
     left to right, running right sweeps right to left, so the new period comes from in front of him. `reverse` = with his travel
     (running right sweeps left to right), `ltr` / `rtl` = fixed left-to-right / right-to-left. (Before #17 `motion` was the opposite.)
@@ -394,7 +418,11 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   (median 5.37 ms vs 5.52-5.56 ms on main for the R11A swap test).
 - SW renderer only (the web build uses it); under the HW renderer or in HQ 3D modes the swap is instant.
 - Tests: `tests/r11a_trans.input`, `tests/r12a_trans.input`, `tests/trans_sheets.sh [styles] [live]` (contact sheet + GIF per style in `shots/issue14/`, via `tools/trans_sheet.py`).
-  `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's).
+  `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's; #43-#45: anchored
+  standing still == tiles, anchored and warpstrip in frozen mode, the warpstrip -> rip fallback, warpstrip directions, and the random pool over six
+  travels (`tests/pool_swaps.input`): the same picks / trace / pictures twice, trace == instant swaps, no repeats, another seed = other picks).
+  `tests/check_modes.sh` also checks both new styles at every speed, a comma list in settings.ini, the Android / web pool path (`tfset tpool <bits>`)
+  and the cycle order with Random (`tfset tcycle 1|-1`).
   `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (1-4, 9 + toast and button, quick start dropdown).
   The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events. `tools/play.sh` defaults `RSDK_TRANS_STYLE=instant` for debug-mode runs, so the F1-F4 swap tests keep their hard cut.
 
@@ -582,8 +610,8 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
   `res/values/colors.xml`) so in-app menus can reuse it (#25).
 - **Front screen** (`FrontActivity`, one portrait screen, no scrolling): version chip and settings gear on top, the logo, Mode as four cards
   (Rings / Free / Modern / Classic, a one-line description of the selected one), Transition and Start at as picker rows (tap = list), a big Play.
-  Values: Transition (tiles default, sweep, wind, rip, radial, dither, blinds,
-  instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
+  Values: Transition (a multi-choice dialog, #44: tick one style, or several = `Random (N)`, a random one on every time travel; tiles default,
+  anchored, sweep, wind, rip, warpstrip, radial, dither, blinds, instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
   `TransitionStyle`, `StartStage`, `ScreenWidth` and the settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`) into `settings.ini` (`GameFiles.java`; in-game volumes / language carry over).
   It is plain Android so it can shrink to data import + device settings if in-engine menus replace it (#25).
 - **Screen**: portrait by default and fixed: the game is **320x240 (4:3)** on top, the controls below. 4:3 rather than 424x240 because in portrait
@@ -612,11 +640,11 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
-- **Settings** (gear, Back key, gamepad Select; #30: grouped cards **Game** (mode, transition, transition speed, spindash, soundtrack),
+- **Settings** (gear, Back key, gamepad Select; #30: grouped cards **Game** (mode, transition (#44: a grid of style chips, tick one or several for a random pool, with a line that says what the choice does), transition speed, spindash, soundtrack),
   **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity, haptics, folded button guide), **Data** (Data.rsdk,
   re-import, game folder, quit to front screen); segmented controls and switches instead of radio lists; **Back to game** fixed at the bottom,
   in the top bar on short (landscape) screens; works with the system bars shown): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**
-  (JP / US) (#28; applied live when you return to the game: `nativeSetGameMode` / `nativeSetTransition` / `nativeSetTransitionSpeed` /
+  (JP / US) (#28; applied live when you return to the game: `nativeSetGameMode` / `nativeSetTransitionPool` / `nativeSetTransitionSpeed` /
   `nativeSetSpindash` / `nativeSetSoundtrack`, queued in atomics and applied on the engine thread at the next frame, with an on-screen notice;
   also written into settings.ini at every start), orientation (on the next start; "Restart game now"), **Full screen** (#28, default on:
   immersive, system bars hidden, SDL's own fullscreen style; off: the status and navigation bars stay and the game and the controls are laid

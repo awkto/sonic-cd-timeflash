@@ -10,7 +10,7 @@ fail=0
 mkdir -p shots
 RSDK_TRANS_STYLE=instant tools/play.sh shots/tdet_instant 920 tests/r11a_trans.input >/dev/null
 grep -q "transition start" shots/tdet_instant/run.log && { echo "instant: a transition started"; fail=1; } || echo "instant: hard cut (no transition)"
-for st in tiles dither radial blinds rip wind sweep; do
+for st in tiles anchored dither radial blinds rip wind sweep warpstrip; do
   for r in a b; do RSDK_TRANS_STYLE=$st tools/play.sh shots/tdet_${st}_$r 920 tests/r11a_trans.input $SHOTS >/dev/null || exit 1; done
   grep -q "transition start" shots/tdet_${st}_a/run.log || { echo "$st: no transition started"; fail=1; }
   diff -q shots/tdet_${st}_a/trace.txt shots/tdet_${st}_b/trace.txt >/dev/null && echo "$st trace: IDENTICAL" || { echo "$st trace: DIFFERENT"; fail=1; }
@@ -19,10 +19,10 @@ for st in tiles dither radial blinds rip wind sweep; do
     cmp -s "$f" shots/tdet_${st}_b/$(basename "$f") || { echo "$st $(basename "$f"): DIFFERENT"; fail=1; }
   done
 done
-# rip (#15), wind (#17) and sweep (#18): running right (R12A) and running left, twice each; default direction is AGAINST Sonic's travel
+# rip (#15), wind (#17), sweep (#18) and warpstrip (#45): running right (R12A) and running left, twice each; default direction is AGAINST Sonic's travel
 # (right -> sweeps rtl, left -> sweeps ltr); and the TransitionRipDir overrides
 SR=$(seq -s, 536 6 590); SL=$(seq -s, 616 6 670)
-for st in rip wind sweep; do
+for st in rip wind sweep warpstrip; do
   for v in "right tests/r12a_trans.input 600 $SR rtl" "left tests/r12a_trans_left.input 680 $SL ltr"; do
     set -- $v; d=$1; inp=$2; ex=$3; shots=$4; want=$5
     for r in a b; do STAGE_POS=4 RSDK_TRANS_STYLE=$st tools/play.sh shots/tdet_${st}12_${d}_$r $ex $inp $shots >/dev/null || exit 1; done
@@ -38,5 +38,38 @@ for st in rip wind sweep; do
     grep -q "transition start.*$st=$2" shots/tdet_${st}12_o/run.log && echo "$st RipDir=$1 running $3: $2" || { echo "$st RipDir=$1 running $3: wrong direction"; fail=1; }
   done
 done
+# #43 anchored: standing still (camera unmoved) it is exactly tiles; running, the revealed area is new at once
+ST=$(seq -s, 402 8 474)
+for st in tiles anchored; do RSDK_TRANS_STYLE=$st tools/play.sh shots/tdet_still_$st 480 tests/r11a_trans_still.input $ST >/dev/null || exit 1; done
+same=1; for f in shots/tdet_still_tiles/frame*.png; do cmp -s "$f" shots/tdet_still_anchored/$(basename "$f") || same=0; done
+[ $same = 1 ] && echo "anchored standing still == tiles (all screenshots identical)" || { echo "anchored standing still differs from tiles"; fail=1; }
+cmp -s shots/tdet_tiles_a/frame00884.png shots/tdet_anchored_a/frame00884.png && { echo "anchored running == tiles (should differ)"; fail=1; } || echo "anchored running differs from tiles"
+# frozen mode and the instant fallback (#45: no time-warp art -> rip, with a log line)
+for st in anchored warpstrip; do
+  RSDK_TRANS_STYLE=$st RSDK_TRANS_LIVE=0 tools/play.sh shots/tdet_${st}_frozen 960 tests/r11a_trans.input >/dev/null || exit 1
+  grep -q "transition end style=$st frozen" shots/tdet_${st}_frozen/run.log && echo "$st frozen: played to the end" || { echo "$st frozen: no transition end"; fail=1; }
+  cmp -s <(head -n 921 shots/tdet_${st}_frozen/trace.txt) shots/tdet_instant/trace.txt || { echo "$st frozen: trace differs from instant"; fail=1; }
+done
+RSDK_TRANS_STYLE=warpstrip RSDK_TRANS_WARPSHEET=Data/Sprites/Global/NoSuchSheet.gif tools/play.sh shots/tdet_warp_fb 920 tests/r11a_trans.input >/dev/null || exit 1
+grep -q "warpstrip: no time-warp art.*using rip" shots/tdet_warp_fb/run.log && grep -q "transition start style=rip" shots/tdet_warp_fb/run.log \
+  && echo "warpstrip without the art: falls back to rip (logged)" || { echo "warpstrip fallback: wrong"; fail=1; }
+# #44 random pool: the picks come from their own RNG (seeded from RSDK_SEED under the harness): the same picks, trace and pictures
+# twice, gameplay identical to instant swaps, never the same style twice in a row, another RSDK_TRANS_SEED gives other picks
+POOL=tiles,anchored,wind,warpstrip; SP=$(seq -s, 864 12 1350)
+RSDK_TRANS_STYLE=instant tools/play.sh shots/tdet_pool_instant 1360 tests/pool_swaps.input >/dev/null || exit 1
+for r in a b; do RSDK_TRANS_SPEED=normal RSDK_TRANS_STYLE=$POOL tools/play.sh shots/tdet_pool_$r 1360 tests/pool_swaps.input $SP >/dev/null || exit 1; done
+RSDK_TRANS_SPEED=normal RSDK_TRANS_STYLE=$POOL RSDK_TRANS_SEED=7 tools/play.sh shots/tdet_pool_s7 1360 tests/pool_swaps.input >/dev/null || exit 1
+picks() { grep -o "random transition: [a-z]*" $1/run.log | awk '{print $3}' | tr '\n' ' '; }
+pa=$(picks shots/tdet_pool_a); pb=$(picks shots/tdet_pool_b); p7=$(picks shots/tdet_pool_s7)
+echo "pool $POOL picks: $pa | seed 7: $p7"
+[ "$(echo $pa | wc -w)" = 6 ] && echo "pool: 6 travels, 6 picks" || { echo "pool: $(echo $pa | wc -w) picks for 6 travels"; fail=1; }
+[ "$pa" = "$pb" ] && echo "pool picks: IDENTICAL" || { echo "pool picks: DIFFERENT"; fail=1; }
+echo $pa | tr ' ' '\n' | awk 'NF && $1 == prev { bad = 1 } { prev = $1 } END { exit bad }' && echo "pool: no style twice in a row" || { echo "pool: a style repeated"; fail=1; }
+for w in $pa; do case ",$POOL," in *,$w,*) ;; *) echo "pool: picked $w outside the pool"; fail=1;; esac; done
+[ "$pa" != "$p7" ] && echo "pool: another RSDK_TRANS_SEED gives other picks" || { echo "pool: the seed does not change the picks"; fail=1; }
+diff -q shots/tdet_pool_a/trace.txt shots/tdet_pool_b/trace.txt >/dev/null && echo "pool trace: IDENTICAL" || { echo "pool trace: DIFFERENT"; fail=1; }
+diff -q shots/tdet_pool_a/trace.txt shots/tdet_pool_instant/trace.txt >/dev/null && echo "pool trace == instant swap trace" || { echo "pool trace differs from instant"; fail=1; }
+diff -q shots/tdet_pool_s7/trace.txt shots/tdet_pool_instant/trace.txt >/dev/null && echo "pool (seed 7) trace == instant swap trace" || { echo "pool seed 7 trace differs from instant"; fail=1; }
+for f in shots/tdet_pool_a/frame*.png; do cmp -s "$f" shots/tdet_pool_b/$(basename "$f") || { echo "pool $(basename "$f"): DIFFERENT"; fail=1; }; done
 [ $fail = 0 ] && echo "transition determinism: OK"
 exit $fail

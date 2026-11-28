@@ -147,8 +147,8 @@ public class FrontActivity extends Activity {
 
         LinearLayout card = ui.card();
         page.addView(card, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(14)));
-        ui.addRow(card, ui.pickerRow("Transition", Prefs.TRANSITION_TITLES, Prefs.transitionIndex(Prefs.transition(this)),
-                i -> Prefs.set(this, "transition", Prefs.TRANSITIONS[i])));
+        ui.addRow(card, ui.multiPickerRow("Transition", Prefs.TRANSITION_TITLES, transitionTicks(),
+                ticked -> Prefs.transitionLabel(setTransitions(ticked))));
         List<Prefs.Stage> stages = Prefs.stages();
         String[] stageTitles = new String[stages.size()];
         int sel = 0;
@@ -193,5 +193,22 @@ public class FrontActivity extends Activity {
             for (ActivityManager.RunningAppProcessInfo p : ps)
                 if (p.processName.endsWith(":game")) return true;
         return false;
+    }
+
+    // #44: the Transition picker ticks one style or several (a random one of them on every time travel)
+    private boolean[] transitionTicks() {
+        java.util.List<String> l = Prefs.transitionList(Prefs.transition(this));
+        boolean[] t = new boolean[Prefs.TRANSITIONS.length];
+        for (int i = 0; i < t.length; i++) t[i] = l.contains(Prefs.TRANSITIONS[i]);
+        return t;
+    }
+
+    private String setTransitions(boolean[] ticked) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < ticked.length; i++)
+            if (ticked[i]) b.append(b.length() > 0 ? "," : "").append(Prefs.TRANSITIONS[i]);
+        String v = b.length() > 0 ? b.toString() : Prefs.DEFAULT_TRANSITION;
+        Prefs.set(this, "transition", v);
+        return v;
     }
 }

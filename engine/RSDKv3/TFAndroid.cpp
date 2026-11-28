@@ -19,6 +19,7 @@ static std::atomic<int> tfTouchMask(0);  // held now (UI thread)
 static std::atomic<int> tfTouchLatch(0); // pressed since the last engine step: a tap shorter than a frame still counts once
 static std::atomic<int> tfReqMode(-1);
 static std::atomic<int> tfReqStyle(-1);
+static std::atomic<int> tfReqPool(-1); // #44: style bits (1 = that style, 2+ = random from them)
 static std::atomic<int> tfReqSpeed(-1);
 static std::atomic<int> tfReqSoundtrack(-1);
 static std::atomic<int> tfReqSpindash(-1);
@@ -103,6 +104,9 @@ void TF_AndroidPoll()
     int style = tfReqStyle.exchange(-1);
     if (style >= 0 && style < TF_TRANS_COUNT && style != tfTransStyle)
         TF_TransSetStyle(style);
+    int pool = tfReqPool.exchange(-1);
+    if (pool > 0)
+        TF_TransSetPool((unsigned)pool);
     int speed = tfReqSpeed.exchange(-1);
     if (speed >= 0 && speed != tfTransSpeed)
         TF_TransSetSpeed(speed, true);
@@ -136,8 +140,10 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTouchPad(J
 }
 // engine order: 0 debug, 1 classic, 2 modern, 3 free, 4 rings (TFGameMode)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetGameMode(JNIEnv *, jclass, jint mode) { tfReqMode.store(mode); }
-// engine order: instant tiles sweep wind rip radial dither blinds (TFTransStyle)
+// engine order: instant tiles sweep wind rip radial dither blinds anchored warpstrip (TFTransStyle)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransition(JNIEnv *, jclass, jint style) { tfReqStyle.store(style); }
+// #44: bit per engine style id; one bit = that style, two or more = a random one of them on every time travel
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransitionPool(JNIEnv *, jclass, jint mask) { tfReqPool.store(mask); }
 // #28: 0 normal, 1 slow, 2 slower
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransitionSpeed(JNIEnv *, jclass, jint speed) { tfReqSpeed.store(speed); }
 // #28: 0 JP/EU, 1 US

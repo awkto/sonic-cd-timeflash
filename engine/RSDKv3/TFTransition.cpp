@@ -3,6 +3,7 @@
 #if !RETRO_USE_ORIGINAL_CODE
 
 #include <math.h>
+#include <time.h>
 #include <algorithm>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -67,7 +68,26 @@ static TFDrawSet tfLiveSet = { stageLayouts,   activeTileLayers, &tLayerMidPoint
                                tilesetGFXData, fullPalette,      fullPalette32,   &lastXSize, &lastYSize };
 TFDrawSet *tfDraw          = &tfLiveSet;
 
-static const char *tfStyleNames[TF_TRANS_COUNT] = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds" };
+// engine id order (TFTransStyle)
+static const char *tfStyleNames[TF_TRANS_COUNT] = { "instant", "tiles", "sweep",  "wind",     "rip",
+                                                    "radial",  "dither", "blinds", "anchored", "warpstrip" };
+// cycle order (F6 / 9), also the order of the pool lists; after the singles comes "random" (the pool), when it has 2+ styles
+static const int tfStyleCycle[TF_TRANS_COUNT] = { TF_TRANS_INSTANT, TF_TRANS_TILES,     TF_TRANS_ANCHORED, TF_TRANS_SWEEP,  TF_TRANS_WIND,
+                                                  TF_TRANS_RIP,     TF_TRANS_WARPSTRIP, TF_TRANS_RADIAL,   TF_TRANS_DITHER, TF_TRANS_BLINDS };
+
+// #44 random pool. tfTransStyle stays the single choice; with tfTransRandom every transition picks from tfTransPool with its own
+// RNG (never rand(): gameplay and the harness traces must not change), seeded from RSDK_SEED under the test harness.
+bool tfTransRandom      = false;
+unsigned tfTransPool    = TF_TRANS_ALL_ANIMATED; // the pool the cycle offers when the start value was a single style
+static unsigned long long tfPickRng = 0;
+static int tfLastPick   = -1;
+
+static int PopCount(unsigned m)
+{
+    int n = 0;
+    for (; m; m &= m - 1) ++n;
+    return n;
+}
 
 const char *TF_TransStyleName(int style) { return style >= 0 && style < TF_TRANS_COUNT ? tfStyleNames[style] : "?"; }
 
@@ -76,21 +96,126 @@ int TF_TransStyleFromName(const char *name)
     for (int i = 0; i < TF_TRANS_COUNT; ++i)
         if (!strcasecmp(name, tfStyleNames[i]))
             return i;
+    if (!strcasecmp(name, "map") || !strcasecmp(name, "maptiles"))
+        return TF_TRANS_ANCHORED;
+    if (!strcasecmp(name, "warp"))
+        return TF_TRANS_WARPSTRIP;
     if (name[0] >= '0' && name[0] <= '9')
         return atoi(name) % TF_TRANS_COUNT;
     return -1;
 }
 
+unsigned TF_TransParseChoice(const char *s)
+{
+    // one name, or names separated by commas / spaces / '+' / '|'; "random" (or "all") = every style except instant
+    unsigned m = 0;
+    char tok[0x40];
+    while (s && *s) {
+        while (*s == ',' || *s == ' ' || *s == '+' || *s == '|' || *s == '\t') ++s;
+        int n = 0;
+        while (*s && *s != ',' && *s != ' ' && *s != '+' && *s != '|' && *s != '\t') {
+            if (n < (int)sizeof(tok) - 1)
+                tok[n++] = *s;
+            ++s;
+        }
+        tok[n] = 0;
+        if (!n)
+            continue;
+        if (!strcasecmp(tok, "random") || !strcasecmp(tok, "all")) {
+            m |= TF_TRANS_ALL_ANIMATED;
+            continue;
+        }
+        int st = TF_TransStyleFromName(tok);
+        if (st < 0)
+            return 0; // a typo invalidates the whole value (the previous choice stays)
+        m |= 1u << st;
+    }
+    return m;
+}
+
+static void TF_TransApplyChoice(unsigned m)
+{
+    m &= (1u << TF_TRANS_COUNT) - 1;
+    if (!m)
+        return;
+    if (PopCount(m) >= 2) {
+        tfTransPool   = m;
+        tfTransRandom = true;
+    }
+    else {
+        for (int i = 0; i < TF_TRANS_COUNT; ++i)
+            if (m == 1u << i)
+                tfTransStyle = i;
+        tfTransRandom = false;
+    }
+}
+
+const char *TF_TransChoiceName()
+{
+    static char buf[0x100];
+    if (!tfTransRandom)
+        return TF_TransStyleName(tfTransStyle);
+    if (tfTransPool == TF_TRANS_ALL_ANIMATED)
+        return "random";
+    buf[0] = 0;
+    for (int i = 0; i < TF_TRANS_COUNT; ++i) {
+        int st = tfStyleCycle[i];
+        if (tfTransPool & (1u << st)) {
+            if (buf[0])
+                StrAdd(buf, ",");
+            StrAdd(buf, tfStyleNames[st]);
+        }
+    }
+    return buf;
+}
+
+static unsigned PickNext()
+{
+    // xorshift64*
+    tfPickRng ^= tfPickRng >> 12;
+    tfPickRng ^= tfPickRng << 25;
+    tfPickRng ^= tfPickRng >> 27;
+    return (unsigned)((tfPickRng * 0x2545F4914F6CDD1DULL) >> 33);
+}
+
+// one style from the pool, never the previous pick when there is a choice
+static int TF_TransPickRandom()
+{
+    unsigned m = tfTransPool;
+    if (tfLastPick >= 0 && PopCount(m & ~(1u << tfLastPick)) >= 1)
+        m &= ~(1u << tfLastPick);
+    int n = PopCount(m), k = (int)(PickNext() % (unsigned)n);
+    for (int i = 0; i < TF_TRANS_COUNT; ++i) {
+        int st = tfStyleCycle[i];
+        if (m & (1u << st)) {
+            if (!k--) {
+                tfLastPick = st;
+                return st;
+            }
+        }
+    }
+    return TF_TRANS_TILES;
+}
+
 void TF_TransInitSettings()
 {
-    int s = TF_TransStyleFromName(tfTransStyleCfg);
-    if (s >= 0)
-        tfTransStyle = s;
+    TF_TransApplyChoice(TF_TransParseChoice(tfTransStyleCfg));
     tfTransFrames = tfTransFramesCfg;
     tfTransLive   = tfTransLiveCfg;
     const char *e = getenv("RSDK_TRANS_STYLE");
-    if (e && TF_TransStyleFromName(e) >= 0)
-        tfTransStyle = TF_TransStyleFromName(e);
+    if (e && *e)
+        TF_TransApplyChoice(TF_TransParseChoice(e));
+    {
+        // the pick RNG: fixed under the harness (RSDK_SEED, or RSDK_TRANS_SEED to vary only the picks), else the clock
+        const char *sd = getenv("RSDK_TRANS_SEED");
+        if (!sd || !*sd)
+            sd = getenv("RSDK_SEED");
+        unsigned long long seed = sd && *sd ? (unsigned long long)strtoull(sd, NULL, 10) * 0x9E3779B97F4A7C15ULL + 0x7F4A7C15ULL
+                                            : (unsigned long long)SDL_GetPerformanceCounter() ^ ((unsigned long long)time(NULL) << 20);
+        tfPickRng  = seed ? seed : 0x9E3779B97F4A7C15ULL;
+        tfLastPick = -1;
+        for (int i = 0; i < 4; ++i) PickNext();
+    }
     e = getenv("RSDK_TRANS_FRAMES");
     if (e && atoi(e) > 1)
         tfTransFrames = atoi(e);
@@ -115,17 +240,20 @@ void TF_TransInitSettings()
     if (tfTransFrames > 600)
         tfTransFrames = 600;
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ if (Module.tfStyle) Module.tfStyle(UTF8ToString($0)); }, TF_TransStyleName(tfTransStyle));
+    EM_ASM({ if (Module.tfStyle) Module.tfStyle(UTF8ToString($0)); }, TF_TransChoiceName());
 #endif
     if (tfSwapOn)
         printf("TF: transition style=%s frames=%d speed=%s %s (F1-F4 = time travel with this transition, F6 = next one, F7 = live/frozen)\n",
-               TF_TransStyleName(tfTransStyle), TF_TransFramesNow(), TF_TransSpeedName(tfTransSpeed), tfTransLive ? "live" : "frozen");
+               TF_TransChoiceName(), TF_TransFramesNow(), TF_TransSpeedName(tfTransSpeed), tfTransLive ? "live" : "frozen");
 }
 
 static void TF_TransNotify()
 {
-    char buf[0x80];
-    snprintf(buf, sizeof(buf), "TimeFlash transition: %s (%s)", TF_TransStyleName(tfTransStyle), tfTransLive ? "live" : "frozen");
+    char buf[0x140];
+    if (tfTransRandom)
+        snprintf(buf, sizeof(buf), "TimeFlash transition: random (%s) (%s)", TF_TransChoiceName(), tfTransLive ? "live" : "frozen");
+    else
+        snprintf(buf, sizeof(buf), "TimeFlash transition: %s (%s)", TF_TransStyleName(tfTransStyle), tfTransLive ? "live" : "frozen");
     printf("TF: %s\n", buf);
 #if RETRO_USING_SDL2
     if (Engine.window)
@@ -133,13 +261,27 @@ static void TF_TransNotify()
 #endif
 #ifdef __EMSCRIPTEN__
     EM_ASM({ if (Module.tfToast) Module.tfToast(UTF8ToString($0)); if (Module.tfStyle) Module.tfStyle(UTF8ToString($1)); }, buf,
-           TF_TransStyleName(tfTransStyle));
+           TF_TransChoiceName());
 #endif
 }
 
 void TF_TransCycleStyle(int dir)
 {
-    tfTransStyle = (tfTransStyle + (dir < 0 ? TF_TRANS_COUNT - 1 : 1)) % TF_TRANS_COUNT;
+    // the singles in cycle order, then "random" (the pool) when it has 2+ styles
+    int n = TF_TRANS_COUNT + (PopCount(tfTransPool) >= 2 ? 1 : 0), pos = 0;
+    if (tfTransRandom)
+        pos = TF_TRANS_COUNT;
+    else
+        for (int i = 0; i < TF_TRANS_COUNT; ++i)
+            if (tfStyleCycle[i] == tfTransStyle)
+                pos = i;
+    pos = (pos + (dir < 0 ? n - 1 : 1)) % n;
+    if (pos == TF_TRANS_COUNT)
+        tfTransRandom = true;
+    else {
+        tfTransRandom = false;
+        tfTransStyle  = tfStyleCycle[pos];
+    }
     TF_TransNotify();
 }
 
@@ -161,18 +303,35 @@ void TF_TransSetStyle(int style)
 {
     if (style < 0 || style >= TF_TRANS_COUNT)
         return;
-    tfTransStyle = style;
+    tfTransStyle  = style;
+    tfTransRandom = false;
     TF_TransNotify();
 }
 
+void TF_TransSetPool(unsigned mask)
+{
+    mask &= (1u << TF_TRANS_COUNT) - 1;
+    if (!mask)
+        return;
+    bool was = tfTransRandom;
+    int ws = tfTransStyle;
+    unsigned wp = tfTransPool;
+    TF_TransApplyChoice(mask);
+    if (was != tfTransRandom || (tfTransRandom ? wp != tfTransPool : ws != tfTransStyle))
+        TF_TransNotify();
+}
+
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
-// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 10000 + list * 1000 + pos = restart at that stage);
+// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 10000 + list * 1000 + pos = restart at that stage,
+// 20000 + style bits = transition choice / pool #44);
 // polled once per frame
 void TF_TransWebPoll()
 {
 #ifdef __EMSCRIPTEN__
     int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
-    if (r >= 10000)
+    if (r >= 20000 && r < 20000 + (1 << TF_TRANS_COUNT))
+        TF_TransSetPool((unsigned)(r - 20000)); // #44: the page's ticked styles (1 = that style, 2+ = random from them)
+    else if (r >= 10000)
         TF_RestartAt((r - 10000) / 1000, r % 1000); // restart button: 10000 + list * 1000 + position
     else if (r >= 100 && r < 100 + TF_GM_COUNT)
         TF_SetGameMode(r - 100, true); // Mode dropdown while playing: 100 + mode (debug, classic, modern, free)
@@ -201,6 +360,9 @@ static struct {
     bool live;
     int style, frame, frames;
     int xs0;     // camera X at the swap (wind detach times are anchored to the world from here)
+    int ys0;     // camera Y at the swap
+    int ax0, ay0; // anchored: camera of the first transition frame (the new period's first picture; the load can move the camera)
+    int width;   // warpstrip: strip width (px)
     bool gInit, anyFly;
     int ripDir;  // rip and wind styles: +1 = the tear travels left to right on screen, -1 = right to left
     bool anyShade;
@@ -270,6 +432,73 @@ static bool TF_TransBuffers()
 
 bool TF_TransActive() { return tr.active; }
 
+// ---- warpstrip (#45): the vanilla time-warp background, read from the player's own game data ----
+// The vanilla cutscene (Scripts/Global/TimeWarp.txt, the Time Warp object) fills the screen with 32x32 cells from
+// Global/Items3.gif: 14 animation frames (x 83 / 115, y 0..224), each cell starts on a random even frame, advances one
+// frame every 2 game frames, has a random flip and the whole field scrolls down 4 px per frame. The sheet is decoded here
+// at the first warpstrip transition into a private buffer (palette indices; drawn with the stage's live palette like the
+// vanilla sprite). Nothing of it is stored outside the running game.
+static byte *tfWarpPix = NULL;
+static int tfWarpW = 0, tfWarpH = 0, tfWarpState = 0; // 0 = not tried yet, 1 = loaded, -1 = not found
+static const char *tfWarpSheet = "Data/Sprites/Global/Items3.gif";
+
+static bool TF_WarpTexLoad()
+{
+    if (tfWarpState)
+        return tfWarpState > 0;
+    tfWarpState = -1;
+    if (const char *e = getenv("RSDK_TRANS_WARPSHEET")) // test aid: another sheet (a missing one tests the rip fallback)
+        tfWarpSheet = e;
+    FileInfo info;
+    if (!LoadFile(tfWarpSheet, &info))
+        return false;
+    // the same header walk as LoadGIFFile (Sprite.cpp), into our own buffer
+    byte b = 0, b2[2], clr[3];
+    SetFilePosition(6);
+    int w = 0, h = 0;
+    FileRead(&b, 1); w = b;
+    FileRead(&b, 1); w += b << 8;
+    FileRead(&b, 1); h = b;
+    FileRead(&b, 1); h += b << 8;
+    FileRead(&b, 1);
+    int palSize = 1 << ((b & 7) + 1);
+    FileRead(&b, 1);
+    FileRead(&b, 1);
+    for (int c = 0; c < palSize; ++c) FileRead(clr, 3);
+    int guard = 0;
+    FileRead(&b, 1);
+    while (b != ',' && ++guard < 0x10000) FileRead(&b, 1);
+    for (int i = 0; i < 4; ++i) FileRead(b2, 2);
+    FileRead(&b, 1);
+    bool interlaced = (b & 0x40) >> 6;
+    if (b >> 7 == 1)
+        for (int c = 128; c < 256; ++c) FileRead(clr, 3);
+    // the cells used: x 83..146, y 0..255
+    if (guard >= 0x10000 || w < 147 || h < 256 || w > 1024 || h > 1024) {
+        CloseFile();
+        printf("TF: warpstrip: %s has an unexpected layout (%dx%d)\n", tfWarpSheet, w, h);
+        return false;
+    }
+    tfWarpPix = new byte[w * h];
+    memset(tfWarpPix, 0, w * h);
+    ReadGifPictureData(w, h, interlaced, tfWarpPix, 0);
+    CloseFile();
+    tfWarpW = w;
+    tfWarpH = h;
+    int used = 0;
+    for (int y = 0; y < 256; ++y)
+        for (int x = 83; x < 147; ++x) used += tfWarpPix[y * w + x] != 0;
+    if (used < 64 * 256 / 4) { // the cells are (almost) solid art; a blank area means another game's sheet
+        printf("TF: warpstrip: %s has no time-warp cells (%d px)\n", tfWarpSheet, used);
+        delete[] tfWarpPix;
+        tfWarpPix = NULL;
+        return false;
+    }
+    tfWarpState = 1;
+    printf("TF: warpstrip: time-warp art loaded from the game data (%s %dx%d, cells %d%% opaque)\n", tfWarpSheet, w, h, used * 100 / (64 * 256));
+    return true;
+}
+
 static bool TF_TransSupported() { return renderType == RENDER_SW && Engine.frameBuffer && !drawStageGFXHQ; }
 
 void TF_TransCancel()
@@ -283,7 +512,13 @@ void TF_TransCancel()
 
 void TF_TransBegin()
 {
-    if (tfTransStyle == TF_TRANS_INSTANT) { // the hard cut
+    int style = tfTransStyle;
+    if (tfTransRandom) {
+        // #44: one style from the pool for this time travel (own RNG, the same picks for the same seed)
+        style = TF_TransPickRandom();
+        printf("TF: random transition: %s (pool %s)\n", TF_TransStyleName(style), TF_TransChoiceName());
+    }
+    if (style == TF_TRANS_INSTANT) { // the hard cut
         tr.active = false;
         return;
     }
@@ -293,8 +528,13 @@ void TF_TransBegin()
     }
     double t0 = NowMs();
     TF_TransBuffers();
+    if (style == TF_TRANS_WARPSTRIP && !TF_WarpTexLoad()) {
+        printf("TF: warpstrip: no time-warp art in the game data (%s), using rip\n", tfWarpSheet);
+        style = TF_TRANS_RIP;
+    }
     tr.live   = tfTransLive;
-    tr.style  = tfTransStyle;
+    tr.style  = style;
+    tr.width  = 40 + 16 * tfTransSpeed; // warpstrip: 40 / 56 / 72 px at normal / slow / slower
     tr.frames = TF_TransFramesNow(); // TransitionFrames x the speed (#28); every style is driven by frame / frames
     tr.frame  = 0;
     tr.ms = tr.msMax = 0;
@@ -322,6 +562,7 @@ void TF_TransBegin()
         tr.ripDir = dir;
     }
     tr.xs0           = xScrollOffset;
+    tr.ys0           = yScrollOffset;
     tr.x0            = playerList[0].XPos >> 16;
     tr.y0            = playerList[0].YPos >> 16;
     {
@@ -372,7 +613,7 @@ void TF_TransBegin()
         tr.active  = true;
     }
     printf("TF: transition start style=%s %s frames=%d begin=%.3f ms%s\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen", tr.frames,
-           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : tr.style == TF_TRANS_SWEEP ? (tr.ripDir > 0 ? " sweep=ltr" : " sweep=rtl") : "");
+           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : tr.style == TF_TRANS_SWEEP ? (tr.ripDir > 0 ? " sweep=ltr" : " sweep=rtl") : tr.style == TF_TRANS_WARPSTRIP ? (tr.ripDir > 0 ? " warpstrip=ltr" : " warpstrip=rtl") : "");
 }
 
 // ---- wind: detached tiles in flight ----
@@ -386,6 +627,7 @@ static FlyTile tfFly[640];
 static int tfFlyCount = 0;
 
 // ---- masks ----
+static short tfStripLead[SCREEN_YSIZE]; // warpstrip: leading edge per row, in sweep coordinates (u = x for ltr, S - 1 - x for rtl)
 static inline unsigned Hash2(int x, int y, unsigned seed = 0)
 {
     unsigned h = (unsigned)x * 0x8DA6B343u ^ (unsigned)y * 0xD8163841u ^ seed * 0xCB1AB31Fu;
@@ -442,11 +684,20 @@ static void TF_BuildMask()
     switch (tr.style) {
         default:
         case TF_TRANS_SWEEP:
+        case TF_TRANS_ANCHORED:
         case TF_TRANS_TILES: {
             // 16x16 world tiles flip in a hashed order, biased towards Sonic; a flipped tile flashes for a few frames.
             // sweep: the same flip, but ordered by a horizontal sweep in tr.ripDir (world-anchored from the camera at the swap,
             // so scrolling never flips a tile back) with per-tile jitter and a gentle wave down the rows
+            // anchored (#43): the same flip as tiles, but the whole pattern belongs to the map: its origin is Sonic's world position
+            // at the swap (it does not follow him), and only the world area that was on screen at the swap takes part. Everything
+            // the camera reveals after the swap is the new period already, so while he runs the flipping region scrolls away with
+            // the level and gets left behind. The grid is the 16 px map tile grid (world tile tx covers world x 16*tx..16*tx+15;
+            // on screen it starts at 16*tx - xScrollOffset, so the camera's sub-tile offset is part of it). Standing still
+            // (camera unmoved) it is exactly tiles.
             float pe = p * 1.02f;
+            // the screen of the first transition frame, in the world (taken after the load: a swap can move the camera)
+            const int ox0 = tr.ax0, ox1 = tr.ax0 + SCREEN_XSIZE, oy0 = tr.ay0, oy1 = tr.ay0 + H;
             int tx0 = xs >> 4, ty0 = ys >> 4, tx1 = (xs + W - 1) >> 4, ty1 = (ys + H - 1) >> 4;
             for (int ty = ty0; ty <= ty1; ++ty) {
                 int y0 = (ty << 4) - ys, y1 = y0 + 16;
@@ -464,6 +715,17 @@ static void TF_BuildMask()
                         f       = f < 0 ? 0 : (f > 1 ? 1 : f);
                         thr     = 0.68f * f + 0.20f * Hash01(tx, ty, 77) + 0.04f * sinf(ty * 0.55f);
                         if (thr < 0) thr = 0;
+                    }
+                    else if (tr.style == TF_TRANS_ANCHORED) {
+                        int wx = tx << 4, wy = ty << 4;
+                        if (wx + 16 <= ox0 || wx >= ox1 || wy + 16 <= oy0 || wy >= oy1)
+                            thr = -1.0f; // revealed after the swap: new period, no flash
+                        else {
+                            float ddx = (float)(wx + 8 - tr.x0), ddy = (float)(wy + 8 - tr.y0);
+                            float d   = sqrtf(ddx * ddx + ddy * ddy) * invR;
+                            if (d > 1) d = 1;
+                            thr = 0.42f * Hash01(tx, ty, 77) + 0.58f * d;
+                        }
                     }
                     else {
                         float d = sqrtf(SegDist2(sg, (float)((tx << 4) + 8 - xs), (float)((ty << 4) + 8 - ys))) * invR;
@@ -611,6 +873,58 @@ static void TF_BuildMask()
             break;
         }
 
+        case TF_TRANS_WARPSTRIP: {
+            // #45: a vertical strip of the time-warp background slides across the screen in tr.ripDir (screen space, eased in
+            // and out, like rip). Ahead of its leading edge the old period, behind its trailing edge the new one. The strip
+            // itself is drawn by TF_DrawWarpStrip before the HUD; here: the mask, a bright rim and glow on both edges, a soft
+            // shadow just inside the strip, and a few sparks. Both edges bend with the same slow wave (a warp ripple).
+            const int S = SCREEN_XSIZE, dir = tr.ripDir, Wd = tr.width;
+            float pe    = Smooth(p);
+            float lead0 = -14.0f + pe * (S + Wd + 28.0f);
+            unsigned fs = (unsigned)tr.frame >> 1;
+            memset(tfShade, 0, (size_t)W * H);
+            for (int y = 0; y < H; ++y) {
+                ushort *mr = &tfMask[y * W];
+                byte *fr   = &tfFx[y * W];
+                byte *sr   = &tfShade[y * W];
+                float wav  = 4.0f * sinf(y * 0.045f + tr.frame * 0.21f) + 2.5f * sinf(y * 0.11f - tr.frame * 0.33f);
+                int lead   = (int)floorf(lead0 + wav);
+                tfStripLead[y] = (short)lead;
+                for (int x = 0; x < W; ++x) {
+                    int u    = dir > 0 ? x : S - 1 - x;
+                    int d    = u - lead; // >= 0: old side; -Wd..-1: the strip; < -Wd: new side
+                    bool old = x < S && d >= 0;
+                    mr[x]    = old ? 0xFFFF : 0;
+                    byte fx = 0, sh = 0;
+                    if (x < S && d > -Wd - 8 && d < 8) {
+                        int e = d + Wd; // trailing edge distance (>= 0 inside the strip)
+                        if (d >= 0) {
+                            if (d < 6) { float a = 1.0f - d / 6.0f; fx = (byte)(170 * a * a); } // glow on the old side
+                        }
+                        else if (e < 0) {
+                            if (e >= -6) { float a = 1.0f + e / 6.0f; fx = (byte)(170 * a * a); } // glow on the new side
+                        }
+                        else {
+                            int in = -d - 1 < e ? -d - 1 : e; // distance to the nearer edge, inside the strip
+                            if (in < 2)
+                                fx = 235; // bright rim
+                            else if (in < 7)
+                                sh = (byte)(110 - in * 14); // soft shadow under the rims (depth)
+                        }
+                        unsigned hh = Hash2(x, y, fs + 451);
+                        if ((hh & 511) < 5)
+                            fx = 255; // sparks
+                    }
+                    fr[x] = fx;
+                    sr[x] = sh;
+                    nOld += old;
+                    nFx += fx != 0;
+                    nShade += sh != 0;
+                }
+            }
+            break;
+        }
+
         case TF_TRANS_WIND: {
             // A gust sweeps across the screen in tr.ripDir and blows the old period's 16x16 tiles off. Tiles on the side the gust
             // comes from go first (with per-tile jitter in timing). Detach times are fixed per world tile (relative to the camera at
@@ -724,7 +1038,7 @@ static void TF_BuildMask()
     }
     tfFlyCount  = nFly;
     tr.anyFly   = nFly > 0;
-    tr.anyShade = tr.style == TF_TRANS_RIP && nShade > 0;
+    tr.anyShade = (tr.style == TF_TRANS_RIP || tr.style == TF_TRANS_WARPSTRIP) && nShade > 0;
     tr.anyOld = nOld > 0;
     tr.anyFx  = nFx > 0;
 }
@@ -746,6 +1060,10 @@ void TF_TransFrameBegin()
     }
     double t0 = NowMs();
     gLastX = gLastY = -1;
+    if (tr.frame == 0) {
+        tr.ax0 = xScrollOffset;
+        tr.ay0 = yScrollOffset;
+    }
     TF_BuildMask();
     for (int s = 0; s < 4; ++s) tr.ghostDrawn[s] = false;
     tr.gInit = false;
@@ -846,6 +1164,42 @@ static void TF_DrawFly(ushort *fb, const ushort *src, int offx, int offy)
     }
 }
 
+// warpstrip: the time-warp cells inside the strip. The field moves with the strip (it is a band of the warp, not a window
+// onto it), scrolls down 4 px per frame and every cell animates, as in the vanilla cutscene.
+static void TF_DrawWarpStrip(ushort *fb)
+{
+    if (!tfWarpPix)
+        return;
+    const int W = GFX_LINESIZE, H = SCREEN_YSIZE, S = SCREEN_XSIZE, dir = tr.ripDir, Wd = tr.width, t = tr.frame;
+    const int scroll = 4 * t;
+    for (int y = 0; y < H; ++y) {
+        int lead = tfStripLead[y];
+        int ua = lead - Wd, ub = lead; // strip: ua <= u < ub
+        if (ua < 0) ua = 0;
+        if (ub > S) ub = S;
+        if (ua >= ub)
+            continue;
+        ushort *row       = &fb[y * W];
+        const ushort *pal = fullPalette[gfxLineBuffer[y]]; // the stage's palette, as the vanilla sprite
+        int vt = y - scroll, cv = vt >> 5, ly0 = vt & 31;
+        for (int u = ua; u < ub; ++u) {
+            int ut = lead - 1 - u; // 0 at the leading edge, grows towards the trailing edge
+            int cu = ut >> 5, lx = ut & 31, ly = ly0;
+            unsigned h = Hash2(cu, cv, 0x7A3);
+            int fr     = ((int)(h % 7u) * 4 + t) % 28; // vanilla: start frame (Rand(27) >> 2) << 2, one step per frame, 28 steps
+            int spr    = fr >> 1;                      // 14 sprites, each shown for 2 frames
+            if ((h >> 8) & 1)
+                lx = 31 - lx; // FX_FLIP x
+            if ((h >> 9) & 1)
+                ly = 31 - ly; // FX_FLIP y
+            int sx = (spr < 8 ? 83 : 115) + lx, sy = (spr < 8 ? spr : spr - 8) * 32 + ly;
+            byte idx = tfWarpPix[sy * tfWarpW + sx];
+            int x    = dir > 0 ? u : S - 1 - u;
+            row[x]   = pal[idx];
+        }
+    }
+}
+
 void TF_TransPreHUD()
 {
     if (!tr.active) {
@@ -876,6 +1230,8 @@ void TF_TransPreHUD()
             for (int x = xa; x < xb; ++x) row[x] ^= (row[x] ^ src[x + dx]) & m[x];
         }
     }
+    if (tr.style == TF_TRANS_WARPSTRIP)
+        TF_DrawWarpStrip(fb);
     if (tr.anyFly) {
         if (tr.live) {
             if (tr.gInit)

@@ -255,6 +255,106 @@ final class Ui {
         return r;
     }
 
+    // ---- multi-choice picker row (#44): "Title ........ Value ▾", opens a dialog with checkboxes
+
+    interface OnMulti { String on(boolean[] checked); } // returns the new value text
+
+    LinearLayout multiPickerRow(String title, String[] items, boolean[] checked, OnMulti pick) {
+        LinearLayout r = row();
+        r.setMinimumHeight(dp(56));
+        r.setPadding(dp(2), dp(8), dp(2), dp(8));
+        r.addView(text(title, 15, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView val = text(pick.on(checked.clone()), 15, ACCENT, true);
+        val.setSingleLine(true);
+        val.setEllipsize(TextUtils.TruncateAt.END);
+        val.setGravity(Gravity.END);
+        val.setMaxWidth(dp(220));
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vp.leftMargin = dp(12);
+        r.addView(val, vp);
+        TextView chev = text("▾", 16, DIM, false);
+        chev.setPadding(dp(8), 0, 0, 0);
+        r.addView(chev);
+        r.setBackground(ripple(null, rounded(Color.WHITE, dp(10), 0, 0)));
+        final boolean[] cur = checked.clone();
+        r.setOnClickListener(v -> {
+            final boolean[] work = cur.clone();
+            new AlertDialog.Builder(a, R.style.TfDialog)
+                    .setTitle(title + ": tick several for a random one each time")
+                    .setMultiChoiceItems(items, work, (d, which, on) -> work[which] = on)
+                    .setPositiveButton("OK", (d, w) -> {
+                        boolean any = false;
+                        for (boolean b : work) any |= b;
+                        if (!any) return; // nothing ticked: keep the old choice
+                        System.arraycopy(work, 0, cur, 0, cur.length);
+                        val.setText(pick.on(cur.clone()));
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        r.setContentDescription(title);
+        return r;
+    }
+
+    // ---- chip grid (#44): toggle chips in rows of {@code perRow}, at least one stays on
+
+    interface OnChips { void on(boolean[] checked); }
+
+    LinearLayout chipGrid(String[] titles, boolean[] checked, int perRow, OnChips change) {
+        LinearLayout grid = column();
+        grid.setPadding(0, dp(4), 0, dp(12));
+        final boolean[] cur = checked.clone();
+        final TextView[] chips = new TextView[titles.length];
+        LinearLayout line = null;
+        for (int i = 0; i < titles.length; i++) {
+            if (i % perRow == 0) {
+                line = row();
+                grid.addView(line, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, i == 0 ? 0 : dp(8)));
+            }
+            TextView c = text(titles[i], 14, TEXT, true);
+            c.setGravity(Gravity.CENTER);
+            c.setSingleLine(true);
+            c.setEllipsize(TextUtils.TruncateAt.END);
+            c.setPadding(dp(8), dp(9), dp(8), dp(9));
+            c.setClickable(true);
+            c.setContentDescription(titles[i]);
+            final int idx = i;
+            c.setOnClickListener(v -> {
+                boolean on = !cur[idx];
+                if (!on) {
+                    int n = 0;
+                    for (boolean b : cur) if (b) n++;
+                    if (n <= 1) return; // keep at least one
+                }
+                cur[idx] = on;
+                styleChip(chips[idx], on);
+                change.on(cur.clone());
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % perRow > 0) p.leftMargin = dp(8);
+            line.addView(c, p);
+            chips[i] = c;
+            styleChip(c, cur[i]);
+        }
+        // pad the last line so the chips keep their width
+        for (int i = titles.length; i % perRow != 0; i++) {
+            View sp = new View(a);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 1, 1f);
+            p.leftMargin = dp(8);
+            line.addView(sp, p);
+        }
+        return grid;
+    }
+
+    private void styleChip(TextView c, boolean on) {
+        float r = dp(18);
+        GradientDrawable bg = on ? rounded(ACCENT, r, 0, 0) : rounded(BG, r, dp(1), OUTLINE);
+        c.setBackground(ripple(bg, rounded(Color.WHITE, r, 0, 0)));
+        c.setTextColor(on ? ON_ACCENT : TEXT);
+        c.setText((on ? "\u2713 " : "") + c.getContentDescription());
+        c.setSelected(on);
+    }
+
     // ---- switch row
 
     interface OnToggle { void on(boolean checked); }
