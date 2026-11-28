@@ -80,6 +80,10 @@
           <option value="slow" selected>Slow</option>
           <option value="slower">Slower</option>
         </select></label>
+        <label title="Classic: the Sonic CD camera. Mania: jumps and small drops do not move the camera, it eases back after a landing">Camera <select id="camera">
+          <option value="classic" selected>Classic (CD)</option>
+          <option value="mania">Mania</option>
+        </select></label>
         <button id="play" hidden>Play</button>
       </div>
       <button id="forget" class="link" hidden>Forget stored Data.rsdk</button>
@@ -295,6 +299,12 @@
     ostSel.onchange = function () { lsSet("tfOst", ostSel.value); if (window.__tfStarted) Module.tfReq = ostSel.value === "us" ? 211 : 210; };
     tsSel.onchange = function () { lsSet("tfTSpeed", tsSel.value); if (window.__tfStarted) Module.tfReq = 200 + TSPEEDS.indexOf(tsSel.value); };
   })();
+  // #42: camera style (classic default), remembered, live while playing (Module.tfReq 230 classic / 231 mania)
+  var camSel = $("camera"), CAMS = ["classic", "mania"];
+  (function () {
+    var v = qs.get("camera") || lsGet("tfCamera"); camSel.value = CAMS.indexOf(v) >= 0 ? v : "classic";
+    camSel.onchange = function () { lsSet("tfCamera", camSel.value); if (window.__tfStarted) Module.tfReq = 230 + CAMS.indexOf(camSel.value); };
+  })();
 
   // stage lists: [name, stage folder, position in stage list 1]; Present for acts 1-2, Good Future for act 3 (it has no Present)
   var ZONES = [["Palmtree Panic", "R1", 0], ["Collision Chaos", "R3", 10], ["Tidal Tempest", "R4", 20], ["Quartz Quadrant", "R5", 30],
@@ -355,7 +365,7 @@
       ini = ini.replace(/^StartStage=.*$/m, "StartStage=" + startSel.value).replace(/^TransitionStyle=.*$/m, "TransitionStyle=" + curStyle)
                .replace(/^GameMode=.*$/m, "GameMode=" + curMode).replace(/^DebugKeys=.*$/m, "DebugKeys=" + (dkBox.checked ? "true" : "false"))
                .replace(/^OriginalControls=.*$/m, "OriginalControls=" + sdSel.value).replace(/^Soundtrack=.*$/m, "Soundtrack=" + ostSel.value)
-               .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value);
+               .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value).replace(/^CameraStyle=.*$/m, "CameraStyle=" + camSel.value);
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
     overlay.hidden = true; $("canvas").focus();

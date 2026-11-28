@@ -34,6 +34,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetSoundtrack(int soundtrack);   // #28: 0 JP, 1 US
     public static native void nativeSetSpindash(int segaCd);         // #28: 0 Sonic 2 style, 1 Sega CD style
     public static native void nativeSetFullscreen(int on);           // #28: 1 immersive, 0 system bars visible
+    public static native void nativeSetCameraStyle(int mania);       // #42: 0 classic, 1 mania
 
     /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;
@@ -42,7 +43,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private boolean portrait = true;
     private TouchControlsView controls;
     private InputManager inputManager;
-    private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash;
+    private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash, appliedCamera;
     private boolean appliedFullscreen;
 
     @Override
@@ -78,6 +79,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         appliedSpeed = Prefs.transitionSpeed(this);
         appliedSoundtrack = Prefs.soundtrack(this);
         appliedSpindash = Prefs.spindash(this);
+        appliedCamera = Prefs.camera(this);
         appliedFullscreen = Prefs.fullscreen(this); // the engine starts with [Window] FullScreen from settings.ini (GameFiles)
 
         super.onCreate(savedInstanceState);
@@ -180,18 +182,20 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         updateControls();
         // the settings page may have changed these: apply them live (TFAndroid.cpp, on the engine thread at the next frame)
         String m = Prefs.mode(this), t = Prefs.transition(this), sp = Prefs.transitionSpeed(this);
-        String st = Prefs.soundtrack(this), sd = Prefs.spindash(this);
+        String st = Prefs.soundtrack(this), sd = Prefs.spindash(this), cam = Prefs.camera(this);
         try {
             if (!m.equals(appliedMode)) nativeSetGameMode(Prefs.modeEngineId(m));
             if (!t.equals(appliedTransition)) nativeSetTransition(Prefs.transitionEngineId(t));
             if (!sp.equals(appliedSpeed)) nativeSetTransitionSpeed(Prefs.speedEngineId(sp));
             if (!st.equals(appliedSoundtrack)) nativeSetSoundtrack("us".equals(st) ? 1 : 0);
             if (!sd.equals(appliedSpindash)) nativeSetSpindash("classic".equals(sd) ? 1 : 0);
+            if (!cam.equals(appliedCamera)) nativeSetCameraStyle("mania".equals(cam) ? 1 : 0);
             appliedMode = m;
             appliedTransition = t;
             appliedSpeed = sp;
             appliedSoundtrack = st;
             appliedSpindash = sd;
+            appliedCamera = cam;
         } catch (UnsatisfiedLinkError e) {
             Log.e(TAG, "engine bridge missing", e);
         }

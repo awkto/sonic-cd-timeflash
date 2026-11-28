@@ -5,7 +5,7 @@
 //   mode "quick": Start at dropdown (env START=R31A) boots into a stage with no menu; Restart at level (#19)
 //   mode "byo": no data on the page; pick <dataFile> in the file input, play, reload and check it is remembered
 //   mode "modes": play modes (#20-#23) on the normal (bring-your-own) build with DATAFILE: Mode dropdown + Debug keys checkbox
-//                 (env MODE=rings, DEBUGKEYS=0|1, SPINDASH=0|1, OST=jp|us, TSPEED=normal|slow|slower), A/S/D = Past/Present/Future
+//                 (env MODE=rings, DEBUGKEYS=0|1, SPINDASH=0|1, OST=jp|us, TSPEED=normal|slow|slower, CAMERA=classic|mania), A/S/D = Past/Present/Future
 //                 (#27), key 5 / Mode button cycle, toast, localStorage
 // env: CHROME=/path/to/chrome  PUPPETEER=/path/to/node_modules/puppeteer  DATAFILE=path (byo)
 const puppeteer = require(process.env.PUPPETEER || "puppeteer");
@@ -50,6 +50,7 @@ fs.mkdirSync(out, { recursive: true });
     if (process.env.SPINDASH) await page.select("#spindash", process.env.SPINDASH);
     if (process.env.OST) await page.select("#ost", process.env.OST);
     if (process.env.TSPEED) await page.select("#tspeed", process.env.TSPEED);
+    if (process.env.CAMERA) await page.select("#camera", process.env.CAMERA);
     console.log("start row:", await page.$eval("#startrow", (e) => e.innerText.replace(/\s+/g, " ")));
   }
   if (process.env.START) { await page.select("#startat", process.env.START); await page.evaluate(() => document.getElementById("startat").onchange()); }
@@ -126,7 +127,7 @@ fs.mkdirSync(out, { recursive: true });
     await key("1", 80); await sleep(1200); // he is in a Future now: 1 = back to the Present
     console.log("debug key 1 -> swaps:", swaps() - n0, "(debug keys", process.env.DEBUGKEYS === "0" ? "off" : "on", ")");
     await page.keyboard.up("ArrowRight");
-    console.log("localStorage tfMode:", await page.evaluate(() => { try { return ["tfMode", "tfDebugKeys", "tfSpindash", "tfOst", "tfTSpeed"].map((k) => k + "=" + localStorage.getItem(k)).join(" "); } catch (e) { return "n/a"; } }));
+    console.log("localStorage tfMode:", await page.evaluate(() => { try { return ["tfMode", "tfDebugKeys", "tfSpindash", "tfOst", "tfTSpeed", "tfCamera"].map((k) => k + "=" + localStorage.getItem(k)).join(" "); } catch (e) { return "n/a"; } }));
     console.log("legend:", JSON.stringify(await page.$$eval(".legend table td", (t) => t.map((x) => x.textContent.trim()).filter(Boolean).slice(10, 24))));
     console.log("TF log:", tfl().join("\n"));
     console.log("ERRORS:", JSON.stringify(errors, null, 1));

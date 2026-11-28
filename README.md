@@ -119,6 +119,7 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 | `[Game] OriginalControls` | `0` Modern (Sonic 2 style), `1` Classic (Sega CD), `-1` the save decides | ini, Android settings "Spindash", web "Spindash" (also picks the peel-out variant, see below) | yes: `TF_SetSpindash` sets `Options.OriginalControls` and the save RAM byte, and the player script re-binds `ActionSpindash` / `ActionPeelout` and the camera style at once (`TimeFlash.Controls`) |
 | `[Game] Soundtrack` | `jp` (JP/EU), `us`, `save` | ini, Android settings, web "Soundtrack"; env `RSDK_SOUNDTRACK` | yes, see below |
 | `[TimeFlash] TransitionSpeed` | `slow` (x2 = 1.33 s), `normal` (TransitionFrames, 40 = 0.67 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
+| `[TimeFlash] CameraStyle` (#42) | `classic` (Sonic CD), `mania` (Sonic Mania vertical follow) | ini, Android settings "Camera", web "Camera" (`?camera=`); env `RSDK_TF_CAMERA` | yes, next frame (see "Camera style") |
 
 - **Spindash default: Modern (Sonic 2 style).** It is what 0.1, the web build and the native packages already shipped (no surprise change for
   anyone who played them), it is the 2011 remaster's own default for a new save (`SaveRAM[35] = 0` in the options menu scripts), and it suits the
@@ -152,6 +153,51 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   before (switching away from `debug` without keys: the first warps reload, about 55 ms); the HUD sign is drawn for Sonic's standard HUD (the mobile
   HUD has the same code, not tested); Tails / 2P not special-cased; no in-game options menu entry yet (F5 / settings.ini / web only); Mission/Origins
   post variants are untouched.
+
+### Camera style (issue #42): classic | mania
+`[TimeFlash] CameraStyle=classic|mania` (shipped default **classic** in all three ini files; env `RSDK_TF_CAMERA`; Android Settings > Game >
+Camera; web "Camera" dropdown, `?camera=mania`, remembered as `tfCamera`; live: `Module.tfReq` 230 / 231, `nativeSetCameraStyle`, harness
+`tfset camera 0|1`, on-screen notice "CAMERA: MANIA"). Code: `engine/RSDKv3/TFCamera.cpp`, hooked into the vertical half of the three
+follow cameras in `Scene.cpp` (`SetPlayerScreenPosition`, `...CDStyle`, `...HLocked`); `classic` runs the old code untouched.
+
+What Sonic Mania does (`SonicMania/Objects/Global/Camera.c`, `Player.c` of the Mania decompilation), next to Sonic CD (`Scene.cpp`):
+
+| | Sonic CD (classic) | Sonic Mania (mania) |
+|---|---|---|
+| Focus row (Sonic's centre on the ground) | `SCREEN_SCROLL_UP` = centre - 16 = row 104 (100-102 after a landing: `yScrollMove` settles at 2 or 4) | `centerY` = centre - 16 = row 104 |
+| In the air | `TrackScroll` window of +-32 px | `offset.y` = 32 px (`Player_Gravity_True`, `Player_Action_Jump`): the same window |
+| After landing | `yScrollMove` = where he is, then 6 px a frame back to the focus: re-centred in about 6 frames | the window shrinks by 1/8 a frame (`offset -= offset >> 3`): the camera only moves when he is outside it, so it eases back over about 20-25 frames; on flat ground he lands at row 136 and drifts up |
+| On the ground | locked (window 0) | locked once the window has shut |
+| Max vertical speed | 16 px a frame (moves 16 when he is 17+ px out) | 24 px a frame (`Camera->centerBounds.y`) |
+| Look up / down | 60-frame delay, 2 px a frame, up 112 px, down 96 px | 60-frame delay, 2 px a frame, 96 px both ways (added to the picture, not the follow target) |
+| At a boundary | the camera position itself is clamped | only the picture is clamped (no lag when he comes back) |
+| Ground speed | no effect | no effect (there are no speed-dependent caps in Mania's camera; those are Sonic 1-3 rules) |
+| Horizontal | `CAMERASTYLE_FOLLOW`: +-8 px window, 16 px a frame | `offset.x` = 8 px, 16 px a frame: **the same rule** (checked case by case), so X is not changed. The Sega CD spindash setting's look-ahead camera (`CAMERASTYLE_EXTENDED`) stays as it is |
+
+So `mania` ports the vertical rules one for one: own camera position (16.16), the 32 px air window (CD's `TrackScroll` is exactly "in the air",
+and what the 3D ramp / launcher scripts set for this), the 1/8 window shrink on the ground, the 24 px cap, the focus row, look up capped at 96 px,
+boundaries clamping only the picture, CD's rolling offset (`Screen.AdjustCameraY`, Mania's `adjustY`). Kept from CD: the boundary movement
+(`newYBoundary*`, the level and boss scripts rely on it), the locked camera (`Screen.CameraEnabled = false`: cutscenes, the Time Warp, bosses
+that take the camera), and the X axis. Only zone stages use it (`STAGELIST_REGULAR`); title, menus, special stages and the presentation stages
+keep the classic camera (their traces are identical in both styles). Not in Mania: a safety net keeps Sonic's centre 32 px inside the picture when he
+moves faster than 24 px a frame for a while (teleport, the spawn fix moving him on arrival, fast tubes); it does not act in normal play.
+- **Sonic lower on the screen**: Mania's focus row is the same as CD's (centre - 16), so in a straight port he is not lower while standing. What
+  makes Mania feel lower is the slack: after every jump or drop he lands at the bottom of the window (row 136, 16 px below the centre) and the
+  camera takes its time. For a permanently lower Sonic there is an ini-only knob, `CameraOffsetY=0` (mania only, -64..64 px, env
+  `RSDK_TF_CAMERA_OFFSETY`): 16 puts his centre on the screen centre, 32 a bit below.
+- **Time travel**: the Mania camera state (position, window, the unclamped part) is engine-private and survives the swap's stage load (a
+  normal load, death or next act starts it afresh), so the picture continues across a swap, also mid-air; when `TF_FixSpawn` moves him, the
+  camera follows at 24 px a frame (the safety net if he moved more than ~100 px).
+- **Live switch**: the camera starts from the current picture (no jump); back to classic, CD's own landing ease takes it from there.
+- **Default: classic.** It is the game's own camera and what every build so far shipped, the user asked for Mania as an option, and the
+  difference is a matter of taste (Mania lets Sonic wander 32 px up and down; on a small phone screen that is more of the picture used by
+  slack). One switch on the settings page.
+- Test: `tests/check_camera.sh` (inputs `tests/cam_*.input`, golden `tests/check_camera.golden` = trace + screenshot md5s of 11 scenarios from
+  the main build before #42: classic and no setting must match byte for byte; `BASE=<dir with a main build>` also compares live). Mania checks:
+  Sonic on screen and the camera at most 24 px a frame in jump / run / fall / look / travel / spawn push / tube (R32A) / water (R41A) / boss (R13C),
+  the jump window rows 77..141, the landing ease vs classic, look up 96 vs 112, the fall held at row 136, the camera carried across 4 swaps,
+  special stage and title identical to classic, the same arena picture as classic at the R13C boss, the live switch without a jump.
+  Media: `tests/issue42_media.sh` (side by side classic | mania).
 
 ## Debug time-period swap (issue #3)
 Set `[TimeFlash] DebugSwap=true` in `settings.ini` (or `RSDK_DEBUG_SWAP=1`; `tools/play.sh` enables it unless `DEBUG_SWAP=0`).

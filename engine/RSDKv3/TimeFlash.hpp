@@ -172,6 +172,21 @@ void TF_TransInitSettings();   // env overrides RSDK_TRANS_STYLE / RSDK_TRANS_FR
 void TF_TransCycleStyle(int dir = 1); // F6 / 9: next style (dir -1 = previous)
 void TF_TransSetStyle(int style);     // Android settings page: pick one directly
 void TF_TransWebPoll();        // web: the page asked for a cycle (button)
+// ---- Camera style (#42): [TimeFlash] CameraStyle=classic|mania (env RSDK_TF_CAMERA), TFCamera.cpp ----
+// classic = the Sonic CD camera as it is; mania = Sonic Mania's vertical follow (32 px air window that eases shut on the
+// ground, 24 px a frame, look up/down 96 px). CameraOffsetY (ini only, mania only, env RSDK_TF_CAMERA_OFFSETY): px the
+// focus row sits below Mania's (0 = Mania exactly; positive = Sonic lower on the screen).
+enum { TF_CAM_CLASSIC, TF_CAM_MANIA, TF_CAM_COUNT };
+extern int tfCameraStyle;
+extern char tfCameraStyleCfg[0x20];
+extern int tfCameraOffsetY, tfCameraOffsetYCfg;
+const char *TF_CameraStyleName(int style);
+int TF_CameraStyleFromName(const char *name); // -1 if unknown
+void TF_CameraInitSettings();
+void TF_SetCameraStyle(int style, bool notify); // live (Android settings, web, harness `tfset camera`)
+void TF_CameraStageLoad();                      // start of every stage load (a swap keeps the camera state)
+struct Player;
+bool TF_CameraManiaY(Player *player);           // the vertical camera for CameraStyle=mania; false = run the classic code
 extern char tfStartStageCfg[0x100]; // settings.ini [TimeFlash] StartStage (R11A, ... or Title)
 void TF_RestartAt(int list, int pos); // web: restart at a stage from scratch
 void TF_ResolveStartStage();   // StartStage -> starting stage list / position, with a clean new-game state

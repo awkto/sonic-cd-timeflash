@@ -34,7 +34,7 @@ struct THEvent {
     bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
     bool isObjs;   // `<frame> objs <name> [x1 x2]`: lists the live entities whose type name contains <name> (x in x1..x2 px; * = all)
     bool isGPrint; // `<frame> gprint <name>`: prints a script global
-    bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed <n>`: the live setting change the Android / web settings make (#28)
+    bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed|camera <n>`: the live setting change the Android / web settings make (#28)
     bool isTInfo;  // `<frame> tinfo <x> <y>`: prints the 16x16 tile index (chunk definition) at pixel x,y of layer 0 (#40)
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
 };
@@ -322,6 +322,8 @@ void TH_BeginFrame()
                 TF_SetSpindash(e.gval);
             else if (!strcmp(e.gname, "tspeed"))
                 TF_TransSetSpeed(e.gval, true);
+            else if (!strcmp(e.gname, "camera"))
+                TF_SetCameraStyle(e.gval, true); // #42: 0 classic, 1 mania
         }
         else if (e.isGPrint) {
             printf("TH: gprint frame=%d %s %s=%d\n", thFrame, currentStageFolder, e.gname, TF_GetGlobal(e.gname));

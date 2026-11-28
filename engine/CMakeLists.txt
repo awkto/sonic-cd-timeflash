@@ -45,6 +45,7 @@ set(RETRO_FILES
     RSDKv3/TestHarness.cpp
     RSDKv3/TimeFlash.cpp
     RSDKv3/TFTransition.cpp
+    RSDKv3/TFCamera.cpp
     RSDKv3/TFAndroid.cpp
     RSDKv3/String.cpp
     RSDKv3/Text.cpp
