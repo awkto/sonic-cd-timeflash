@@ -2,26 +2,24 @@ package dev.awkto.timeflash;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.Spinner;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.File;
-import java.util.Arrays;
 
 /**
- * Settings (the gear on the controls, the Back key or gamepad Select in game; "Settings" on the front screen).
+ * Settings (the gear on the controls, the Back key or gamepad Select in game; the gear on the front screen).
+ * #30: grouped cards (Game, Screen, Controls, Data) with segmented controls, switches and pickers; Back to game fixed at the bottom.
  * Mode, transition, transition speed, spindash, soundtrack and full screen apply live in a running game
  * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
  */
@@ -38,154 +36,214 @@ public class SettingsActivity extends Activity {
 
     private boolean inGame;
     private boolean startedPortrait;
-    private TextView restartNote, dataStatus;
-    private Button restart;
+    private TextView dataStatus;
+    private View restartRow;
+    private TextView restartNote;
     private ProgressBar progress;
+    private Ui ui;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         inGame = getIntent().getBooleanExtra(EXTRA_IN_GAME, false) && GameActivity.sRunning;
         startedPortrait = Prefs.portrait(this);
+        ui = new Ui(this);
+
+        // #30: top bar, a scrolling column of grouped cards (capped width, centered in landscape), a fixed footer with
+        // the main action, so "Back to game" is always one tap away. Works with and without system bars (the page is a
+        // normal window; the game's full screen setting does not apply here).
+        LinearLayout root = ui.column();
+        root.setBackgroundColor(Ui.BG);
+
+        LinearLayout bar = ui.row();
+        bar.setPadding(ui.dp(12), ui.dp(10), ui.dp(16), ui.dp(10));
+        bar.addView(ui.iconButton(R.drawable.ic_back, inGame ? "Back to game" : "Back", v -> finish()),
+                new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        TextView title = ui.text("Settings", 22, Ui.TEXT, true);
+        title.setPadding(ui.dp(14), 0, 0, 0);
+        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView tag = ui.text(inGame ? "PAUSED" : "v" + BuildConfig.VERSION_NAME, 11, inGame ? Ui.ACCENT : Ui.DIM, true);
+        tag.setLetterSpacing(0.1f);
+        tag.setBackground(Ui.rounded(Ui.SURFACE, ui.dp(10), ui.dp(1), inGame ? Ui.ACCENT : Ui.OUTLINE));
+        tag.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        bar.addView(tag);
+        // short screens (landscape phones): the main action moves up into the top bar instead of a footer
+        barMain = ui.button(inGame ? "\u25B6  Back to game" : "Done", Ui.PRIMARY, v -> finish());
+        barMain.setTextSize(15);
+        barMain.setPadding(ui.dp(18), 0, ui.dp(18), 0);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(42));
+        bp.leftMargin = ui.dp(12);
+        bar.addView(barMain, bp);
+        root.addView(bar);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Ui.BG);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        Ui ui = new Ui(this, list);
-        list.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(24));
-        scroll.addView(list);
+        LinearLayout list = ui.column();
+        list.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(20));
+        scroll.addView(ui.centered(list, 640));
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        ui.heading("Settings", 24);
-        if (inGame) ui.button("Back to game", true, v -> finish());
+        buildGame(list);
+        buildScreen(list);
+        buildControls(list);
+        buildData(list);
 
-        // ---- play
-        ui.section("Mode");
-        RadioGroup modes = new RadioGroup(this);
-        String cur = Prefs.mode(this);
-        for (int i = 0; i < Prefs.MODES.length; i++) {
-            modes.addView(ui.radio(Prefs.MODE_TITLES[i], Prefs.MODE_HINTS[i], 100 + i));
-            if (Prefs.MODES[i].equals(cur)) modes.check(100 + i);
-        }
-        modes.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "mode", Prefs.MODES[id - 100]));
-        list.addView(modes);
-        ui.section("Transition");
-        Spinner trans = ui.spinner(Arrays.asList(Prefs.TRANSITION_TITLES), Arrays.asList(Prefs.TRANSITIONS).indexOf(Prefs.transition(this)));
-        trans.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { Prefs.set(SettingsActivity.this, "transition", Prefs.TRANSITIONS[pos]); }
-            @Override public void onNothingSelected(AdapterView<?> p) {}
+        TextView about = ui.text("Sonic CD TimeFlash " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + "). Fan mod on the RSDKv3 "
+                + "decompilation (RSDKModding). Not affiliated with SEGA; uses your own game data. Non-commercial.", 12, Ui.DIM, false);
+        about.setGravity(Gravity.CENTER);
+        list.addView(about, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(20)));
+
+        // footer: the main action
+        LinearLayout foot = ui.column();
+        foot.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(12));
+        GradientDrawable fb = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { Ui.BG, Ui.BG, Color.argb(0, 13, 15, 30) });
+        foot.setBackground(fb);
+        TextView main = ui.button(inGame ? "\u25B6  Back to game" : "Done", Ui.PRIMARY, v -> finish());
+        foot.addView(ui.centered(main, 640));
+        main.getLayoutParams().height = ui.dp(inGame ? 58 : 52);
+        root.addView(foot);
+        footer = foot;
+        applyHeight(getResources().getConfiguration());
+
+        setContentView(root);
+    }
+
+    private View footer;
+    private TextView barMain;
+
+    private void applyHeight(Configuration c) {
+        boolean compact = c.screenHeightDp < 520;
+        footer.setVisibility(compact ? View.GONE : View.VISIBLE);
+        barMain.setVisibility(compact ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        applyHeight(c);
+    }
+
+    /** a labelled segmented control whose hint line follows the selection */
+    private void seg(LinearLayout card, String title, String[] titles, String[] hints, int sel, Ui.OnPick pick) {
+        final TextView[] hint = new TextView[1];
+        LinearLayout row = ui.segmentRow(title, hints == null ? null : hints[sel], titles, sel, i -> {
+            pick.on(i);
+            if (hint[0] != null) hint[0].setText(hints[i]);
         });
-        ui.section("Transition speed");
-        Spinner speed = ui.spinner(Arrays.asList(Prefs.SPEED_TITLES), Arrays.asList(Prefs.SPEEDS).indexOf(Prefs.transitionSpeed(this)));
-        speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { Prefs.set(SettingsActivity.this, "transitionSpeed", Prefs.SPEEDS[pos]); }
-            @Override public void onNothingSelected(AdapterView<?> p) {}
-        });
-        ui.note("Any style: normal 0.7 s, slow 1.3 s, slower 2 s. Only the picture; the level switches at once either way.");
+        hint[0] = (TextView) row.getTag();
+        ui.addRow(card, row);
+    }
 
-        // ---- game (#28)
-        ui.section("Spindash");
-        RadioGroup spin = new RadioGroup(this);
-        spin.addView(ui.radio("Modern (Sonic 2 style)", "Hold down, tap jump to rev, let go of down (default)", 1));
-        spin.addView(ui.radio("Classic (Sega CD)", "Hold down + jump, let go of down; also the original air speed cap", 2));
-        spin.check("classic".equals(Prefs.spindash(this)) ? 2 : 1);
-        spin.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "spindash", id == 2 ? "classic" : "modern"));
-        list.addView(spin);
-        ui.section("Soundtrack");
-        RadioGroup ost = new RadioGroup(this);
-        ost.addView(ui.radio("JP / EU", "The original score (default)", 1));
-        ost.addView(ui.radio("US", "The North American score (the Past is the same in both)", 2));
-        ost.check("us".equals(Prefs.soundtrack(this)) ? 2 : 1);
-        ost.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "soundtrack", id == 2 ? "us" : "jp"));
-        list.addView(ost);
-        ui.note(inGame ? "Mode, transition, speed, spindash and soundtrack change as soon as you go back to the game."
-                       : "Used from the next Play.");
+    // ---- Game: mode, transition, transition speed, spindash, soundtrack (all live)
+    private void buildGame(LinearLayout list) {
+        LinearLayout card = ui.section(list, "Game");
+        seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
+                i -> Prefs.set(this, "mode", Prefs.MODES[i]));
+        ui.addRow(card, ui.pickerRow("Transition", Prefs.TRANSITION_TITLES, Prefs.transitionIndex(Prefs.transition(this)),
+                i -> Prefs.set(this, "transition", Prefs.TRANSITIONS[i])));
+        seg(card, "Transition speed", Prefs.SPEED_TITLES,
+                new String[] { "0.7 s \u00B7 the picture only, the level switches at once", "1.3 s (default) \u00B7 the picture only",
+                               "2 s \u00B7 the picture only, the level switches at once" },
+                Math.max(0, Prefs.speedIndex(Prefs.transitionSpeed(this))), i -> Prefs.set(this, "transitionSpeed", Prefs.SPEEDS[i]));
+        seg(card, "Spindash", new String[] { "Modern", "Sega CD" },
+                new String[] { "Sonic 2 style: hold down, tap jump to rev, let go (default)",
+                               "Hold down + jump, let go; original air speed cap and camera" },
+                "classic".equals(Prefs.spindash(this)) ? 1 : 0, i -> Prefs.set(this, "spindash", i == 1 ? "classic" : "modern"));
+        seg(card, "Soundtrack", new String[] { "JP / EU", "US" },
+                new String[] { "The original score (default)", "The North American score; the Past is the same in both" },
+                "us".equals(Prefs.soundtrack(this)) ? 1 : 0, i -> Prefs.set(this, "soundtrack", i == 1 ? "us" : "jp"));
+        ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next Play."));
+    }
 
-        // ---- screen
-        ui.section("Screen");
-        RadioGroup orient = new RadioGroup(this);
-        orient.addView(ui.radio("Portrait", "4:3 game on top, controls below (default)", 1));
-        orient.addView(ui.radio("Landscape", "Full screen, controls on top of the game", 2));
-        orient.check(startedPortrait ? 1 : 2);
-        orient.setOnCheckedChangeListener((g, id) -> {
-            Prefs.set(this, "orientation", id == 1 ? "portrait" : "landscape");
-            updateRestart();
-        });
-        list.addView(orient);
-        Switch full = new Switch(this);
-        full.setText("Full screen (hide the status and navigation bars)");
-        full.setTextColor(Ui.TEXT);
-        full.setTextSize(15);
-        full.setChecked(Prefs.fullscreen(this));
-        full.setPadding(0, ui.dp(10), 0, ui.dp(10));
-        full.setOnCheckedChangeListener((b, on) -> Prefs.set(this, "fullscreen", on ? "true" : "false"));
-        list.addView(full);
-        restartNote = ui.note("");
-        if (inGame) restart = ui.button("Restart game now", false, v -> quit(true));
+    // ---- Screen: orientation (next start), full screen (live)
+    private void buildScreen(LinearLayout list) {
+        LinearLayout card = ui.section(list, "Screen");
+        seg(card, "Orientation", new String[] { "Portrait", "Landscape" },
+                new String[] { "4:3 game on top, controls below (default)", "Wide game, controls on top of it" },
+                startedPortrait ? 0 : 1, i -> {
+                    Prefs.set(this, "orientation", i == 0 ? "portrait" : "landscape");
+                    updateRestart();
+                });
+        ui.addRow(card, ui.switchRow("Full screen", "Hide the status and navigation bars", Prefs.fullscreen(this),
+                on -> Prefs.set(this, "fullscreen", on ? "true" : "false")));
+        LinearLayout rr = ui.column();
+        rr.setPadding(0, ui.dp(10), 0, ui.dp(12));
+        restartNote = ui.text("", 13, Ui.ACCENT, true);
+        rr.addView(restartNote);
+        if (inGame)
+            rr.addView(ui.button("Restart game now", Ui.SECONDARY, v -> quit(true)),
+                    ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(48), ui.dp(8)));
+        restartRow = rr;
+        ui.addRow(card, rr);
         updateRestart();
+    }
 
-        // ---- controls
-        ui.section("On-screen controls");
-        RadioGroup ctl = new RadioGroup(this);
-        ctl.addView(ui.radio("Auto", "Hidden while a gamepad is connected", 1));
-        ctl.addView(ui.radio("Always on", null, 2));
-        ctl.addView(ui.radio("Off", "Gamepad / keyboard only (the gear stays)", 3));
+    // ---- Controls: on-screen controls, opacity, haptics, button guide
+    private void buildControls(LinearLayout list) {
+        LinearLayout card = ui.section(list, "Controls");
         String c = Prefs.controls(this);
-        ctl.check("on".equals(c) ? 2 : "off".equals(c) ? 3 : 1);
-        ctl.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "controls", id == 2 ? "on" : id == 3 ? "off" : "auto"));
-        list.addView(ctl);
-
-        Switch haptics = new Switch(this);
-        haptics.setText("Vibrate on button press");
-        haptics.setTextColor(Ui.TEXT);
-        haptics.setTextSize(15);
-        haptics.setChecked(Prefs.haptics(this));
-        haptics.setPadding(0, ui.dp(10), 0, ui.dp(10));
-        haptics.setOnCheckedChangeListener((b, on) -> Prefs.set(this, "haptics", on ? "true" : "false"));
-        list.addView(haptics);
-
-        TextView opLabel = ui.note("");
-        SeekBar opacity = new SeekBar(this);
-        opacity.setMax(100);
-        opacity.setProgress(Prefs.opacity(this));
-        opLabel.setText("Landscape overlay opacity: " + Prefs.opacity(this) + "%");
-        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) {
-                int v = Math.max(10, p);
-                Prefs.set(SettingsActivity.this, "opacity", String.valueOf(v));
-                opLabel.setText("Landscape overlay opacity: " + v + "%");
-            }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) {}
+        seg(card, "On-screen controls", new String[] { "Auto", "On", "Off" },
+                new String[] { "Hidden while a gamepad is connected (default)", "Always shown", "Gamepad / keyboard only (the gear stays)" },
+                "on".equals(c) ? 1 : "off".equals(c) ? 2 : 0, i -> Prefs.set(this, "controls", i == 1 ? "on" : i == 2 ? "off" : "auto"));
+        ui.addRow(card, ui.sliderRow("Opacity in landscape", 100, Prefs.opacity(this), p -> {
+            int v = Math.max(10, p);
+            Prefs.set(this, "opacity", String.valueOf(v));
+            return v + "%";
+        }));
+        ui.addRow(card, ui.switchRow("Haptics", "Vibrate on button press", Prefs.haptics(this),
+                on -> Prefs.set(this, "haptics", on ? "true" : "false")));
+        // the button guide, folded away
+        LinearLayout guide = ui.column();
+        LinearLayout head = ui.row();
+        head.setMinimumHeight(ui.dp(52));
+        head.setPadding(ui.dp(2), 0, 0, 0);
+        head.addView(ui.text("Button guide", 15, Ui.TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView chev = ui.text("\u25BE", 16, Ui.DIM, false);
+        head.addView(chev);
+        TextView body = ui.infoRow(BUTTON_HELP + "\nIn the menus B is back.");
+        body.setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(12));
+        body.setVisibility(View.GONE);
+        head.setOnClickListener(v -> {
+            boolean open = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(open ? View.VISIBLE : View.GONE);
+            chev.setText(open ? "\u25B4" : "\u25BE");
         });
-        list.addView(opacity);
+        guide.addView(head);
+        guide.addView(body);
+        ui.addRow(card, guide);
+    }
 
-        ui.section("Buttons");
-        ui.note(BUTTON_HELP + "\nIn the menus B is back.");
-
-        // ---- data
-        ui.section("Game data");
-        dataStatus = ui.note("");
-        updateDataStatus();
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setVisibility(View.GONE);
-        list.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(24)));
-        ui.button("Re-import Data.rsdk…", false, v -> {
+    // ---- Data: Data.rsdk status and re-import, game folder, quit
+    private void buildData(LinearLayout list) {
+        LinearLayout card = ui.section(list, "Data");
+        LinearLayout st = ui.column();
+        st.setPadding(0, ui.dp(12), 0, ui.dp(12));
+        LinearLayout line = ui.row();
+        dataStatus = ui.text("", 15, Ui.TEXT, true);
+        line.addView(dataStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView reimport = ui.button("Re-import\u2026", Ui.SECONDARY, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
             startActivityForResult(i, REQ_PICK);
         });
-        ui.note("Game folder (saves, settings.ini, mods):\n" + Prefs.gameDir(this).getAbsolutePath());
-
-        ui.section("About");
-        ui.note("Sonic CD TimeFlash " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + "). Fan mod on the RSDKv3 "
-                + "decompilation (RSDKModding). Not affiliated with SEGA; uses your own game data. Non-commercial.");
-
-        if (inGame) ui.button("Quit to front screen", false, v -> quit(false));
-        else ui.button("Done", false, v -> finish());
-        setContentView(scroll);
+        reimport.setPadding(ui.dp(16), 0, ui.dp(16), 0);
+        line.addView(reimport, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(42)));
+        st.addView(line);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setVisibility(View.GONE);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+        st.addView(progress, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(16), ui.dp(6)));
+        ui.addRow(card, st);
+        updateDataStatus();
+        ui.addRow(card, ui.infoRow("Game folder (saves, settings.ini, mods):\n" + Prefs.gameDir(this).getAbsolutePath()));
+        if (inGame) {
+            LinearLayout q = ui.column();
+            q.setPadding(0, ui.dp(12), 0, ui.dp(12));
+            q.addView(ui.button("Quit to front screen", Ui.DANGER_OUTLINE, v -> quit(false)),
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(48)));
+            ui.addRow(card, q);
+        }
     }
 
     private void quit(boolean relaunch) {
@@ -196,14 +254,13 @@ public class SettingsActivity extends Activity {
 
     private void updateRestart() {
         boolean changed = Prefs.portrait(this) != startedPortrait;
-        restartNote.setText(changed ? (inGame ? "The orientation changes when the game restarts." : "Used from the next Play.") : "");
-        restartNote.setVisibility(changed ? View.VISIBLE : View.GONE);
-        if (restart != null) restart.setVisibility(changed ? View.VISIBLE : View.GONE);
+        restartNote.setText(inGame ? "The orientation changes when the game restarts." : "Used from the next Play.");
+        restartRow.setVisibility(changed ? View.VISIBLE : View.GONE);
     }
 
     private void updateDataStatus() {
         File f = Prefs.dataFile(this);
-        dataStatus.setText(f.isFile() ? String.format("Data.rsdk: %.0f MB", f.length() / 1048576.0) : "Data.rsdk: missing");
+        dataStatus.setText(f.isFile() ? String.format(java.util.Locale.US, "Data.rsdk \u00B7 %.0f MB", f.length() / 1048576.0) : "Data.rsdk missing");
     }
 
     @Override
@@ -221,8 +278,9 @@ public class SettingsActivity extends Activity {
                 else {
                     updateDataStatus();
                     if (inGame) {
-                        dataStatus.append(" (new copy: restart the game to use it)");
-                        if (restart != null) restart.setVisibility(View.VISIBLE);
+                        dataStatus.append(" \u00B7 restart the game to use it");
+                        restartNote.setText("New Data.rsdk: restart the game to use it.");
+                        restartRow.setVisibility(View.VISIBLE);
                     }
                 }
             }

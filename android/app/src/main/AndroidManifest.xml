@@ -47,6 +47,6 @@
             android:name=".SettingsActivity"
             android:process=":game"
             android:exported="false"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize" />
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize" />
     </application>
 </manifest>

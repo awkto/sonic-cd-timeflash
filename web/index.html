@@ -77,7 +77,7 @@
         </select></label>
         <label title="How long the time travel transition plays (any style)">Transition speed <select id="tspeed">
           <option value="normal">Normal</option>
-          <option value="slow">Slow</option>
+          <option value="slow" selected>Slow</option>
           <option value="slower">Slower</option>
         </select></label>
         <button id="play" hidden>Play</button>
@@ -89,7 +89,7 @@
 
   <div class="bar2">
     <button id="modebtn" class="sec" type="button" title="Next play mode (5)">Mode: rings &#9656;</button>
-    <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: sweep &#9656;</button>
+    <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: tiles &#9656;</button>
     <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
     <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
@@ -253,7 +253,11 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window, blocked storage */ } }
   var STYLES = ["instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds"]; // same order as the engine's cycle
-  var curStyle = lsGet("tfStyle"); if (STYLES.indexOf(curStyle) < 0) curStyle = "sweep";
+  // #43: tiles is the default again. A remembered "sweep" from before is the old default (the engine reports its style back
+  // at every start, so it was stored without a choice): move it to tiles once; a choice made after that is kept.
+  var curStyle = lsGet("tfStyle");
+  if (lsGet("tfStyleDef43") !== "1") { lsSet("tfStyleDef43", "1"); if (curStyle === "sweep") { curStyle = "tiles"; lsSet("tfStyle", curStyle); } }
+  if (STYLES.indexOf(curStyle) < 0) curStyle = "tiles";
   function showStyle() { $("trbtn").innerHTML = "Transition: " + curStyle + " &#9656;"; }
   showStyle();
   $("trbtn").onclick = function () {
@@ -286,7 +290,7 @@
   (function () {
     var v = lsGet("tfSpindash"); sdSel.value = v === "1" ? "1" : "0";
     v = lsGet("tfOst"); ostSel.value = v === "us" ? "us" : "jp";
-    v = lsGet("tfTSpeed"); tsSel.value = TSPEEDS.indexOf(v) >= 0 ? v : "normal";
+    v = lsGet("tfTSpeed"); tsSel.value = TSPEEDS.indexOf(v) >= 0 ? v : "slow"; // #31: slow by default
     sdSel.onchange = function () { lsSet("tfSpindash", sdSel.value); if (window.__tfStarted) Module.tfReq = 220 + (+sdSel.value); };
     ostSel.onchange = function () { lsSet("tfOst", ostSel.value); if (window.__tfStarted) Module.tfReq = ostSel.value === "us" ? 211 : 210; };
     tsSel.onchange = function () { lsSet("tfTSpeed", tsSel.value); if (window.__tfStarted) Module.tfReq = 200 + TSPEEDS.indexOf(tsSel.value); };
