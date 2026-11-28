@@ -1,0 +1,72 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing: a keystore outside the repo. Pass it as gradle properties or environment variables:
+//   TF_KEYSTORE=/path/timeflash-release.jks TF_KEYSTORE_PASS=... [TF_KEY_ALIAS=timeflash] [TF_KEY_PASS=...]
+// (tools/build-android.sh does this; the password lives in OpenBao kv/sonic-cd-timeflash-android, see README "Android app").
+// Without them the release APK is signed with the debug key and a warning is printed.
+def prop = { String k -> project.findProperty(k) ?: System.getenv(k) }
+def tfKeystore = prop('TF_KEYSTORE')
+
+android {
+    namespace 'dev.awkto.timeflash'
+    ndkVersion '26.3.11579264'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'dev.awkto.timeflash'
+        minSdk 26
+        targetSdk 34
+        versionCode 100
+        versionName '0.1.0'
+        externalNativeBuild {
+            cmake {
+                // RETRO_DISABLE_PLUS=ON as for every shared build (engine/LICENSE.md)
+                arguments '-DANDROID_STL=c++_shared', '-DPLATFORM=Android', '-DRETRO_DISABLE_PLUS=ON', '-DCMAKE_BUILD_TYPE=Release'
+            }
+        }
+        ndk {
+            abiFilters.addAll(((String) project.property('ABIFILTERS')).split(';').collect { it.trim() }.findAll { it })
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (tfKeystore) {
+                storeFile file(tfKeystore)
+                storePassword prop('TF_KEYSTORE_PASS')
+                keyAlias(prop('TF_KEY_ALIAS') ?: 'timeflash')
+                keyPassword(prop('TF_KEY_PASS') ?: prop('TF_KEYSTORE_PASS'))
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (tfKeystore) {
+                signingConfig signingConfigs.release
+            } else {
+                println 'WARNING: TF_KEYSTORE not set, the release APK is signed with the debug key'
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'jni/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

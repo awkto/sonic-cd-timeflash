@@ -113,6 +113,14 @@ void TF_TransCycleStyle(int dir)
     TF_TransNotify();
 }
 
+void TF_TransSetStyle(int style)
+{
+    if (style < 0 || style >= TF_TRANS_COUNT)
+        return;
+    tfTransStyle = style;
+    TF_TransNotify();
+}
+
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 10000 + list * 1000 + pos = restart at that stage);
 // polled once per frame
 void TF_TransWebPoll()

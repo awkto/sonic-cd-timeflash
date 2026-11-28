@@ -1,0 +1,227 @@
+package dev.awkto.timeflash;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.hardware.input.InputManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Process;
+import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+
+import org.libsdl.app.SDLActivity;
+
+/**
+ * The game: SDL2 + RSDKv3 (libRetroEngine.so) with the TimeFlash mod, in the ":game" process.
+ * Portrait (default): the 4:3 game on top, the touch controls panel below. Landscape (setting): full screen, controls overlaid.
+ * Orientation is fixed for the whole session (never auto-rotates).
+ */
+public class GameActivity extends SDLActivity implements InputManager.InputDeviceListener {
+    private static final String TAG = "TimeFlash";
+
+    // engine bridge, engine/RSDKv3/TFAndroid.cpp
+    public static native void nativeSetTouchPad(int mask);
+    public static native void nativeSetGameMode(int engineMode);
+    public static native void nativeSetTransition(int engineStyle);
+
+    /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
+    static volatile boolean sQuitRequested = false;
+    static volatile boolean sRunning = false;
+
+    private boolean portrait = true;
+    private TouchControlsView controls;
+    private InputManager inputManager;
+    private String appliedMode, appliedTransition;
+
+    @Override
+    protected String[] getLibraries() {
+        // the last one is the library with SDL_main
+        return new String[] { "c++_shared", "SDL2", "RetroEngine" };
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        if (!Prefs.hasData(this)) {
+            // started without data (e.g. restored from recents after "clear data"): go through the front screen
+            super.onCreate(savedInstanceState);
+            startActivity(new Intent(this, FrontActivity.class));
+            finish();
+            return;
+        }
+        sQuitRequested = false;
+        portrait = Prefs.portrait(this);
+        // USER_PORTRAIT / USER_LANDSCAPE rather than PORTRAIT / LANDSCAPE: SDLSurface.surfaceChanged() drops a surface whose
+        // shape does not match a PORTRAIT/LANDSCAPE request, and in portrait our game surface is a 4:3 landscape rectangle.
+        setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            // portrait: keep the game below the camera cut-out; landscape: the 424x240 picture is pillarboxed anyway
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+            getWindow().setAttributes(lp);
+        }
+
+        GameFiles.prepare(this); // settings.ini (mode, transition, start level, width) + the mod, before the engine starts
+        appliedMode = Prefs.mode(this);
+        appliedTransition = Prefs.transition(this);
+
+        super.onCreate(savedInstanceState);
+        if (SDLActivity.mBrokenLibraries)
+            return;
+
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        buildLayout();
+        inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        inputManager.registerInputDeviceListener(this, null);
+        sRunning = true;
+        updateControls();
+    }
+
+    /** FrameLayout that is width x width*3/4 (the 4:3 game), at most 62% of the screen height (tablets, foldables) */
+    static class AspectFrame extends FrameLayout {
+        AspectFrame(Context c) { super(c); }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            int w = MeasureSpec.getSize(ws), maxH = MeasureSpec.getSize(hs);
+            int h = w * 3 / 4;
+            if (MeasureSpec.getMode(hs) != MeasureSpec.UNSPECIFIED && h > maxH * 62 / 100) h = maxH * 62 / 100;
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+        }
+    }
+
+    private void buildLayout() {
+        ViewGroup sdl = mLayout; // SDL's RelativeLayout with the SDLSurface (and its text-input helper)
+        Runnable openSettings = this::openSettings;
+        if (portrait) {
+            LinearLayout root = new LinearLayout(this);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(0xFF000000);
+            setContentView(root); // detaches mLayout from the content frame SDL put it in
+            AspectFrame game = new AspectFrame(this);
+            game.addView(sdl, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            root.addView(game, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            controls = new TouchControlsView(this, false, openSettings);
+            root.addView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        } else {
+            FrameLayout root = new FrameLayout(this);
+            root.setBackgroundColor(0xFF000000);
+            setContentView(root);
+            root.addView(sdl, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            controls = new TouchControlsView(this, true, openSettings);
+            root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        if (mSurface != null) mSurface.requestFocus();
+    }
+
+    /** the engine reads settings.ini, saves and the mods folder from here (Userdata.cpp, RETRO_ANDROID) */
+    public String getBasePath() {
+        return Prefs.gameDir(this).getAbsolutePath() + "/";
+    }
+
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        // the engine asks for landscape (SDL_HINT_ORIENTATIONS); the orientation is ours, set in onCreate
+    }
+
+    private void openSettings() {
+        if (controls != null) controls.release();
+        startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_IN_GAME, true));
+    }
+
+    @Override
+    public void onBackPressed() {
+        openSettings(); // never quit by accident; the settings page has "Quit to front screen"
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        // gamepad Select (Back/View) and the Back key = the gear. Handled here because SDLSurface's key listener consumes
+        // every key (onBackPressed is never reached).
+        int k = event.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) openSettings();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onPause() {
+        if (controls != null) controls.release();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (SDLActivity.mBrokenLibraries || controls == null) return;
+        if (sQuitRequested) {
+            sQuitRequested = false;
+            finish(); // SDLActivity.onDestroy sends SDL_QUIT and waits for the engine thread
+            return;
+        }
+        controls.reloadPrefs();
+        updateControls();
+        // the settings page may have changed the play mode / transition: apply them live (TFAndroid.cpp)
+        String m = Prefs.mode(this), t = Prefs.transition(this);
+        try {
+            if (!m.equals(appliedMode)) nativeSetGameMode(Prefs.modeEngineId(m));
+            if (!t.equals(appliedTransition)) nativeSetTransition(Prefs.transitionEngineId(t));
+            appliedMode = m;
+            appliedTransition = t;
+        } catch (UnsatisfiedLinkError e) {
+            Log.e(TAG, "engine bridge missing", e);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
+        sRunning = false;
+        // Every Play starts a fresh engine (it keeps static state), so the ":game" process ends with the game. SDL's
+        // onDestroy waits for the engine thread, which can hang while the engine shuts SDL down (it calls back into this
+        // UI thread), so a watchdog ends the process shortly after whatever happens; the front screen waits for that.
+        if (isFinishing() && !SDLActivity.mBrokenLibraries) {
+            Thread killer = new Thread(() -> {
+                try { Thread.sleep(400); } catch (InterruptedException ignored) {}
+                Process.killProcess(Process.myPid());
+            });
+            killer.setDaemon(true);
+            killer.start();
+        }
+        super.onDestroy();
+        if (isFinishing()) Process.killProcess(Process.myPid());
+    }
+
+    // ---- gamepads: on-screen controls auto-hide while one is connected (setting: auto | on | off)
+    static boolean gamepadConnected() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            int s = d.getSources();
+            if ((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+                return true;
+        }
+        return false;
+    }
+
+    private void updateControls() {
+        if (controls == null) return;
+        String mode = Prefs.controls(this);
+        boolean pad = gamepadConnected();
+        boolean hide = "off".equals(mode) || ("auto".equals(mode) && pad);
+        String hint = !hide ? "" : pad ? "Gamepad connected: on-screen controls hidden" : "On-screen controls are off (gear = settings)";
+        controls.setGamepadMode(hide, hint);
+    }
+
+    @Override public void onInputDeviceAdded(int id) { runOnUiThread(this::updateControls); }
+    @Override public void onInputDeviceRemoved(int id) { runOnUiThread(this::updateControls); }
+    @Override public void onInputDeviceChanged(int id) { runOnUiThread(this::updateControls); }
+}
