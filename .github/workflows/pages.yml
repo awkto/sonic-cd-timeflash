@@ -1,0 +1,87 @@
+name: Pages (web build)
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/**', 'tools/build-wasm.sh', 'web/**', 'engine/**', 'mod/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup emsdk
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Build (no game data, Plus DLC off)
+        run: |
+          tools/build-wasm.sh
+      - name: Guard - no game data in the site
+        run: |
+          set -eu
+          cd dist/web
+          ls -la
+          bad=$(find . -type f \( -iname '*.rsdk' -o -iname '*.ani' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.ogv' -o -iname '*.ogg' -o -size +20M \) -print)
+          # the engine bundle must stay far below the size of any Data.rsdk (~200+ MB)
+          if [ -n "$bad" ]; then echo "::error::game data / large asset in the Pages artifact:"; echo "$bad"; exit 1; fi
+          # also look inside the preloaded virtual FS (RSDKv3.data): no rsdk or big media allowed
+          if grep -a -q -E '\.rsdk|\.ogg' RSDKv3.data 2>/dev/null; then
+            echo "::error::RSDKv3.data mentions .rsdk/.ogg"; exit 1
+          fi
+          test "$(du -sb . | cut -f1)" -lt 30000000 || { echo "::error::site larger than 30 MB"; exit 1; }
+          grep -q 'bundled: false' config.js || { echo "::error::config.js is not bring-your-own"; exit 1; }
+          echo "guard ok"
+      - name: Tarball artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: timeflash-web
+          path: dist/timeflash-web.tar.gz
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  native-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: tools/package-native.sh linux
+      - name: Guard - no game data
+        run: |
+          ! tar -tzf dist/timeflash-linux-x86_64.tar.gz | grep -i -E '\.rsdk$' 
+          test "$(stat -c %s dist/timeflash-linux-x86_64.tar.gz)" -lt 60000000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timeflash-linux-x86_64
+          path: dist/timeflash-linux-x86_64.tar.gz

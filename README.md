@@ -204,6 +204,9 @@ software renderer is used (SDL_Renderer on WebGL), the loop is `emscripten_set_m
 skipped), and the Plus code is off. Output (plain static files):
 - `dist/web/`: `index.html`, `config.js`, `RSDKv3.{js,wasm,data}`. **No game data.** The page asks for your own `Data.rsdk` once and keeps it
   in IndexedDB (never uploaded). This is the build for GitHub Pages (#11).
+  Live at https://awkto.github.io/sonic-cd-timeflash/ (`.github/workflows/pages.yml`: builds on push to main/`v*` tags, guards that no `.rsdk`/game asset is in
+  the site, deploys). **Bring your own Data.rsdk** (Sonic CD 2011, Steam/mobile/console); it stays in your browser and nothing game-related is hosted.
+  License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, DebugSwap on), `mods/TimeFlash` and `modconfig.ini`.
 - Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 swap period, 5-8 swap with a transition, 9 next effect, 0 live/frozen (F-keys are `preventDefault`ed by the page).
