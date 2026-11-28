@@ -126,7 +126,24 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             controls = new TouchControlsView(this, true, openSettings);
             root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        controls.setOpenMap(this::openMap);
         if (mSurface != null) mSurface.requestFocus();
+    }
+
+    // ---- level map overlay (#26, MapOverlayView): pauses the engine, Back / X returns to the game
+    private MapOverlayView mapOverlay;
+
+    private void openMap() {
+        if (mapOverlay != null) return;
+        if (controls != null) controls.release();
+        mapOverlay = new MapOverlayView(this, () -> {
+            mapOverlay = null;
+            if (mSurface != null) mSurface.requestFocus();
+        });
+        ((ViewGroup) getWindow().getDecorView()).addView(mapOverlay,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mapOverlay.requestFocus();
+        mapOverlay.requestApplyInsets();
     }
 
     /** the engine reads settings.ini, saves and the mods folder from here (Userdata.cpp, RETRO_ANDROID) */
@@ -154,6 +171,13 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         // gamepad Select (Back/View) and the Back key = the gear. Handled here because SDLSurface's key listener consumes
         // every key (onBackPressed is never reached).
         int k = event.getKeyCode();
+        if (mapOverlay != null) { // the map is open: Back / Select close it (or its menu), other keys never reach the game
+            if ((k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_BUTTON_B) && event.getAction() == KeyEvent.ACTION_UP) {
+                if (mapOverlay.isMenuOpen()) mapOverlay.closeMenu();
+                else mapOverlay.close();
+            }
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) openSettings();
             return true;

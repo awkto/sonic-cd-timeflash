@@ -1045,9 +1045,14 @@ struct TFSnap {
     int gfxPos;
     std::vector<TFAnimRec> anims;
     std::vector<TFTextRec> texts;
+    // map (#26): what the startup scripts produced, so the map can draw this period's objects with its own scripts
+    bool mapDraw = false;
+    Buf mObjScripts, mFrames, mAnimFiles, mAnims, mAnimFrames, mHitboxes, mEnts, mPal16, mPal32;
+    int mFrameCount = 0, mAnimFileCount = 0, mAnimCount = 0, mAnimFrameCount = 0, mHitboxCount = 0;
     size_t Bytes() const
     {
-        size_t n = code.size() + jumps.size() + scriptFuncs.size() + objScripts.size() + typeNames.size() + tileset.size() + chunks.size()
+        size_t n = mObjScripts.size() + mFrames.size() + mAnimFiles.size() + mAnims.size() + mAnimFrames.size() + mHitboxes.size() + mEnts.size()
+                   + mPal16.size() + mPal32.size() + code.size() + jumps.size() + scriptFuncs.size() + objScripts.size() + typeNames.size() + tileset.size() + chunks.size()
                    + collision.size() + hpar.size() + vpar.size() + pal16.size() + pal32.size() + entities.size() + floor3d.size() + sfxNames.size()
                    + surfaces.size() + gfx.size();
         for (int i = 0; i < LAYER_COUNT; ++i)
@@ -1320,6 +1325,22 @@ void TF_SnapCaptureResources()
     BufSet(s->surfaces, gfxSurface, sizeof(gfxSurface));
     BufSet(s->gfx, graphicData, gfxDataPosition);
     s->gfxPos    = gfxDataPosition;
+    // map (#26): post-startup script tables (sprite frames, sheets, animations), object table and palettes
+    BufSet(s->mObjScripts, objectScriptList, sizeof(objectScriptList));
+    BufSet(s->mFrames, scriptFrames, scriptFrameCount * sizeof(SpriteFrame));
+    BufSet(s->mAnimFiles, animationFileList, animationFileCount * sizeof(AnimationFile));
+    BufSet(s->mAnims, animationList, animationCount * sizeof(SpriteAnimation));
+    BufSet(s->mAnimFrames, animFrames, animFrameCount * sizeof(SpriteFrame));
+    BufSet(s->mHitboxes, hitboxList, hitboxCount * sizeof(Hitbox));
+    BufSet(s->mEnts, objectEntityList, sizeof(objectEntityList));
+    BufSet(s->mPal16, fullPalette, sizeof(fullPalette));
+    BufSet(s->mPal32, fullPalette32, sizeof(fullPalette32));
+    s->mFrameCount     = scriptFrameCount;
+    s->mAnimFileCount  = animationFileCount;
+    s->mAnimCount      = animationCount;
+    s->mAnimFrameCount = animFrameCount;
+    s->mHitboxCount    = hitboxCount;
+    s->mapDraw         = true;
     MusicPrefetch();
     s->resources = true;
 }
@@ -1660,6 +1681,74 @@ void TF_PostActLoad()
     }
 }
 
+
+// ---- map (#26): read-only snapshot views ----
+int TF_MapGroup(int *pos)
+{
+    if (!tfSnapEnabled || !tfGroupActive)
+        return 0;
+    for (int i = 0; i < tfGroupCount; ++i)
+        pos[i] = tfGroupPos[i];
+    return tfGroupCount;
+}
+
+int TF_MapGroupList() { return tfGroupActive ? tfGroupList : -1; }
+
+static void TF_MapWorldView(int pos, TFMapSnapView *v);
+
+bool TF_MapSnap(int pos, TFMapSnapView *v)
+{
+    memset(v, 0, sizeof(*v));
+    if (!tfSnapEnabled || !tfGroupActive)
+        return false;
+    TFSnap *s = FindSnap(pos);
+    if (!s || !s->loaded || !s->resources)
+        return false;
+    v->pos                 = pos;
+    v->drawable            = s->mapDraw;
+    v->code                = (const int *)s->code.data();
+    v->codePos             = s->scriptCodePos;
+    v->jumps               = (const int *)s->jumps.data();
+    v->jumpPos             = s->jumpTablePos;
+    v->scriptFuncs         = s->scriptFuncs.data();
+    v->scriptFuncsSize     = s->scriptFuncs.size();
+    v->scriptFunctionCount = s->scriptFunctionCount;
+    v->objScripts          = (const ObjectScript *)(s->mapDraw ? s->mObjScripts.data() : s->objScripts.data());
+    v->typeNames           = (const char(*)[0x40])s->typeNames.data();
+    v->frames              = (const SpriteFrame *)s->mFrames.data();
+    v->frameCount          = s->mFrameCount;
+    v->animFiles           = (const AnimationFile *)s->mAnimFiles.data();
+    v->animFileCount       = s->mAnimFileCount;
+    v->anims               = (const SpriteAnimation *)s->mAnims.data();
+    v->animCount           = s->mAnimCount;
+    v->animFrames          = (const SpriteFrame *)s->mAnimFrames.data();
+    v->animFrameCount      = s->mAnimFrameCount;
+    v->hitboxes            = (const Hitbox *)s->mHitboxes.data();
+    v->hitboxCount         = s->mHitboxCount;
+    v->surfaces            = (const GFXSurface *)s->surfaces.data();
+    v->gfx                 = s->gfx.data();
+    v->gfxPos              = s->gfxPos;
+    v->tileset             = s->tileset.data();
+    v->chunks              = (const Tiles128x128 *)s->chunks.data();
+    v->layerHeaderSize     = sizeof(TileLayer) - offsetof(TileLayer, parallaxFactor);
+    for (int i = 0; i < LAYER_COUNT; ++i) {
+        v->layerHeader[i]     = s->layers[i].header.data();
+        v->layerTiles[i]      = s->layers[i].tiles.data();
+        v->layerTilesSize[i]  = s->layers[i].tiles.size();
+        v->layerScroll[i]     = s->layers[i].lineScroll.data();
+        v->layerScrollSize[i] = s->layers[i].lineScroll.size();
+        v->layerFull[i]       = s->layers[i].full;
+    }
+    v->activeLayers = s->activeLayers;
+    v->midPoint     = s->midPoint;
+    v->hpar         = (const LineScroll *)s->hpar.data();
+    v->vpar         = (const LineScroll *)s->vpar.data();
+    v->pal16        = (const ushort *)(s->mapDraw ? s->mPal16.data() : NULL);
+    v->pal32        = (const PaletteEntry *)(s->mapDraw ? s->mPal32.data() : NULL);
+    v->ents         = (const Entity *)(s->mapDraw ? s->mEnts.data() : s->entities.data());
+    TF_MapWorldView(pos, v);
+    return true;
+}
 
 // ---- state hashes (RSDK_SWAP_HASH=1): compare a restore swap against a reload swap field by field ----
 static unsigned long long Fnv(const void *d, size_t n, unsigned long long h = 1469598103934665603ULL)
@@ -2292,6 +2381,37 @@ void TF_LinkSwapIn()
     }
     printf("TF: links: %d loop triggers + %d R7 loop blocks set as in %s, %d platforms in phase%s %.3f ms\n", trigs, blocks, tfLinkFolder, plats,
            tfLinkPlatformUnder ? " (standing on one)" : "", NowMs() - t0);
+}
+
+// map (#26): the period's object table and foreground layout as the player left them
+static void TF_MapWorldView(int pos, TFMapSnapView *v)
+{
+    v->worldEnts = NULL;
+    v->worldFg   = NULL;
+    if (!TF_WorldOn())
+        return;
+    TFPeriodWorld *w = TF_WorldFor(tfWorldList, pos, false);
+    if (!w || !w->saved || (int)w->ents.size() != ENTITY_COUNT - 32)
+        return;
+    v->worldEnts = w->ents.data();
+    if (!w->fg.empty()) {
+        v->worldFg  = w->fg.data();
+        v->worldFgW = w->fgW;
+        v->worldFgH = w->fgH;
+    }
+}
+
+int TF_MapGone(int *x, int *y, int *kind, int max)
+{
+    if (!TF_WorldOn() || tfObjCont < 2)
+        return 0;
+    int n = 0;
+    for (size_t i = 0; i < tfGone.size() && n < max; ++i, ++n) {
+        x[n]    = tfGone[i].x;
+        y[n]    = tfGone[i].y;
+        kind[n] = tfGone[i].kind;
+    }
+    return n;
 }
 
 #endif

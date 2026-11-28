@@ -36,6 +36,7 @@ struct THEvent {
     bool isGPrint; // `<frame> gprint <name>`: prints a script global
     bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed <n>`: the live setting change the Android / web settings make (#28)
     bool isTInfo;  // `<frame> tinfo <x> <y>`: prints the 16x16 tile index (chunk definition) at pixel x,y of layer 0 (#40)
+    bool isMap;    // `<frame> map`: level map self test (#26): open, every period, capture, render, close; timings + state hash
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
 };
 static std::vector<THEvent> thEvents;
@@ -181,6 +182,15 @@ void TH_Init()
                     }
                 }
                 {
+                    char mw[16];
+                    if (line[0] != '#' && sscanf(line, "%d %15s", &frame, mw) == 2 && !strcmp(mw, "map")) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isMap = true;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
                     int cx, cy, cv = -1;
                     if (line[0] != '#' && sscanf(line, "%d tile %d %d %d", &frame, &cx, &cy, &cv) >= 3) {
                         THEvent t = {};
@@ -283,7 +293,11 @@ void TH_BeginFrame()
         return;
     while (thNextEvent < thEvents.size() && thEvents[thNextEvent].frame <= thFrame) {
         const THEvent &e = thEvents[thNextEvent++];
-        if (e.isObjs) {
+        if (e.isMap) {
+            printf("TH: map frame=%d %s\n", thFrame, currentStageFolder);
+            TF_MapSelfTest("");
+        }
+        else if (e.isObjs) {
             int n = 0;
             for (int i = 0; i < ENTITY_COUNT; ++i) {
                 Entity &en = objectEntityList[i];

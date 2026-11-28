@@ -428,6 +428,61 @@ future flags clear, character 0 (Sonic), and `Options.GameMode=0` / `SaveSlot=0`
 write a save slot). Shipped native, dev and web ini files use `R11A`. On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still
 works and wins over it.
 
+## Level map (issue #26)
+A map of the act you are playing, in all four time periods, drawn at runtime from your own Data.rsdk (nothing is committed or shipped
+except object group names). Modelled on the sister project sonicmania-mobile's map viewer; the engine side is written for RSDKv3.
+
+- **Web, in game**: the **Map** button under the canvas or **M**. The game pauses (the main loop parks, music pauses) and the map
+  covers the page. Drag / pinch / wheel to pan and zoom (fling keeps gliding), double click zooms in, arrows pan, **+** / **-** zoom,
+  **[** / **]** previous / next period, **M** / **Esc** / the X button go back to the game exactly where it was (keys pressed on the
+  map never reach the game; key-ups do, so nothing stays held). Only inside a zone stage.
+- **Web, standalone**: `map.html` ("All level maps" link on the game page) boots the engine hidden and muted with the Data.rsdk the game
+  page stored, and lets you browse every zone / act / period without playing. `#<stage list pos>/<x>/<y>/<zoom>` keeps the view.
+- **Android**: the map button next to the gear in the touch panel (`controls_layout.json` `map`). Pan, pinch, fling, double tap, the
+  burger menu, X or Back (or gamepad Select / B) returns to the game. Code: `MapOverlayView.java`, `MapNative.java`, `MapButton.java`.
+- **What it shows**: the foreground (128x128 chunks of 16x16 tiles, read straight from the layouts, chunk table, tileset and palette),
+  a still dimmed backdrop drawn by the engine's own parallax / BG layer code, objects drawn by **their own ObjectDraw scripts** (rings,
+  item boxes with their contents, enemies, springs, time posts, breakables with a dashed outline, gimmicks; invisible "logic" objects
+  are off), and the player as the game draws him with a pulsing ring. Object groups are toggled in the burger menu, plus Backdrop,
+  Labels and Find me.
+- **Periods**: Present / Past / Good Future / Bad Future of the act at the top; the one you are in is marked (dot) and the shown one
+  highlighted in its colour. The current period is the live state; the others come from the per-period snapshots (#8), so switching
+  needs no stage load, and from the object-continuity tables (#9): a period you visited shows its objects as you left them, and rings /
+  monitors collected elsewhere are gone (ObjectContinuity=world). In another period a faint copy of Sonic marks where a swap would put
+  him (X/Y clamped into that layout). In the Past the **machine** (Transporter) and the **Metal Sonic projector** are circled and
+  labelled, time posts are circled (Past = gold, Future = blue) and stay findable as dots when zoomed out; the status line says whether
+  the machine and the projector are destroyed (`Transporter_Destroyed`, `MetalSonic_Destroyed`; the machine decides the Good Future).
+- **Engine** (`engine/RSDKv3/TFMap.cpp`, C API `tf_map_*`, exported to JS and through JNI): `pause`, `open` (JSON: stage, periods,
+  player, flags), `period` (layers + objects), `capture` (objects in batches; each is drawn alone into an offscreen 512x240 screen
+  twice, on black and on white, to recover alpha, cropped and deduplicated by FNV hash), `stamp`, `render` (a 256x256 texel region at
+  mip shift 0-6: exact, 2x2 box, 4x4-px block averages, per-tile averages), `backdrop`, `close`. To draw another period's objects its
+  script code, jump table, functions, object scripts, type names, sprite frames, animation tables, sprite sheets and palettes are put
+  in place for the batch and the live ones copied back. Snapshots now also keep the post-startup script tables, object table and
+  palettes (`TFSnap::m*`, about 130 KB per period; R11 4 periods 7.9 MB instead of 7.4 MB).
+- **The map never changes the game**: every engine variable a draw script or the BG code can touch is saved before and restored
+  after (entities, globals, script engine, players, palettes, line buffer, draw lists, camera, screen size, parallax and layer
+  scroll, `tfDraw`), sounds are not played (`PlaySfx`), the scripts get private random numbers (`FUNC_RAND`) and additive /
+  subtractive ink is skipped while it draws. Harness line `<frame> map` runs a full self test inside that frame (open, every period,
+  capture every object, chunks at every mip level, backdrop, close) and prints timings and an engine state hash before / after.
+  `tests/check_map.sh`: R11A object-continuity run without and with five map self tests (Present, just after a swap to the Past, ...):
+  identical trace (921 lines) and screenshots, state hash unchanged in all five.
+- **Performance** (2 vCPU droplet, native): period select 1-4 ms, drawing all objects of a period 18-31 ms (314-398 objects, 0.05-0.09
+  ms each, 40-48 unique stamps, 0.2-0.3 MB), 256x256 chunk 0.3 ms (full res), 1.5-2.7 ms (shift 1), 0.6-1.2 (2), 1.2-3.3 (3), 0.3-2.9
+  (4-6), backdrop 0.5 ms; the whole self test (4 periods) 214 ms. Web (headless Chrome, SwiftShader, same droplet): open 80-130 ms,
+  all objects of a period 85-270 ms (up to 616 objects, batches of 48 between frames), chunks about 0.8 / 3.4 / 1.2 / 1.9 ms at
+  shift 0-3, standalone act load 0.5 s. The view renders at most 6 chunks per frame (a coarser level fills the hole meanwhile), keeps
+  an LRU of at least 160 chunk bitmaps (Android 120) and twice what one frame uses, never evicting a chunk drawn in the current
+  frame (no zoomed-out flicker); the stamps and the selected period's tile copies are freed when the map closes.
+- **Object groups**: `web/object-groups.json` (names only), made by `tools/gen-object-groups.py` from a names dump of your own data
+  (`RSDK_MAP_TYPES=file` appends "type name / script" for every compiled script) and the mod's text scripts (Player_BadnikBreak =
+  enemy). `tools/build-android.sh` copies it into the APK assets.
+- Tests: `tests/check_map.sh` (native, determinism + hash), `tools/map-test.sh [overlay|standalone]` (headless Chrome via
+  `tools/map-test.js` against `dist/web-bundled`: M / button / Esc, frame counter stops and resumes, zoom levels, toggles, all periods,
+  every act of `ACTS` in all periods, console errors).
+- Known gaps: the backdrop is one still view (at the player / act start), not parallax-correct across the map; water (Tidal Tempest)
+  is not tinted on the map; objects whose look depends on state that only their ObjectMain sets show their first frame (Monitor is
+  special-cased to show its item); the map is SW-renderer only (all shipped builds); no HW renderer path.
+
 ## Web build (WebAssembly, issue #10)
 `tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:
 `tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'`). SDL2, ogg and vorbis come from Emscripten ports, the
@@ -440,7 +495,7 @@ skipped), and the Plus code is off. Output (plain static files):
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, GameMode=rings, DebugKeys on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
+- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
@@ -460,14 +515,14 @@ the mod, and no game data (users add their own `Data.rsdk`). `tools/native/verif
 under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).
 
 ## Android app (issue #24)
-`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.3.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
+`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.4.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
 (`SDLActivity`) + this engine with the software renderer, like the web build; the Java shell is modelled on the sister app sonicmania-mobile
 (launcher + data import, gear settings, portrait panel). **No game data in the APK**: the first start asks for your own `Data.rsdk` (system file
 picker) and copies it into `Android/data/dev.awkto.timeflash/files/game/` once. That folder also holds `settings.ini`, the saves and `mods/TimeFlash`
 (copied from the APK whenever the APK changes).
 
 Build (on a droplet, not on pro): `tools/build-android.sh --setup` once (JDK 17, cmdline-tools, SDK 34, build-tools 34, NDK 26.3, cmake 3.22), then
-`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.3.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
+`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.4.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
 sources into `engine/dependencies/android/` and SDL's Java glue into `android/app/src/main/java/org/libsdl/app/` (both gitignored, unmodified),
 stages `settings.ini` + the mod into `android/app/src/main/assets/game/`, and refuses to build if any game data ended up there.
 **Signing**: release key `pro:~/sessions/sonid-cd-flash/keys/timeflash-release.jks` (PKCS12, alias `timeflash`); the keystore (base64) and its
@@ -500,6 +555,7 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
   | B | FUTURE | Future, again = other Future (Free) / one forward (Rings) / arm forward (Modern); in the menus also back (button B) | B (`PadFuture=1`) | D |
   | Start | START | pause | Start | Enter |
   | gear | | settings | Select (also the Back key) | Back |
+  | map | | level map (#26): pauses the game, all four periods; X / Back returns | | M (web) |
 
   Multitouch, slide between face buttons, 8-way d-pad, haptics (setting). The held actions go to the engine as a bitmask
   (`GameActivity.nativeSetTouchPad` -> `engine/RSDKv3/TFAndroid.cpp`, `TF_TOUCH_*`), merged into `ProcessInput` with the keyboard / gamepad state

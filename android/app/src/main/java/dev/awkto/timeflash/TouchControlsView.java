@@ -30,6 +30,7 @@ public class TouchControlsView extends View {
     // engine action bits, must match TF_TOUCH_* in engine/RSDKv3/TimeFlash.hpp
     static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, JUMP = 16, START = 32, PAST = 64, FUTURE = 128, PRESENT = 256;
     private static final int GEAR = 1 << 30; // UI only, never sent to the engine
+    private static final int MAPBTN = 1 << 29; // UI only: level map (#26)
 
     private static final int CTRL_NONE = 0, CTRL_DPAD = 1, CTRL_BUTTONS = 2;
     private static final String[] FACE = { "A", "B", "X", "Y" };
@@ -47,6 +48,8 @@ public class TouchControlsView extends View {
     private float dpadX, dpadY, dpadR, dpadDead;
     private float abxyX, abxyY, abxySpread, btnR;
     private float gearX, gearY, gearR;
+    private float mapX, mapY, mapR;
+    private Runnable openMap;
     private final RectF startRect = new RectF();
     private float opacity = 1f;
 
@@ -122,6 +125,9 @@ public class TouchControlsView extends View {
         gearX = f("settings", "x", 0.08f) * w;
         gearY = f("settings", "y", 0.1f) * h;
         gearR = f("settings", "r", 0.05f) * u;
+        mapX = f("map", "x", 0.2f) * w;
+        mapY = f("map", "y", 0.1f) * h;
+        mapR = f("map", "r", 0.05f) * u;
         opacity = overlay ? Prefs.opacity(getContext()) / 100f : (float) cfg.optDouble("opacity", 1.0);
         stroke.setStrokeWidth(Math.max(2f, u * 0.006f));
     }
@@ -129,6 +135,12 @@ public class TouchControlsView extends View {
     public void reloadPrefs() {
         haptics = Prefs.haptics(getContext());
         if (getWidth() > 0) onSizeChanged(getWidth(), getHeight(), 0, 0);
+        invalidate();
+    }
+
+    /** level map button next to the gear (#26) */
+    public void setOpenMap(Runnable r) {
+        openMap = r;
         invalidate();
     }
 
@@ -187,6 +199,7 @@ public class TouchControlsView extends View {
 
     private int[] capture(float x, float y) {
         if (Math.hypot(x - gearX, y - gearY) < gearR * 1.7f) return new int[] { CTRL_NONE, GEAR };
+        if (openMap != null && Math.hypot(x - mapX, y - mapY) < mapR * 1.7f) return new int[] { CTRL_NONE, MAPBTN };
         if (gamepadMode) return new int[] { CTRL_NONE, 0 };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f) return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inStart(x, y)) return new int[] { CTRL_NONE, START };
@@ -229,6 +242,7 @@ public class TouchControlsView extends View {
                 int[] p = pointers.get(e.getPointerId(idx));
                 pointers.remove(e.getPointerId(idx));
                 if (p != null && p[1] == GEAR && openSettings != null) openSettings.run();
+                if (p != null && p[1] == MAPBTN && openMap != null) openMap.run();
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
@@ -249,7 +263,7 @@ public class TouchControlsView extends View {
 
     private void send() {
         try {
-            GameActivity.nativeSetTouchPad(mask & ~GEAR);
+            GameActivity.nativeSetTouchPad(mask & ~(GEAR | MAPBTN));
         } catch (UnsatisfiedLinkError ignored) {
             // layout preview without the engine
         }
@@ -271,6 +285,7 @@ public class TouchControlsView extends View {
     protected void onDraw(Canvas c) {
         int base = Color.rgb(62, 64, 84), lit = Color.rgb(140, 150, 230), edge = Color.rgb(205, 205, 225);
         drawGear(c, (mask & GEAR) != 0, base, lit, edge);
+        if (openMap != null) MapButton.draw(c, mapX, mapY, mapR, (mask & MAPBTN) != 0, fill, stroke, Math.max(opacity, 0.6f));
         if (gamepadMode) {
             if (!overlay && !hint.isEmpty()) {
                 text.setTextSize(Math.min(getWidth(), getHeight()) * 0.042f);

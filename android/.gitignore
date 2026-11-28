@@ -8,3 +8,4 @@ app/src/main/java/org/libsdl/
 app/src/main/assets/game/
 *.jks
 *.keystore
+app/src/main/assets/object-groups.json
