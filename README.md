@@ -42,6 +42,66 @@ tools/remote.sh 'tests/check_determinism.sh'    # runs twice, diffs trace + scre
 ```
 Notes: in R11A Sonic gains control at about frame 196 (the intro runs first); the on-screen timer starts there.
 
+## Play modes (issues #20, #21, #22, #23)
+`[TimeFlash] GameMode=rings|free|modern|classic|debug` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
+**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles classic -> modern -> free -> rings, with a short
+on-screen notice (drawn with a built-in 5x7 pixel font, no game assets), the window title and, on the web page, a toast. Shift+F5 goes back. While
+TimeFlash is on, the dev menu's "reload all assets" moves to **Ctrl+F5**. The names live in one table (`tfGameModeNames` in `TimeFlash.cpp`; the
+ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
+
+| Mode | Time posts | Buttons | Cost |
+|---|---|---|---|
+| `rings` | scenery (do nothing) | pick Past / Future, **travel** goes there at once | `RingCost=10` rings per travel |
+| `free` | scenery | the same | none |
+| `modern` | each post touched = **one credit** (either direction), no charge starts | pick, **travel** arms, fires after `ModernRunFrames=90` of top-speed running | one credit, spent on arrival |
+| `classic` | vanilla: hit a post, run at top speed for `RunFrames` (the old `Mode=gameplay`, #5) | ignored | none |
+| `debug` | vanilla Time Warp cutscene and reload | ignored | none |
+
+- **Buttons** (engine-side, keyboard and gamepad at the same time, `Input.cpp`): select **Past** `KeyPast=4` (A) / `PadPast=9` (LB), select **Future**
+  `KeyFuture=22` (S) / `PadFuture=10` (RB), **time travel** `KeyTravel=7` (D) / `PadTravel=3` (Y). Key* are SDL scancodes, Pad* SDL controller buttons
+  (-1 = none). A/S/D sit above the Z/X/C jump keys and collide with nothing (F1-F7, web 0-5/9). The web build uses the same keys. The engine writes
+  the press bits to `TimeFlash.Buttons` every step; the player script reads and clears them (`TimeFlash_Buttons`, `Global/StageSetup.txt`), so a press
+  during a pause or a swap frame is never handled twice. Key-down events of these keys are latched as well, so a tap shorter than one frame (slow browser, low fps) is not lost.
+- **Selector**: A / S pick Past / Future, pressing the picked one again clears it. The game keeps running. Targets follow `Global/TimeWarp.txt`:
+  from the Present, Past = Past, Future = Good Future if `Transporter_Destroyed` else Bad Future; from the Past only Future (= Present); from a Future
+  only Past (= Present). An impossible pick (Past in the Past, anything in act 3, outside the zone stage list) plays the tired sound. The pick is
+  cleared on arrival and on every normal stage load.
+- **HUD**: the vanilla time post sign next to the lives (HUD frames 15/16) shows the pick. Faint (alpha) = only a pick (Modern: not armed; Rings:
+  fewer rings than the cost), solid = Free / Rings can travel, or a Modern warp is armed, flickering = a Modern warp is charging (posts in Classic: from
+  `Warp.Timer` 100, as vanilla). Modern also shows the credit count after the sign with the HUD's own yellow X and digits ("x 2"); with credits and no
+  pick the sign alternates Past / Future once a second.
+- **Rings / Free** travel uses the normal swap path (`TimeFlash_Swap`, spawn check and rollback, the current transition, music sync, object
+  continuity). Refusals (hurt, death, tube, act finish, boss in act 3, no safe spot, ...) = tired sound. Rings: fewer than `RingCost` = tired sound and
+  no travel. The rings are taken in `TimeFlash_Arrive`, i.e. in the new period, and only when `Stage.ListPos != TimeFlash.From`: an engine rollback
+  restores the pre-swap globals and arrives back at `From`, so it never charges (the rings carry across a swap in `Warp.Rings`, `Player.Value0`).
+- **Modern credits** (`TimeFlash.Credits`): a post touched in Modern spins and plays its sound as usual but only adds a credit; it does not set
+  `Warp.Destination` and starts no vanilla charge. Travel with a pick and a credit arms the warp (`Warp.Destination` = pick, `TimeFlash.Armed`, post
+  sound); the vanilla charge machinery does the rest (Warp Star sparkles, badnik invincibility, HUD flicker), with `RunFrames = MinFrames = LateFrames
+  = ModernRun` while armed, so the "stopped too late, post lost" window is closed: slowing down just restarts the charge, the warp stays armed, and
+  DashOnly does not apply. Travel again **cancels** (credit kept); picking the other direction **re-targets** (the charge continues); clearing the pick
+  cancels. Without a credit (or a pick) travel plays the tired sound. The credit is spent in `TimeFlash_Arrive` (`TimeFlash.Spend`, same From rule as
+  the rings), so a script refusal, an engine rollback (the arm and the pick are restored too, it retries) or a cancel keeps it. Credits survive time
+  travel within the act and reset on every normal stage load (next act, death, restart; the posts come back then too).
+  **ModernRunFrames=90** (1.5 s): long enough that it needs a real run at top speed (the threshold is the vanilla `0x5F5C2`), short enough to aim at a
+  stretch of the level; vanilla 204 frames is about 3.4 s and is the main reason nobody uses the posts deliberately.
+- **Debug keys**: `DebugKeys=true|false` (env `RSDK_TF_DEBUGKEYS`): F1-F4 (web 1-4) jump to Present / Past / Good Future / Bad Future in any mode.
+  Shipped: native **false**, dev and web **true** (the web page has a "Debug keys 1-4" checkbox next to Play, default on, remembered; `?debugkeys=0|1`).
+  `debug` mode does not force them on. F6/F7 (web 9/0, the Transition button) work in every TimeFlash mode.
+- **Old settings**: `Mode=debug|gameplay|both` still works when there is no `GameMode` (gameplay = classic with the keys forced off, both = classic,
+  debug = debug), and `DebugSwap` is read when there is no `DebugKeys`. Precedence: `RSDK_TF_GAMEMODE` > `RSDK_TF_MODE` > ini `GameMode` > ini `Mode`;
+  keys: `RSDK_TF_DEBUGKEYS` > (legacy gameplay forces off) > `RSDK_DEBUG_SWAP` > ini `DebugKeys` > ini `DebugSwap`. Env `RSDK_TF_RINGCOST`, `RSDK_TF_MODERNRUN`.
+- **Web**: `?mode=rings|free|modern|classic|debug`, the dropdown, the Mode button (`Module.tfReq = 100 + mode`, engine order debug, classic, modern,
+  free, rings) and key 5; the engine reports changes back with `Module.tfMode`. Remembered in localStorage (`tfMode`, `tfDebugKeys`).
+- Script globals (`Data/Game/Game.xml`): `TimeFlash.GameMode/RingCost/ModernRun/PostRun/PostMin/PostLate` (pushed by the engine on every load and
+  mode switch), `Buttons`, `Select`, `Armed`, `Cost`, `Credits`, `Spend`.
+- Harness: input lines `<frame> tfpast|tffuture|tftravel down|up` press the buttons through their configured keys; trace columns 24-26
+  `tfsel tfarmed tfcredits`; `RSDK_SFX_LOG=1` logs every sound effect (`TF: sfx frame=N id=25 Tired` = refused). `tools/play.sh` takes `TF_MODE=ini`
+  / `DEBUG_SWAP=ini` to let settings.ini decide. Tests: `tests/check_modes.sh` (inputs `tests/md_*.input`), media: `tests/issue20_sheets.sh` -> `shots/issue20/`, web: `DATAFILE=... MODE=rings DEBUGKEYS=1 node tools/wasm-test.js <url> <outdir> modes`.
+- Known gaps: the mode switch takes effect immediately, but per-period snapshots are only built at the next act start when TimeFlash was fully off
+  before (switching away from `debug` without keys: the first warps reload, about 55 ms); the HUD sign is drawn for Sonic's standard HUD (the mobile
+  HUD has the same code, not tested); Tails / 2P not special-cased; no in-game options menu entry yet (F5 / settings.ini / web only); Mission/Origins
+  post variants are untouched.
+
 ## Debug time-period swap (issue #3)
 Set `[TimeFlash] DebugSwap=true` in `settings.ini` (or `RSDK_DEBUG_SWAP=1`; `tools/play.sh` enables it unless `DEBUG_SWAP=0`).
 F1/F2/F3/F4 then request Present/Past/Good Future/Bad Future instead of their usual dev-menu/fullscreen meaning.
@@ -133,7 +193,8 @@ not replayed (boundaries are the target period's start values, clamped to contai
 loop/corkscrew is treated like any other position; Tails / 2P follower not handled; with `RSDK_SWAP_RELOAD=1` behaviour is the same (the check runs on the live layout).
 
 ### Gameplay mode: time posts warp in place (issue #5)
-`[TimeFlash] Mode=debug|gameplay|both` (shipped settings: `both`; a settings.ini without the key behaves as `debug`; env `RSDK_TF_MODE`).
+Now the `classic` play mode (see "Play modes" above); the rest of the modes reuse this machinery. The old key `[TimeFlash] Mode=debug|gameplay|both`
+(env `RSDK_TF_MODE`) still works when there is no `GameMode`; a settings.ini with neither behaves as `debug`.
 - `debug`: F1-F4 keys only, a time post still starts the vanilla Time Warp cutscene and reload.
 - `gameplay`: the vanilla rules stay (hit a Past or Future post, then keep running at speed while `Warp.Timer` counts up, the sparkle
   charge-up and the HUD sign flicker are untouched), but when the timer reaches `RunFrames` the player script calls `TimeFlash_Warp`
@@ -176,7 +237,7 @@ cycles to the next one, **Shift+F6** / **Shift+9** to the previous. Cycle order:
 `radial`, `dither`, `blinds`. The choice is printed, put in the window title and shown as a toast on the web page (the button label follows it and
 the web page remembers it in localStorage). Gameplay-mode time-post warps use the current transition too (`instant` = hard cut).
 **F7** (web **0**) toggles live / frozen (old period keeps rendering, or a frozen frame of it). Settings: `[TimeFlash] TransitionStyle=instant|tiles|sweep|wind|rip|radial|dither|blinds`
-(starting value, default `tiles`), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
+(starting value, default **`sweep`** since #20, shipped in all three ini files and the web page default), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 (The older Shift+F1-F4 / web 5-8 "swap with a transition" keys are gone: F1-F4 / 1-4 always use the current transition.)
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
@@ -282,8 +343,8 @@ skipped), and the Plus code is off. Output (plain static files):
   the site, deploys). **Bring your own Data.rsdk** (Sonic CD 2011, Steam/mobile/console); it stays in your browser and nothing game-related is hosted.
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
-- `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, DebugSwap on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 time travel with the current transition, 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has a "Start at" dropdown (stage to boot into) next to Play and a "Restart at level" button.
+- `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, GameMode=rings, DebugKeys on), `mods/TimeFlash` and `modconfig.ini`.
+- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad LB / RB / Y) pick Past / Future and time travel in the Rings, Free and Modern modes, 5 (or the Mode button) next play mode, F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into) and "Mode" dropdowns and a "Debug keys" checkbox next to Play, and a "Restart at level" button.
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
@@ -298,6 +359,6 @@ skipped), and the Plus code is off. Output (plain static files):
 `tools/remote.sh 'tools/package-native.sh [linux|windows|all]'` builds `dist/timeflash-linux-x86_64.tar.gz`
 (ubuntu:22.04 container, SDL2/ogg/vorbis/theora bundled in `lib/`, rpath `$ORIGIN/lib`, `run.sh`) and
 `dist/timeflash-windows-x64.zip` (mingw-w64 cross build, static single .exe; toolchain `engine/platforms/mingw-w64.cmake`,
-platform file `engine/platforms/MinGW.cmake`). Both have DLC off, the software renderer, `settings.ini` with `DebugSwap=true`,
+platform file `engine/platforms/MinGW.cmake`). Both have DLC off, the software renderer, `settings.ini` with `GameMode=rings` and `DebugKeys=false`,
 the mod, and no game data (users add their own `Data.rsdk`). `tools/native/verify.sh linux|container|wine` runs a package
 under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).

@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <vector>
 #include <algorithm>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 bool tfDebugSwap       = false;
 bool tfDebugSwapConfig = false;
@@ -39,21 +42,92 @@ static int FindGlobal(const char *name)
     return -1;
 }
 
+// Play mode names, in TFGameMode order. Rename here (and in the ini comments / web page) if the names change.
+static const char *tfGameModeNames[TF_GM_COUNT] = { "debug", "classic", "modern", "free", "rings" };
+int tfGameMode             = TF_GM_DEBUG;
+char tfGameModeCfg[0x20]   = "";
+int tfDebugKeysCfg         = -1;
+int tfRingCost = 10, tfRingCostCfg = 10;
+int tfModernRun = 90, tfModernRunCfg = 90;
+// defaults: keyboard A / S / D (SDL scancodes 4, 22, 7), gamepad LB / RB / Y (SDL_GameControllerButton 9, 10, 3)
+int tfKeyMap[TF_BTN_COUNT] = { 4, 22, 7 };
+int tfPadMap[TF_BTN_COUNT] = { 9, 10, 3 };
+
+const char *TF_GameModeName(int mode) { return mode >= 0 && mode < TF_GM_COUNT ? tfGameModeNames[mode] : "?"; }
+
+int TF_GameModeFromName(const char *name)
+{
+    if (!name || !*name)
+        return -1;
+    for (int m = 0; m < TF_GM_COUNT; ++m)
+        if (!strcasecmp(name, tfGameModeNames[m]))
+            return m;
+    if (!strcasecmp(name, "vanilla"))
+        return TF_GM_DEBUG;
+    if (name[0] >= '0' && name[0] <= '9' && atoi(name) < TF_GM_COUNT)
+        return atoi(name);
+    return -1;
+}
+
+// the old Mode=debug|gameplay|both key (and RSDK_TF_MODE): gameplay = classic with the keys forced off, both = classic
+// (keys as DebugKeys/DebugSwap say), debug = debug. Same behaviour as before #20.
+static int TF_LegacyMode(const char *v, int *keys)
+{
+    if (!strcasecmp(v, "gameplay")) {
+        *keys = 0;
+        return TF_GM_CLASSIC;
+    }
+    if (!strcasecmp(v, "both"))
+        return TF_GM_CLASSIC;
+    int m = TF_GameModeFromName(v); // RSDK_TF_MODE=modern etc. also works
+    return m >= 0 ? m : TF_GM_DEBUG;
+}
+
+static void TF_ApplyGameMode(int mode)
+{
+    tfGameMode = mode;
+    tfGameplay = mode != TF_GM_DEBUG;
+    tfMode     = tfGameplay ? (tfDebugSwap ? 2 : 1) : 0;
+}
+
 void TF_InitSettings()
 {
     const char *rl = getenv("RSDK_SWAP_RELOAD");
     if (rl && atoi(rl))
         tfSnapEnabled = false;
-    // Mode: debug = hotkeys + vanilla warp cutscene, gameplay = time posts warp in place (no hotkeys), both = both
-    int mode = !strcasecmp(tfModeCfg, "gameplay") ? 1 : !strcasecmp(tfModeCfg, "both") ? 2 : 0;
-    const char *m = getenv("RSDK_TF_MODE");
-    if (m)
-        mode = !strcasecmp(m, "gameplay") ? 1 : !strcasecmp(m, "both") ? 2 : 0;
-    tfMode        = mode;
-    tfGameplay    = mode >= 1;
+    // Play mode (#20). Precedence: env RSDK_TF_GAMEMODE, env RSDK_TF_MODE (old names), ini GameMode, ini Mode (old names).
+    // Debug keys: env RSDK_TF_DEBUGKEYS wins; then the old Mode=gameplay forces them off; then env RSDK_DEBUG_SWAP,
+    // ini DebugKeys, ini DebugSwap.
+    int forcedKeys = -1;
+    int mode       = TF_GameModeFromName(tfGameModeCfg);
+    if (mode < 0)
+        mode = TF_LegacyMode(tfModeCfg, &forcedKeys);
+    if (const char *m = getenv("RSDK_TF_MODE")) {
+        forcedKeys = -1;
+        mode       = TF_LegacyMode(m, &forcedKeys);
+    }
+    if (const char *m = getenv("RSDK_TF_GAMEMODE")) {
+        int gm = TF_GameModeFromName(m);
+        if (gm >= 0) {
+            mode       = gm;
+            forcedKeys = -1;
+        }
+        else
+            printf("TF: unknown RSDK_TF_GAMEMODE '%s'\n", m);
+    }
+    bool keys = tfDebugKeysCfg >= 0 ? tfDebugKeysCfg != 0 : tfDebugSwapConfig;
+    if (const char *e = getenv("RSDK_DEBUG_SWAP"))
+        keys = atoi(e) != 0;
+    if (forcedKeys >= 0)
+        keys = forcedKeys != 0;
+    if (const char *e = getenv("RSDK_TF_DEBUGKEYS"))
+        keys = atoi(e) != 0;
+    tfDebugSwap   = keys;
     tfRunFrames   = tfRunFramesCfg;
     tfDashOnly    = tfDashOnlyCfg;
     tfWarpTrans   = tfWarpTransCfg;
+    tfRingCost    = tfRingCostCfg;
+    tfModernRun   = tfModernRunCfg;
     const char *e = getenv("RSDK_TF_RUNFRAMES");
     if (e && atoi(e) > 0)
         tfRunFrames = atoi(e);
@@ -63,20 +137,30 @@ void TF_InitSettings()
     e = getenv("RSDK_TF_WARPTRANS");
     if (e)
         tfWarpTrans = atoi(e) != 0;
+    if ((e = getenv("RSDK_TF_RINGCOST")))
+        tfRingCost = atoi(e);
+    if ((e = getenv("RSDK_TF_MODERNRUN")) && atoi(e) > 0)
+        tfModernRun = atoi(e);
     if (tfRunFrames < 10)
         tfRunFrames = 10;
     if (tfRunFrames > 1000)
         tfRunFrames = 1000;
-    tfDebugSwap = tfDebugSwapConfig && mode != 1; // hotkeys
-    e = getenv("RSDK_DEBUG_SWAP");
-    if (e)
-        tfDebugSwap = atoi(e) != 0 && mode != 1;
+    if (tfModernRun < 10)
+        tfModernRun = 10;
+    if (tfModernRun > 1000)
+        tfModernRun = 1000;
+    if (tfRingCost < 0)
+        tfRingCost = 0;
+    if (tfRingCost > 999)
+        tfRingCost = 999;
+    TF_ApplyGameMode(mode);
     tfSwapOn = tfDebugSwap || tfGameplay;
+    printf("TF: game mode %s (debug keys %s)\n", TF_GameModeName(tfGameMode), tfDebugSwap ? "on" : "off");
     if (tfDebugSwap)
         printf("TF: debug swap enabled (F1-F4 = Present/Past/Good Future/Bad Future)\n");
     if (tfGameplay)
-        printf("TF: gameplay warp enabled: mode=%s runframes=%d dashonly=%d transition=%d\n", mode == 1 ? "gameplay" : "both", tfRunFrames,
-               tfDashOnly, tfWarpTrans);
+        printf("TF: gameplay warp enabled: mode=%s runframes=%d dashonly=%d transition=%d ringcost=%d modernrun=%d\n",
+               tfMode == 1 ? "gameplay" : "both", tfRunFrames, tfDashOnly, tfWarpTrans, tfRingCost, tfModernRun);
     {
         const char *oc = getenv("RSDK_OBJ_CONT");
         const char *v  = oc ? oc : tfObjContCfg;
@@ -91,6 +175,7 @@ void TF_InitSettings()
 // Script globals the player/post scripts read. Written at the start of every stage load (the globals are initialised from
 // Game.xml at startup, so the engine values go in afterwards).
 int TF_FindGlobal(const char *name) { return FindGlobal(name); }
+static void TF_SetGlobal(const char *name, int v);
 
 int TF_GetGlobal(const char *name)
 {
@@ -102,6 +187,14 @@ void TF_PushGlobals()
 {
     struct { const char *n; int v; } g[] = {
         { "TimeFlash.Mode", tfMode },
+        { "TimeFlash.GameMode", tfGameMode },
+        { "TimeFlash.RingCost", tfRingCost },
+        { "TimeFlash.ModernRun", tfModernRun },
+        // time posts (all modes); the player script switches RunFrames/MinFrames/LateFrames to the Modern values while
+        // a button-armed warp is charging (TimeFlash.Armed) and back to these afterwards
+        { "TimeFlash.PostRun", tfGameplay ? tfRunFrames : 204 },
+        { "TimeFlash.PostMin", tfGameplay ? tfRunFrames * 99 / 204 : 99 },
+        { "TimeFlash.PostLate", (tfGameplay ? tfRunFrames : 204) + 16 },
         { "TimeFlash.RunFrames", tfGameplay ? tfRunFrames : 204 },
         { "TimeFlash.MinFrames", tfGameplay ? tfRunFrames * 99 / 204 : 99 },
         { "TimeFlash.LateFrames", (tfGameplay ? tfRunFrames : 204) + 16 },
@@ -112,6 +205,14 @@ void TF_PushGlobals()
         int id = FindGlobal(e.n);
         if (id >= 0)
             globalVariables[id] = e.v;
+    }
+    // a normal stage load (death, restart, next act) drops the play mode selection and the Modern credits; a swap keeps them
+    if (!tfSwapLoading) {
+        TF_SetGlobal("TimeFlash.Select", 0);
+        TF_SetGlobal("TimeFlash.Armed", 0);
+        TF_SetGlobal("TimeFlash.Cost", 0);
+        TF_SetGlobal("TimeFlash.Spend", 0);
+        TF_SetGlobal("TimeFlash.Credits", 0); // Modern credits belong to the act (death reloads the act, the posts come back)
     }
     // test aid: RSDK_SOUNDTRACK=jp|us picks the JP/EU (0) or US (1) soundtrack (normally the options menu / save file decides)
     if (const char *st = getenv("RSDK_SOUNDTRACK")) {
@@ -166,6 +267,197 @@ void TF_HotkeyRequest(int request, bool transition)
         globalVariables[bid] = b != NULL;
         if (b)
             printf("TF: boss object near the camera: %s\n", b);
+    }
+}
+
+// ---- play modes: live switch (F5 / web), TimeFlash buttons (#20-#22) ----
+static void TF_SetGlobal(const char *name, int v)
+{
+    int id = FindGlobal(name);
+    if (id >= 0)
+        globalVariables[id] = v;
+}
+
+void TF_SetGameMode(int mode, bool notify)
+{
+    if (mode < 0 || mode >= TF_GM_COUNT)
+        return;
+    if (mode != tfGameMode) {
+        TF_ApplyGameMode(mode);
+        tfSwapOn = tfSwapOn || tfGameplay; // snapshots are built from the next act start (until then a warp reloads)
+        // a selection or a button-armed warp belongs to the mode it was made in
+        if (TF_GetGlobal("TimeFlash.Armed") > 0) {
+            TF_SetGlobal("Warp.Destination", 0);
+            TF_SetGlobal("Warp.Timer", 0);
+        }
+        TF_SetGlobal("TimeFlash.Armed", 0);
+        TF_SetGlobal("TimeFlash.Select", 0);
+        TF_PushGlobals();
+    }
+    printf("TF: game mode %s\n", TF_GameModeName(tfGameMode));
+    if (notify) {
+        char buf[0x40];
+        static const char *hint[TF_GM_COUNT] = { "", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL" };
+        snprintf(buf, sizeof(buf), "MODE: %s", TF_GameModeName(tfGameMode));
+        for (char *c = buf; *c; ++c)
+            if (*c >= 'a' && *c <= 'z')
+                *c -= 32;
+        if (*hint[tfGameMode]) {
+            strncat(buf, " - ", sizeof(buf) - strlen(buf) - 1);
+            strncat(buf, hint[tfGameMode], sizeof(buf) - strlen(buf) - 1);
+        }
+        TF_Notice(buf);
+    }
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module.tfMode) Module.tfMode(UTF8ToString($0)); }, TF_GameModeName(tfGameMode));
+#endif
+}
+
+void TF_CycleGameMode(int dir)
+{
+    // debug is a developer mode, not in the cycle; from debug the cycle starts at classic
+    int m = tfGameMode;
+    if (m == TF_GM_DEBUG)
+        m = TF_GM_CLASSIC;
+    else
+        m = TF_GM_CLASSIC + (m - TF_GM_CLASSIC + (dir < 0 ? TF_GM_COUNT - 2 : 1)) % (TF_GM_COUNT - 1);
+    TF_SetGameMode(m, true);
+}
+
+// Key-down events of the TimeFlash keys since the last engine step: a tap shorter than one frame (slow browser, low fps) is
+// gone from the polled keyboard state by the time ProcessInput runs, so the event latches it.
+static int tfKeyLatch = 0;
+void TF_KeyLatch(int scancode)
+{
+    for (int b = 0; b < TF_BTN_COUNT; ++b)
+        if (tfKeyMap[b] > 0 && tfKeyMap[b] == scancode)
+            tfKeyLatch |= 1 << b;
+}
+
+void TF_ButtonsUpdate(bool past, bool future, bool travel)
+{
+    static bool held[TF_BTN_COUNT];
+    bool now[TF_BTN_COUNT] = { past, future, travel };
+    int press = 0;
+    for (int b = 0; b < TF_BTN_COUNT; ++b) {
+        if ((now[b] && !held[b]) || (tfKeyLatch & (1 << b)))
+            press |= 1 << b;
+        held[b] = now[b];
+    }
+    tfKeyLatch = 0;
+    if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
+        press = 0;
+    // written every engine step (not OR-ed): the player script reads and clears it in ObjectMain, a press nobody reads
+    // (pause, menus) is dropped
+    TF_SetGlobal("TimeFlash.Buttons", press);
+    if (press & 4) {
+        int bid = FindGlobal("TimeFlash.Boss");
+        if (bid >= 0)
+            globalVariables[bid] = TF_BossNear() != NULL;
+    }
+}
+
+// ---- on-screen notice: a few words in a built-in 5x7 pixel font (no game assets), SW renderer only ----
+static char tfNoticeText[0x40];
+static int tfNoticeTimer = 0;
+
+void TF_Notice(const char *text)
+{
+    snprintf(tfNoticeText, sizeof(tfNoticeText), "%s", text);
+    tfNoticeTimer = 120;
+#if RETRO_USING_SDL2
+    if (Engine.window) {
+        char t[0x80];
+        snprintf(t, sizeof(t), "TimeFlash - %s", text);
+        SDL_SetWindowTitle(Engine.window, t);
+    }
+#endif
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module.tfToast) Module.tfToast(UTF8ToString($0)); }, text);
+#endif
+}
+
+static const unsigned char *TF_Glyph(char c)
+{
+    // 7 rows, 5 bits each (bit 4 = left column)
+    static const unsigned char font[][7] = {
+        { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }, // A
+        { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }, // B
+        { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E }, // C
+        { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }, // D
+        { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }, // E
+        { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }, // F
+        { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F }, // G
+        { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }, // H
+        { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }, // I
+        { 0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C }, // J
+        { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }, // K
+        { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }, // L
+        { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }, // M
+        { 0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11 }, // N
+        { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }, // O
+        { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }, // P
+        { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }, // Q
+        { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }, // R
+        { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }, // S
+        { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }, // T
+        { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }, // U
+        { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }, // V
+        { 0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0A }, // W
+        { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }, // X
+        { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }, // Y
+        { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }, // Z
+        { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E }, // 0
+        { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }, // 1
+        { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F }, // 2
+        { 0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E }, // 3
+        { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 }, // 4
+        { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E }, // 5
+        { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E }, // 6
+        { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }, // 7
+        { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E }, // 8
+        { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C }, // 9
+        { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }, // :
+        { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }, // -
+        { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C }, // .
+        { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x04, 0x08 }, // ,
+    };
+    if (c >= 'A' && c <= 'Z')
+        return font[c - 'A'];
+    if (c >= '0' && c <= '9')
+        return font[26 + c - '0'];
+    if (c == ':')
+        return font[36];
+    if (c == '-')
+        return font[37];
+    if (c == '.')
+        return font[38];
+    if (c == ',')
+        return font[39];
+    return NULL; // space and anything else: blank
+}
+
+void TF_NoticeDraw()
+{
+    if (tfNoticeTimer <= 0 || renderType != RENDER_SW || stageMode != STAGEMODE_NORMAL)
+        return;
+    --tfNoticeTimer;
+    int len = (int)strlen(tfNoticeText);
+    int w = len * 6 + 9, h = 15;
+    int x0 = (SCREEN_XSIZE - w) / 2, y0 = 60;
+    int a = tfNoticeTimer < 16 ? tfNoticeTimer * 12 : 192; // fade out in the last 16 frames
+    DrawRectangle(x0, y0, w, h, 0x00, 0x00, 0x30, a);
+    DrawRectangle(x0, y0, w, 1, 0xFF, 0xD0, 0x40, a);
+    DrawRectangle(x0, y0 + h - 1, w, 1, 0xFF, 0xD0, 0x40, a);
+    int ta = tfNoticeTimer < 16 ? tfNoticeTimer * 16 : 255;
+    for (int i = 0; i < len; ++i) {
+        const unsigned char *g = TF_Glyph(tfNoticeText[i]);
+        if (!g)
+            continue;
+        for (int r = 0; r < 7; ++r)
+            for (int c = 0; c < 5; ++c)
+                if (g[r] & (0x10 >> c))
+                    DrawRectangle(x0 + 5 + i * 6 + c, y0 + 4 + r, 1, 1, 0xFF, 0xFF, 0xFF, ta);
     }
 }
 
@@ -286,9 +578,14 @@ void TF_SetRefused()
         globalVariables[id] = 1;
     // A refused swap keeps a time post armed: the reload of the old period reset Warp.Destination, so put the pre-swap value back.
     // Warp.Timer stays 0, the charge starts again as soon as he runs fast enough.
-    int d = FindGlobal("Warp.Destination");
-    if (d >= 0)
-        globalVariables[d] = tfGlobalsCopy[d];
+    // The same for the play mode state (#20-#22): a Modern button-armed warp stays armed, the Free / Modern selection stays.
+    // (Free mode rings: the rollback load arrives back at TimeFlash.From and TimeFlash_Arrive does not charge them.)
+    static const char *keep[] = { "Warp.Destination", "TimeFlash.Armed", "TimeFlash.Select" };
+    for (const char *k : keep) {
+        int d = FindGlobal(k);
+        if (d >= 0)
+            globalVariables[d] = tfGlobalsCopy[d];
+    }
 }
 
 static inline double NowMs()

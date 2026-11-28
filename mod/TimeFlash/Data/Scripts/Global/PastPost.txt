@@ -32,20 +32,28 @@
 
 
 sub ObjectPlayerInteraction
-	if Object.State == PASTPOST_IDLE
-		if Player.CollisionPlane == Object.CollisionPlane
-			PlayerObjectCollision(C_TOUCH, -8, -24, 8, 32)
-			if CheckResult == true
-				Warp.Destination = WARPDEST_PAST
-				Object.State     = PASTPOST_ROTATE
-				Object.Priority  = PRIORITY_ACTIVE
-				Object.Frame = 1
-				PlaySfx(SFX_G_PAST, false)
+	// TimeFlash (#20, #23): in the Free and Rings modes the time posts are scenery
+	if TimeFlash.GameMode < 3
+		if Object.State == PASTPOST_IDLE
+			if Player.CollisionPlane == Object.CollisionPlane
+				PlayerObjectCollision(C_TOUCH, -8, -24, 8, 32)
+				if CheckResult == true
+					if TimeFlash.GameMode == 2
+						// TimeFlash Modern (#22): the post is one warp credit for either direction, no charge starts
+						TimeFlash.Credits += 1
+					else
+						Warp.Destination = WARPDEST_PAST
+					end if
+					Object.State     = PASTPOST_ROTATE
+					Object.Priority  = PRIORITY_ACTIVE
+					Object.Frame = 1
+					PlaySfx(SFX_G_PAST, false)
 				
 #platform: Use_Haptics
-				HapticEffect(20, 0, 0, 0)
+					HapticEffect(20, 0, 0, 0)
 #endplatform
 
+				end if
 			end if
 		end if
 	end if

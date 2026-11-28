@@ -2075,8 +2075,10 @@ void DrawStageGFX()
     }
 
 #if !RETRO_USE_ORIGINAL_CODE
-    if (!drawStageGFXHQ)
+    if (!drawStageGFXHQ) {
         DrawDebugOverlays();
+        TF_NoticeDraw(); // TimeFlash: mode change notice (F5)
+    }
 #endif
 }
 

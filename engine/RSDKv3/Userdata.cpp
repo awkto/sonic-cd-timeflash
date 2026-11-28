@@ -278,6 +278,28 @@ bool WriteSaveRAMData()
     return true;
 }
 
+#if !RETRO_USE_ORIGINAL_CODE
+// [TimeFlash] play mode keys (#20-#22), written back as read
+static void TF_WriteModeSettings(IniParser &ini)
+{
+    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles it): rings = pick Past/Future, travel at once for RingCost rings | free = same, no cost | modern = posts are credits, arm, run | classic = vanilla posts | debug");
+    if (tfGameModeCfg[0])
+        ini.SetString("TimeFlash", "GameMode", tfGameModeCfg);
+    ini.SetComment("TimeFlash", "TFDebugKeysComment", "F1-F4 (web 1-4) jump to Present/Past/Good Future/Bad Future in any mode (test keys)");
+    if (tfDebugKeysCfg >= 0)
+        ini.SetBool("TimeFlash", "DebugKeys", tfDebugKeysCfg != 0);
+    ini.SetInteger("TimeFlash", "RingCost", tfRingCostCfg);
+    ini.SetInteger("TimeFlash", "ModernRunFrames", tfModernRunCfg);
+    ini.SetComment("TimeFlash", "TFKeysComment", "TimeFlash buttons Past / Future / travel: Key* = SDL scancodes (4 A, 22 S, 7 D), Pad* = controller buttons (9 LB, 10 RB, 3 Y)");
+    ini.SetInteger("TimeFlash", "KeyPast", tfKeyMap[TF_BTN_PAST]);
+    ini.SetInteger("TimeFlash", "KeyFuture", tfKeyMap[TF_BTN_FUTURE]);
+    ini.SetInteger("TimeFlash", "KeyTravel", tfKeyMap[TF_BTN_TRAVEL]);
+    ini.SetInteger("TimeFlash", "PadPast", tfPadMap[TF_BTN_PAST]);
+    ini.SetInteger("TimeFlash", "PadFuture", tfPadMap[TF_BTN_FUTURE]);
+    ini.SetInteger("TimeFlash", "PadTravel", tfPadMap[TF_BTN_TRAVEL]);
+}
+#endif
+
 void InitUserdata()
 {
     // userdata files are loaded from this directory
@@ -435,10 +457,7 @@ void InitUserdata()
         ini.SetFloat("Controller 1", "RTriggerDeadzone", RTRIGGER_DEADZONE = 0.3);
 #endif
 
-        ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
-        ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig = false);
-        ini.SetComment("TimeFlash", "TFModeComment", "Mode: debug (F1-F4 swap keys, vanilla warp cutscene) | gameplay (time posts warp in place, no keys) | both");
-        ini.SetString("TimeFlash", "Mode", tfModeCfg);
+        tfDebugSwapConfig = false; // new file: GameMode / DebugKeys below replace the old DebugSwap / Mode keys
         ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
         ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
         ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
@@ -455,6 +474,9 @@ void InitUserdata()
         ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
         ini.SetComment("TimeFlash", "TFObjComment", "Objects on a swap: world = each period stays as you left it and rings/monitors taken in one period are gone in the others | period = only the first part | off = vanilla");
         ini.SetString("TimeFlash", "ObjectContinuity", tfObjContCfg);
+        StrCopy(tfGameModeCfg, "rings");
+        tfDebugKeysCfg = 0;
+        TF_WriteModeSettings(ini);
         ini.Write(buffer, false);
     }
     else {
@@ -476,7 +498,7 @@ void InitUserdata()
         if (!ini.GetString("TimeFlash", "StartStage", tfStartStageCfg))
             StrCopy(tfStartStageCfg, "Title");
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
-            StrCopy(tfTransStyleCfg, "tiles");
+            StrCopy(tfTransStyleCfg, "sweep");
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
             tfTransFramesCfg = 40;
         if (!ini.GetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg))
@@ -489,6 +511,28 @@ void InitUserdata()
             tfMusicFadeMsCfg = 300;
         if (!ini.GetString("TimeFlash", "ObjectContinuity", tfObjContCfg))
             StrCopy(tfObjContCfg, "world");
+        // play modes (#20): GameMode missing = derive from the old Mode key; DebugKeys missing = use DebugSwap
+        if (!ini.GetString("TimeFlash", "GameMode", tfGameModeCfg))
+            tfGameModeCfg[0] = 0;
+        {
+            bool dk = false;
+            tfDebugKeysCfg = ini.GetBool("TimeFlash", "DebugKeys", &dk) ? (int)dk : -1;
+        }
+        if (!ini.GetInteger("TimeFlash", "RingCost", &tfRingCostCfg))
+            tfRingCostCfg = 10;
+        if (!ini.GetInteger("TimeFlash", "ModernRunFrames", &tfModernRunCfg))
+            tfModernRunCfg = 90;
+        {
+            static const char *kn[TF_BTN_COUNT] = { "KeyPast", "KeyFuture", "KeyTravel" };
+            static const char *pn[TF_BTN_COUNT] = { "PadPast", "PadFuture", "PadTravel" };
+            for (int b = 0; b < TF_BTN_COUNT; ++b) {
+                int v;
+                if (ini.GetInteger("TimeFlash", kn[b], &v))
+                    tfKeyMap[b] = v;
+                if (ini.GetInteger("TimeFlash", pn[b], &v))
+                    tfPadMap[b] = v;
+            }
+        }
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
@@ -924,10 +968,15 @@ void WriteSettings()
     sprintf(buffer, BASE_PATH "settings.ini");
 #endif
 
-    ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
-    ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig);
-    ini.SetComment("TimeFlash", "TFModeComment", "Mode: debug (F1-F4 swap keys, vanilla warp cutscene) | gameplay (time posts warp in place, no keys) | both");
-    ini.SetString("TimeFlash", "Mode", tfModeCfg);
+    // the old keys (#3, #5) only while the file still uses them instead of DebugKeys / GameMode (#20)
+    if (tfDebugKeysCfg < 0) {
+        ini.SetComment("TimeFlash", "TFComment", "Debug time-period swap: F1-F4 = Present/Past/Good Future/Bad Future");
+        ini.SetBool("TimeFlash", "DebugSwap", tfDebugSwapConfig);
+    }
+    if (!tfGameModeCfg[0]) {
+        ini.SetComment("TimeFlash", "TFModeComment", "Mode: debug (F1-F4 swap keys, vanilla warp cutscene) | gameplay (time posts warp in place, no keys) | both");
+        ini.SetString("TimeFlash", "Mode", tfModeCfg);
+    }
     ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
     ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
     ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
@@ -943,6 +992,7 @@ void WriteSettings()
     ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
     ini.SetComment("TimeFlash", "TFObjComment", "Objects on a swap: world = each period stays as you left it and rings/monitors taken in one period are gone in the others | period = only the first part | off = vanilla");
     ini.SetString("TimeFlash", "ObjectContinuity", tfObjContCfg);
+    TF_WriteModeSettings(ini);
     ini.Write(buffer, false);
 }
 

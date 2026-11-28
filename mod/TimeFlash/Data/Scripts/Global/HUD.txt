@@ -17,8 +17,13 @@
 #alias 1 : PLAYER_TAILS_A
 
 // Warp Destination
+#alias 0 : WARPDEST_NONE
 #alias 1 : WARPDEST_PAST
 #alias 2 : WARPDEST_FUTURE
+
+// Ink effects (TimeFlash selection sign)
+#alias 0 : INK_NONE
+#alias 2 : INK_ALPHA
 
 // Device Type
 #alias 0 : RETRO_STANDARD
@@ -226,10 +231,70 @@ function HUD_DrawStandard
 	end if
 #endplatform
 	
+	// TimeFlash play modes (#20-#23): the player's Past/Future selection uses the time post sign. Translucent while it is only
+	// a pick (Modern: not armed yet, Rings: fewer rings than the cost), solid when Free / Rings can travel. An armed Modern warp
+	// is a Warp.Destination like a vanilla post and flickers as soon as it charges (posts: from Warp.Timer 100). Modern with
+	// credits and no pick: the sign alternates Past / Future every second. Modern: "x N" time post credits after the sign.
+	TempValue3 = 100
+	if TimeFlash.Armed == 1
+		TempValue3 = 1
+	end if
+	if TimeFlash.GameMode >= 2
+		if Warp.Destination == WARPDEST_NONE
+			TempValue0 = TimeFlash.Select
+			if TempValue0 == 0
+				if TimeFlash.GameMode == 2
+					if TimeFlash.Credits > 0
+						TempValue0 = Stage.Seconds
+						TempValue0 &= 1
+						TempValue0 += 1
+					end if
+				end if
+			end if
+			if TempValue0 > 0
+				TempValue0 += 14
+				TempValue2 = true
+				if TimeFlash.GameMode == 3
+					TempValue2 = false
+				end if
+				if TimeFlash.GameMode == 4
+					if Player.Rings >= TimeFlash.RingCost
+						TempValue2 = false
+					end if
+				end if
+				if TempValue2 == true
+					Object.InkEffect = INK_ALPHA
+					Object.Alpha = 112
+					DrawSpriteScreenFX(TempValue0, FX_INK, TempValue1, TempValue5)
+					Object.InkEffect = INK_NONE
+				else
+					DrawSpriteScreenXY(TempValue0, TempValue1, TempValue5)
+				end if
+			end if
+		end if
+		if TimeFlash.GameMode == 2
+			TempValue0 = TimeFlash.Credits
+			TempValue0 += TimeFlash.Select
+			if TempValue0 > 0
+				TempValue2 = TempValue1
+				TempValue2 += 36
+				TempValue0 = TempValue5
+				TempValue0 += 6
+				DrawSpriteScreenXY(14, TempValue2, TempValue0)
+				TempValue2 += 8
+				if TimeFlash.Credits > 9
+					TempValue2 += 8
+				end if
+				TempValue0 -= 3
+				DrawNumbers(0, TempValue2, TempValue0, TimeFlash.Credits, 2, 8, false)
+			end if
+		end if
+	end if
+
 	switch Warp.Destination
 	// Draw the past sign, flicker it while trying to warp
 	case WARPDEST_PAST
-		if Warp.Timer < 100
+		if Warp.Timer < TempValue3
 			DrawSpriteScreenXY(15, TempValue1, TempValue5)
 		else
 			TempValue0  = Warp.Timer
@@ -242,7 +307,7 @@ function HUD_DrawStandard
 		
 	case WARPDEST_FUTURE
 	// Draw the future sign, flicker it while trying to warp
-		if Warp.Timer < 100
+		if Warp.Timer < TempValue3
 			DrawSpriteScreenXY(16, TempValue1, TempValue5)
 		else
 			TempValue0  = Warp.Timer
@@ -345,11 +410,73 @@ function HUD_DrawMobile
 		TempValue1 -= 8
 	end if
 	
+	// TimeFlash play modes (#20-#23): the player's Past/Future selection uses the time post sign. Translucent while it is only
+	// a pick (Modern: not armed yet, Rings: fewer rings than the cost), solid when Free / Rings can travel. An armed Modern warp
+	// is a Warp.Destination like a vanilla post and flickers as soon as it charges (posts: from Warp.Timer 100). Modern with
+	// credits and no pick: the sign alternates Past / Future every second. Modern: "x N" time post credits after the sign.
+	TempValue3 = 100
+	if TimeFlash.Armed == 1
+		TempValue3 = 1
+	end if
+	if TimeFlash.GameMode >= 2
+		TempValue4 = TempValue1
+		TempValue4 -= 79
+		if Warp.Destination == WARPDEST_NONE
+			TempValue0 = TimeFlash.Select
+			if TempValue0 == 0
+				if TimeFlash.GameMode == 2
+					if TimeFlash.Credits > 0
+						TempValue0 = Stage.Seconds
+						TempValue0 &= 1
+						TempValue0 += 1
+					end if
+				end if
+			end if
+			if TempValue0 > 0
+				TempValue0 += 14
+				TempValue2 = true
+				if TimeFlash.GameMode == 3
+					TempValue2 = false
+				end if
+				if TimeFlash.GameMode == 4
+					if Player.Rings >= TimeFlash.RingCost
+						TempValue2 = false
+					end if
+				end if
+				if TempValue2 == true
+					Object.InkEffect = INK_ALPHA
+					Object.Alpha = 112
+					DrawSpriteScreenFX(TempValue0, FX_INK, TempValue4, 8)
+					Object.InkEffect = INK_NONE
+				else
+					DrawSpriteScreenXY(TempValue0, TempValue4, 8)
+				end if
+			end if
+		end if
+		if TimeFlash.GameMode == 2
+			TempValue0 = TimeFlash.Credits
+			TempValue0 += TimeFlash.Select
+			if TempValue0 > 0
+				TempValue2 = TempValue4
+				TempValue2 += 36
+				TempValue0 = 8
+				TempValue0 += 6
+				DrawSpriteScreenXY(14, TempValue2, TempValue0)
+				TempValue2 += 8
+				if TimeFlash.Credits > 9
+					TempValue2 += 8
+				end if
+				TempValue0 -= 3
+				DrawNumbers(0, TempValue2, TempValue0, TimeFlash.Credits, 2, 8, false)
+			end if
+		end if
+	end if
+
 	switch Warp.Destination
 	// Draw the past sign, flicker it while trying to warp
 	case WARPDEST_PAST
 		TempValue1 -= 79
-		if Warp.Timer < 100
+		if Warp.Timer < TempValue3
 			DrawSpriteScreenXY(15, TempValue1, 8)
 		else
 			TempValue0  = Warp.Timer
@@ -362,7 +489,7 @@ function HUD_DrawMobile
 	// Draw the future sign, flicker it while trying to warp
 	case WARPDEST_FUTURE
 		TempValue1 -= 79
-		if Warp.Timer < 100
+		if Warp.Timer < TempValue3
 			DrawSpriteScreenXY(16, TempValue1, 8)
 		else
 			TempValue0  = Warp.Timer

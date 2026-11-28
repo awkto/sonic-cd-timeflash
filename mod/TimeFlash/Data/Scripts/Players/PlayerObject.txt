@@ -161,6 +161,7 @@
 // Main functions
 #function TimeFlash_Swap
 #function TimeFlash_Warp
+#function TimeFlash_Buttons
 #function Player_BadnikBreak
 #function Player_Hit
 #function Player_Kill
@@ -4588,6 +4589,8 @@ function Player_Setup_Startup
 end function
 
 sub ObjectMain
+	// TimeFlash play modes (#20-#22): Past/Future selector and the travel button (Modern: arm, Free: travel for rings)
+	CallFunction(TimeFlash_Buttons)
 	// TimeFlash: handle a pending period-swap request before this frame's player update
 	if TimeFlash.Request > 0
 		CallFunction(TimeFlash_Swap)
@@ -4604,6 +4607,19 @@ sub ObjectMain
 		if TimeFlash.Dash == 0
 			TimeFlash.StartGate = -1
 		end if
+	end if
+	// Modern (#22): a button-armed warp charges for TimeFlash.ModernRun frames. MinFrames = LateFrames = RunFrames closes the
+	// vanilla "stopped too late, the post is lost" window, so slowing down only restarts the charge and keeps the warp armed.
+	// DashOnly is a time post rule. Time posts (TimeFlash.Armed = 0) use the post values pushed by the engine.
+	if TimeFlash.Armed == 1
+		TimeFlash.RunFrames = TimeFlash.ModernRun
+		TimeFlash.MinFrames = TimeFlash.ModernRun
+		TimeFlash.LateFrames = TimeFlash.ModernRun
+		TimeFlash.StartGate = 0
+	else
+		TimeFlash.RunFrames = TimeFlash.PostRun
+		TimeFlash.MinFrames = TimeFlash.PostMin
+		TimeFlash.LateFrames = TimeFlash.PostLate
 	end if
 	if TimeFlash.Dash == 1
 		if Warp.Timer == 0

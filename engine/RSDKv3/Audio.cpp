@@ -1159,6 +1159,16 @@ void LoadSfx(char *filePath, byte sfxID)
 }
 void PlaySfx(int sfx, bool loop)
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    {
+        // test aid: RSDK_SFX_LOG=1 prints every sound effect that starts (e.g. the "tired" refusal sound of a time travel)
+        static int log = -1;
+        if (log < 0)
+            log = getenv("RSDK_SFX_LOG") && atoi(getenv("RSDK_SFX_LOG"));
+        if (log && sfx >= 0 && sfx < SFX_COUNT)
+            printf("TF: sfx frame=%d id=%d %s\n", thFrame, sfx, sfxList[sfx].name);
+    }
+#endif
     LockAudioDevice();
     int sfxChannelID = nextChannelPos++;
     for (int c = 0; c < CHANNEL_COUNT; ++c) {
