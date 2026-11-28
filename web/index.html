@@ -12,8 +12,16 @@
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 20px; margin: 4px 0 12px; }
+  /* #34: the page sizes the stage and the canvas (tfLayout): the game keeps its pixel aspect, black bars around it, never stretched */
   #stage { position:relative; background:#000; border:1px solid var(--line); border-radius:8px; overflow:hidden; aspect-ratio: 530 / 240; width:100%; }
+  #stage.sized { aspect-ratio:auto; }
   canvas#canvas { display:block; width:100%; height:100%; image-rendering: pixelated; outline:none; }
+  #stage.sized canvas#canvas { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); }
+  #stage.smooth canvas#canvas { image-rendering:auto; }
+  body.fitwin main { max-width:none; }
+  #rec { position:absolute; right:8px; bottom:6px; font:600 13px system-ui, sans-serif; color:#fff; background:rgba(180,0,0,.8); padding:2px 8px; border-radius:5px; pointer-events:none; }
+  #rec[hidden] { display:none; }
+  button.sec.recording { border-color:#ef4444; color:#ef4444; }
   #overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
              background:rgba(5,8,20,.88); text-align:center; padding:16px; color:#e8ecf8; }
   #overlay[hidden] { display:none; }
@@ -52,6 +60,7 @@
   <div id="stage">
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
     <div id="fps"></div>
+    <div id="rec" hidden>&#9679; REC 0:00</div>
     <div id="toast"></div>
     <div id="overlay">
       <div id="status">Loading&hellip;</div>
@@ -101,8 +110,22 @@
     <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: tiles &#9656;</button>
     <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
     <button id="mapbtn" class="sec" type="button" title="Level map of the act you are in, all four time periods (M)">Map</button>
+    <button id="recbtn" class="sec" type="button" title="Record 60 fps video with sound, saved as a .webm file (R)">&#9679; Record</button>
+    <label title="Screen shape. The game is drawn wider or narrower (more or less of the level is visible); it is never stretched. Changes live">Aspect <select id="aspect">
+      <option value="320">4:3 (320&times;240)</option>
+      <option value="384">16:10 (384&times;240)</option>
+      <option value="424">16:9 (424&times;240)</option>
+      <option value="530">Wide 2.2:1 (530&times;240)</option>
+      <option value="560">21:9 (560&times;240)</option>
+      <option value="fit">Fit window</option>
+    </select></label>
+    <label title="Sharp: fill the space with square pixels. Integer: whole multiples only (every pixel the same size, bigger black bars). Smooth: fill, blurred">Scale <select id="scale">
+      <option value="sharp">Sharp fit</option>
+      <option value="integer">Integer</option>
+      <option value="smooth">Smooth fit</option>
+    </select></label>
     <a href="map.html" class="sec" style="color:var(--mute);font-size:13px" title="Browse every zone, act and time period without playing">All level maps</a>
-    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
+    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map &middot; <kbd>R</kbd> record<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
   <div id="trpool" title="Tick one style, or several: then every time travel picks one of them at random (never the same twice in a row)">
     <small>Transitions (tick several for a random one each time):</small>
@@ -142,7 +165,10 @@
       <small>Progress is saved in this browser. Cutscene videos are skipped in the web build.
       Click the game once if the keys do nothing.
       Pick the stage to boot into with <b>Start at</b> and the play <b>Mode</b> next to Play (Start at skips the title, menu and character select; Sonic, 3 lives, nothing is saved). Both are remembered in this browser; <code>?mode=modern</code> picks the mode from the URL.
-      Direct stage start for testing: <code>?list=1&amp;pos=0</code> (Palmtree Panic 1 Present). <code>?fps=1</code> shows an fps counter.</small></section>
+      Direct stage start for testing: <code>?list=1&amp;pos=0</code> (Palmtree Panic 1 Present). <code>?fps=1</code> shows an fps counter.<br>
+      <b>Aspect</b> sets how wide the game screen is (240 lines high): 4:3 is the original 320 view, wider ones show more of the level; the picture is never stretched (black bars fill the rest).
+      <b>Fit window</b> makes the game as wide as your window and uses all of it. <code>?aspect=4:3</code> / <code>16:10</code> / <code>16:9</code> / <code>wide</code> / <code>21:9</code> / <code>fit</code> (or a width, 320&ndash;640) and <code>?scale=integer</code> set them from the URL.<br>
+      <b>Record</b> (or <kbd>R</kbd>) saves the gameplay as a 60 fps WebM video with the game sound, frame by frame as the game draws it (WebCodecs; Chrome / Edge / Firefox 130+). Press again to stop; the file downloads as <code>timeflash-&lt;date&gt;-&lt;time&gt;.webm</code>.</small></section>
   </div>
 
   <div class="legend">
@@ -160,6 +186,7 @@
 
 <script src="config.js"></script>
 <script src="tfmap.js"></script>
+<script src="tfrec.js"></script>
 <script>
 (function () {
   "use strict";
@@ -361,6 +388,56 @@
     camSel.onchange = function () { lsSet("tfCamera", camSel.value); if (window.__tfStarted) Module.tfReq = 230 + CAMS.indexOf(camSel.value); };
   })();
 
+  // ---- #34: aspect ratio (engine screen width, 240 lines high) and scaling. Remembered; ?aspect= / ?scale= win. Live while playing. ----
+  var aspSel = $("aspect"), scSel = $("scale"), SCALES = ["sharp", "integer", "smooth"], curWidth = 530;
+  var ASPECTS = { "4:3": "320", "16:10": "384", "16:9": "424", "wide": "530", "21:9": "560", "fit": "fit" };
+  function aspectValue(v) {
+    if (!v) return null;
+    if (ASPECTS[v]) return ASPECTS[v];
+    var n = parseInt(v, 10);
+    return n >= 320 && n <= 640 ? String(n & ~1) : null;
+  }
+  (function () {
+    var v = aspectValue(qs.get("aspect")) || aspectValue(lsGet("tfAspect")) || "530";
+    if (!aspSel.querySelector('option[value="' + v + '"]')) { var o = document.createElement("option"); o.value = v; o.textContent = v + "\u00d7240"; aspSel.appendChild(o); }
+    aspSel.value = v;
+    var sc = qs.get("scale") || lsGet("tfScale"); scSel.value = SCALES.indexOf(sc) >= 0 ? sc : "sharp";
+  })();
+  function availBox() {
+    var main = $("stage").parentNode, cs = getComputedStyle(main);
+    return { w: Math.max(160, main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2),
+             h: Math.max(240, window.innerHeight - 20) };
+  }
+  function wantWidth() {
+    document.body.classList.toggle("fitwin", aspSel.value === "fit");
+    if (aspSel.value !== "fit") return +aspSel.value;
+    var b = availBox();
+    return Math.max(320, Math.min(640, Math.round(240 * b.w / b.h))) & ~1;
+  }
+  // the canvas gets an exact CSS size with the game's aspect (sharp / smooth: as big as fits; integer: whole device pixels per game pixel)
+  function layout() {
+    var st = $("stage"), cv = $("canvas"), b = availBox(), dpr = window.devicePixelRatio || 1;
+    var s = Math.min(b.w / curWidth, b.h / 240);
+    if (scSel.value === "integer" && Math.floor(s * dpr) >= 1) s = Math.floor(s * dpr) / dpr;
+    var cw = curWidth * s, ch = 240 * s;
+    st.classList.add("sized"); st.classList.toggle("smooth", scSel.value === "smooth");
+    var h = aspSel.value === "fit" ? b.h : Math.ceil(ch);
+    if (!overlay.hidden) { st.style.height = "auto"; var kids = Array.prototype.filter.call(overlay.children, function (k) { return k.offsetHeight > 0; });
+      h = Math.max(h, kids.reduce(function (t, k) { return t + k.offsetHeight + 12; }, 32)); } // the menu before Play needs its room (phones)
+    st.style.height = h + "px";
+    cv.style.width = cw + "px"; cv.style.height = ch + "px";
+    window.__tfLayout = { width: curWidth, cssW: cw, cssH: ch, scale: s, dpr: dpr };
+  }
+  function setWidth(w) {
+    if (w !== curWidth) { curWidth = w; if (window.__tfStarted) Module.tfReq = 30000 + w; } // the engine resizes at its next frame
+    layout();
+  }
+  curWidth = wantWidth(); layout();
+  aspSel.onchange = function () { lsSet("tfAspect", aspSel.value); setWidth(wantWidth()); $("canvas").focus(); };
+  scSel.onchange = function () { lsSet("tfScale", scSel.value); layout(); $("canvas").focus(); };
+  var resizeT = 0;
+  window.addEventListener("resize", function () { clearTimeout(resizeT); resizeT = setTimeout(function () { setWidth(wantWidth()); }, 150); });
+
   // stage lists: [name, stage folder, position in stage list 1]; Present for acts 1-2, Good Future for act 3 (it has no Present)
   var ZONES = [["Palmtree Panic", "R1", 0], ["Collision Chaos", "R3", 10], ["Tidal Tempest", "R4", 20], ["Quartz Quadrant", "R5", 30],
                ["Wacky Workbench", "R6", 40], ["Stardust Speedway", "R7", 50], ["Metallic Madness", "R8", 60]];
@@ -408,7 +485,7 @@
       FS.writeFile("settings.ini", ini);
       setStatus("Ready", 100);
       bar.hidden = true;
-      var play = $("play"); $("startrow").hidden = false; play.hidden = false; play.focus();
+      var play = $("play"); $("startrow").hidden = false; play.hidden = false; layout(); play.focus();
       play.onclick = start;
       window.__tfReady = true;
     }).catch(function (e) { fail(e.message || String(e)); });
@@ -420,10 +497,11 @@
       ini = ini.replace(/^StartStage=.*$/m, "StartStage=" + startSel.value).replace(/^TransitionStyle=.*$/m, "TransitionStyle=" + curStyle)
                .replace(/^GameMode=.*$/m, "GameMode=" + curMode).replace(/^DebugKeys=.*$/m, "DebugKeys=" + (dkBox.checked ? "true" : "false"))
                .replace(/^OriginalControls=.*$/m, "OriginalControls=" + sdSel.value).replace(/^Soundtrack=.*$/m, "Soundtrack=" + ostSel.value)
-               .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value).replace(/^CameraStyle=.*$/m, "CameraStyle=" + camSel.value);
+               .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value).replace(/^CameraStyle=.*$/m, "CameraStyle=" + camSel.value)
+               .replace(/^ScreenWidth=.*$/m, "ScreenWidth=" + curWidth);
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
-    overlay.hidden = true; $("canvas").focus();
+    overlay.hidden = true; layout(); $("canvas").focus();
     if (qs.get("fps")) { $("fps").style.display = "block"; fpsLoop(); }
     window.__tfStarted = true;
     saveLoop();
@@ -480,6 +558,35 @@
     }
   }, true);
   window.__tfOpenMap = openMap;
+
+  // ---- #35: 60 fps recording (tfrec.js): Record button / R ----
+  var recorder = window.TFRecorder && TFRecorder.supported() ? new TFRecorder({ M: Module, canvas: $("canvas"), onState: recState }) : null, recTimer = 0;
+  window.__tfRecorder = recorder;
+  function recShow() { var t = recorder.seconds(); $("rec").textContent = "\u25cf REC " + Math.floor(t / 60) + ":" + ("0" + Math.floor(t % 60)).slice(-2); }
+  function recState(state, x) {
+    var b = $("recbtn");
+    b.classList.toggle("recording", state === "recording");
+    if (state === "recording") { b.innerHTML = "&#9632; Stop"; $("rec").hidden = false; recShow(); recTimer = setInterval(recShow, 250); return; }
+    clearInterval(recTimer);
+    if (state === "starting" || state === "stopping") { b.textContent = state === "starting" ? "Starting\u2026" : "Saving\u2026"; return; }
+    $("rec").hidden = true; b.innerHTML = "&#9679; Record";
+    if (state === "saved") {
+      window.__tfRecStats = x;
+      Module.tfToast("Saved " + x.name + " (" + (x.frames ? (x.frames / 60).toFixed(1) : x.wallSeconds.toFixed(1)) + " s" +
+                     (x.engineFps && x.engineFps < 57 ? ", the game ran at " + x.engineFps + " fps: sound may drift" : "") + ")");
+    }
+    if (state === "error") { window.__tfRecError = String(x && x.message || x); Module.tfToast("Recording failed: " + window.__tfRecError); }
+  }
+  function toggleRec() {
+    if (!recorder) { Module.tfToast("This browser cannot record video"); return; }
+    if (!window.__tfStarted) { Module.tfToast("Press Play first"); return; }
+    recorder.toggle().catch(function (e) { console.error("TF rec:", e); });
+  }
+  $("recbtn").onclick = function () { toggleRec(); $("canvas").focus(); };
+  window.addEventListener("keydown", function (e) {
+    if ((e.key === "r" || e.key === "R") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && window.__tfStarted &&
+        !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); toggleRec(); }
+  });
 
   loadEngine();
   getData().then(function (b) { dataBlob = b; boot(); }).catch(function (e) { fail(e.message || String(e)); });

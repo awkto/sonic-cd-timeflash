@@ -634,6 +634,10 @@ void RetroEngine::Run()
         TH_EndFrame();
 #endif
         FlipScreen();
+#ifdef __EMSCRIPTEN__
+        // #35 recorder: the page grabs the canvas right after each presented frame (one call per engine frame)
+        EM_ASM({ if (Module.tfOnFrame) Module.tfOnFrame(); });
+#endif
 
 #if RETRO_USING_OPENGL && RETRO_USING_SDL2
         SDL_GL_SwapWindow(Engine.window);
