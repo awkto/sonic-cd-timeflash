@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * - mods/TimeFlash + mods/modconfig.ini from the APK assets (copied again when the APK changes)
  * - settings.ini from the APK template (assets/game/settings.ini = tools/native/settings.native.ini with the Android
  *   values from tools/build-android.sh), with the front-screen choices (GameMode, TransitionStyle, StartStage) and the
- *   screen width for the orientation, and the settings page's transition speed, soundtrack, spindash style, full screen and camera.
+ *   screen width for the orientation, and the settings page's transition speed, soundtrack, spindash style, full screen, camera, fast-forward speed and act end skip.
  *   Volumes / language set in game are carried over.
  */
 public final class GameFiles {
@@ -132,6 +132,8 @@ public final class GameFiles {
         set.put("OriginalControls", "classic".equals(Prefs.spindash(c)) ? "1" : "0");
         set.put("FullScreen", Prefs.fullscreen(c) ? "true" : "false");
         set.put("CameraStyle", Prefs.camera(c)); // #42
+        set.put("FastForwardSpeed", String.valueOf(Prefs.ffSpeed(c))); // #33
+        set.put("SkipActEnd", Prefs.skipActEnd(c) ? "true" : "false"); // #32
         for (Map.Entry<String, String> e : set.entrySet()) ini = setKey(ini, e.getKey(), e.getValue());
         File tmp = new File(out.getPath() + ".tmp");
         try (OutputStream o = new FileOutputStream(tmp)) {

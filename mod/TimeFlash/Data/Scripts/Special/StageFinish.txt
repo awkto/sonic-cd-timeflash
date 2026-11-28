@@ -88,6 +88,79 @@
 
 
 sub ObjectMain
+	// TimeFlash #32 (SkipActEnd): jump / Start on the results (text coming in, the jingle wait, the tally, the final wait) adds
+	// both bonuses at once (the same total the tally adds) with the extra lives they give (the tally checks one 50000 step a
+	// frame, so the same number), and fades out 4x faster into the next zone. The Time Stone was already set in STAGEFINISH_INIT.
+	if Object.State > STAGEFINISH_FADEOUT
+		if Object.State < STAGEFINISH_LOADNORMAL
+			if TimeFlash.SkipEnd == true
+				CheckResult = false
+				if KeyPress[0].ButtonA == true
+					CheckResult = true
+				end if
+				if KeyPress[0].ButtonB == true
+					CheckResult = true
+				end if
+				if KeyPress[0].ButtonC == true
+					CheckResult = true
+				end if
+				if KeyPress[0].Start == true
+					CheckResult = true
+				end if
+				if Engine.TrialMode == true
+					CheckResult = false
+				end if
+
+				if CheckResult == true
+					TimeFlash.Skipping = true
+					Player.Score += Object.RingBonus
+					Player.Score += Object.TimeBonus
+					Object.RingBonus = 0
+					Object.TimeBonus = 0
+
+					TempValue1 = false
+					while Player.Score >= Player.ScoreBonus
+						Object.ExtraLives++
+						Player.Lives++
+						Player.ScoreBonus += 50000
+						TempValue1 = true
+					loop
+					if TempValue1 == true
+						if Stage.PlayerListPos == PLAYER_SONIC_A
+							PlaySfx(SFX_G_1UP, false)
+						else
+							PlaySfx(SFX_G_ACHIEVEMENT, false)
+						end if
+					end if
+					PlaySfx(SFX_G_SCORETOTAL, false)
+					if Object[0].Type == TypeName[Blank Object]
+						PlaySfx(SFX_G_SPECIALWARP, false)
+					end if
+
+					// every line in place, the stones fully shown
+					TempValue0  = Screen.CenterX
+					TempValue0 -= 88
+					Object.LineXPos0 = TempValue0
+					TempValue0++
+					Object.LineXPos1 = TempValue0
+					Object.LineXPos2 = TempValue0
+					Object.LineXPos3 = TempValue0
+					Object.LineXPos4 = TempValue0
+					Object.Alpha = 255
+
+					// the white fade out starts from the fade in's level (a multiple of 32, the fade out's step)
+					if Object.State == STAGEFINISH_FADEIN
+						Object.Timer >>= 5
+						Object.Timer <<= 5
+					else
+						Object.Timer = 0
+					end if
+					Object.State = STAGEFINISH_LOADNORMAL
+				end if
+			end if
+		end if
+	end if
+
 	switch Object.State
 	case STAGEFINISH_INIT
 		// Setup the initial text line positions
@@ -527,6 +600,14 @@ sub ObjectMain
 	case STAGEFINISH_LOADNORMAL
 		if Object[0].Type == TypeName[Blank Object]
 			Object.Timer += 8
+			if TimeFlash.Skipping == true
+				// #32: 4x faster, the music fades with it
+				Object.Timer += 24
+				if Object.Timer > 1024
+					Object.Timer = 1024
+				end if
+				Music.Volume -= 4
+			end if
 			SetScreenFade(208, 255, 224, Object.Timer)
 			
 			if Object.Timer == 1024

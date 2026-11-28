@@ -122,6 +122,17 @@ public final class Prefs {
     public static String spindash(Context c) { return "classic".equals(get(c, "spindash", "modern")) ? "classic" : "modern"; }
     /** #42: classic (Sonic CD camera, default) | mania (Sonic Mania vertical follow) */
     public static String camera(Context c) { return "mania".equals(get(c, "camera", "classic")) ? "mania" : "classic"; }
+    /** #33: fast-forward speed while the >> button / RT / Tab is held: 2, 3, 4 (default) or 6 engine frames per shown frame */
+    public static final int[] FF_SPEEDS = { 2, 3, 4, 6 };
+    public static int ffSpeed(Context c) {
+        try {
+            int v = Integer.parseInt(get(c, "ffSpeed", "4"));
+            for (int s : FF_SPEEDS) if (s == v) return v;
+        } catch (Exception ignored) {}
+        return 4;
+    }
+    /** #32: jump / Start skips the sign post, capsule and results at the end of an act (default on) */
+    public static boolean skipActEnd(Context c) { return !"false".equals(get(c, "skipActEnd", "true")); }
     /** immersive full screen (system bars hidden), default on */
     public static boolean fullscreen(Context c) { return !"false".equals(get(c, "fullscreen", "true")); }
 

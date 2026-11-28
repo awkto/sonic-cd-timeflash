@@ -65,5 +65,8 @@
     <!-- 1 = the spindash style was changed live: the player script re-binds its actions (engine, #28) -->
     <variable name="TimeFlash.Controls" value="0" />
     <variable name="TimeFlash.AirKeep" value="0" />
+    <!-- #32: 1 = jump / Start skips the act end (engine SkipActEnd, pushed on every load and live); Skipping = a skip is running -->
+    <variable name="TimeFlash.SkipEnd" value="1" />
+    <variable name="TimeFlash.Skipping" value="0" />
   </variables>
 </game>

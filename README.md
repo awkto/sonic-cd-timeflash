@@ -201,6 +201,53 @@ moves faster than 24 px a frame for a while (teleport, the spawn fix moving him 
   special stage and title identical to classic, the same arena picture as classic at the R13C boss, the live switch without a jump.
   Media: `tests/issue42_media.sh` (side by side classic | mania).
 
+### Fast-forward while held (issue #33) and skipping the act end (issue #32)
+| Setting | Values (shipped default first) | Where | Live |
+|---|---|---|---|
+| `[TimeFlash] FastForwardSpeed` | `4`, `2`, `3`, `6` (engine frames per shown frame, 2-8 accepted) | ini, Android Settings > Game > Fast-forward, web "Fast-forward" next to Play (`?ff=`, remembered as `tfFFSpeed`); env `RSDK_TF_FFSPEED` | yes (`nativeSetFastForwardSpeed`, `Module.tfFFSpeed`, harness `tfset ffspeed N`) |
+| `[TimeFlash] KeyFastForward` / `PadFastForward` | `43` (Tab) / `-2` (right trigger RT / R2; `-3` left trigger, `-1` none, or an SDL controller button) | ini | |
+| `[TimeFlash] SkipActEnd` | `true`, `false` | ini, Android Settings > Game > Skip act end, web "Skip act end" checkbox (`?skipend=0`, `tfSkipEnd`); env `RSDK_TF_SKIPACTEND` | yes (`nativeSetSkipActEnd`, `Module.tfSkip`, harness `tfset skipactend 0/1`) |
+
+**Fast-forward** (#33), modelled on the sister app sonicmania-mobile (`>>` button in the touch panel, "while held", speed setting; Mania's engine
+runs `gameSpeed` updates per frame). Hold: the Android **>>** button (top right of the touch panel, opposite the gear and the map button;
+`controls_layout.json` `ff`; it stays when a gamepad hides the other controls), the gamepad **right trigger** (RT / R2, free in every mode), the
+keyboard **Tab** (free in the engine; the web page keeps the browser from moving the focus), or the web page's **Hold: fast-forward** button.
+Only in a running game (not the dev menu, a video, the engine's focus pause or the level map). A small `>>` marker is drawn in the top right.
+- **Engine** (`RetroEngine::Run`, `TFFast.cpp`): per shown frame, `FastForwardSpeed` whole engine steps run, each with its own event poll,
+  `ProcessInput`, stage update and draw, and only the last picture is flipped to the screen. Every extra step is also a harness frame (trace
+  line, scripted input, screenshot), so nothing in the game knows about the speed: **the game state is identical to normal speed with the same
+  input per engine frame** (`tests/check_skip_ff.sh`: trace and screenshots byte for byte at 2x, 3x, 4x, 6x, through a time travel with the
+  tiles transition, through an act end). The draw is not skipped on purpose: RSDKv3 object draw scripts animate, so skipping it would change
+  the game. The dev menu's Backspace fast-forward (`[Dev] FastForwardSpeed`, now only written back when the file has it) uses the same path.
+- **Audio**: as in Sonic Mania, the music keeps playing at its normal tempo (the stream is clocked by the audio device, not by frames) and the
+  sound effects fire as often as the sped-up game asks for them. Jingles and the music sync of a time travel (#7) are unaffected. The
+  audio watchdog (#29) stays quiet: 1200 fast-forwarded engine frames with music and jumps at 60 fps pacing, no lock leak or stall, and
+  the mixed audio runs for the whole wall-clock time.
+- **Transitions** play at the sped-up rate (they advance per engine frame, so a 1.33 s transition takes 0.33 s at 4x) and look the same frame for frame.
+- Performance: each step costs a full software render; on a slow phone 6x may not reach 6x (the engine just falls behind, no catching up).
+
+**Skip the act end** (#32), like Mania's skippable results. With `SkipActEnd` on, **jump (A / B / C) or Start** skips:
+- the **sign post** spin and run-out (`Global/SignPost.txt`; ignored for the first ~24 frames of the spin, which is where the jump that
+  carried you past the post lands, and Start only counts once the player has no control, so it never also opens the pause menu),
+- the **boss capsule** of act 3 (`FlowerPod/R*_FlowerPod.txt`: explosions, seeds, run-out; ignored for 16 frames after the hit),
+- the **results** (`Global/ActFinish.txt`: slide-in, the jingle wait of 299 / 429 frames, the tally, the 160 frame final wait),
+- the **special stage results** (`Special/StageFinish.txt`: from the moment the text comes in; the white-out of the special stage itself is not skipped).
+
+A skip adds the time and ring bonus at once (exactly the tally's total; the tally adds 100 a frame, so the sum is the same), plays the total
+sound, puts the text in place and fades out 4x faster (24 frames, 32 for a special ring) into whatever the vanilla fade out does: Good Future
+count, next act / zone, special stage, save slot. 1-ups from the score come from StageSetup, which checks one 50000 step per frame as during a
+tally (three steps = three frames of the fade); the special stage results add them in a loop (same count as its tally). Time stones are set
+before the results (`STAGEFINISH_INIT`), so they are not touched. The skip state is the global `TimeFlash.Skipping` (reset on every normal
+load), the setting `TimeFlash.SkipEnd` (pushed by the engine on every load and live); the shared check is `TimeFlash_SkipCheck` in
+`Global/StageSetup.txt`. Not in the trial build (its callbacks hang off the vanilla fade timers).
+- **Default: on.** It was asked for, it changes nothing until you press a button, and a press there in vanilla does nothing useful (the player
+  has no control; vanilla only lets the results be paused). Without a press the run is byte for byte vanilla (identical trace).
+- Not skipped: the Stardust Speedway 3 Amy / Metal Sonic cutscene (scripted; its results are), the game's ending after Metallic Madness 3, the
+  Time Warp cutscene of `debug` mode.
+- Measured (`tests/check_skip_ff.sh`, R11A): the act end takes 1256 frames (21 s) from the post to R12A; a press in the spin loads R12A
+  1190-1200 frames (20 s) sooner, during the jingle 932, during the tally 332. Score and lives are the same in every case, also with 999
+  rings and three 1-ups (159900, 6 lives), in act 3 at the capsule (R13C -> R31A) and on the special stage results (SS1).
+
 ## Debug time-period swap (issue #3)
 Set `[TimeFlash] DebugSwap=true` in `settings.ini` (or `RSDK_DEBUG_SWAP=1`; `tools/play.sh` enables it unless `DEBUG_SWAP=0`).
 F1/F2/F3/F4 then request Present/Past/Good Future/Bad Future instead of their usual dev-menu/fullscreen meaning.
@@ -594,7 +641,7 @@ skipped), and the Plus code is off. Output (plain static files):
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, GameMode=rings, DebugKeys on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), R (or the Record button) record video (#35), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
+- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), R (or the Record button) record video (#35), hold Tab (or the Hold: fast-forward button) fast-forward (#33; speed and Skip act end next to Play, #32), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
@@ -676,6 +723,7 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
   | Start | START | pause | Start | Enter |
   | gear | | settings | Select (also the Back key) | Back |
   | map | | level map (#26): pauses the game, all four periods; X / Back returns | | M (web) |
+  | >> (top right) | | fast-forward while held (#33), `FastForwardSpeed` (Settings > Game, default 4x) | RT / R2 | Tab |
 
   Multitouch, slide between face buttons, 8-way d-pad, haptics (setting). The held actions go to the engine as a bitmask
   (`GameActivity.nativeSetTouchPad` -> `engine/RSDKv3/TFAndroid.cpp`, `TF_TOUCH_*`), merged into `ProcessInput` with the keyboard / gamepad state
@@ -684,7 +732,7 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
-- **Settings** (gear, Back key, gamepad Select; #30: grouped cards **Game** (mode, transition (#44: a grid of style chips, tick one or several for a random pool, with a line that says what the choice does), transition speed, spindash, soundtrack),
+- **Settings** (gear, Back key, gamepad Select; #30: grouped cards **Game** (mode, transition (#44: a grid of style chips, tick one or several for a random pool, with a line that says what the choice does), transition speed, spindash, soundtrack, camera, fast-forward speed, skip act end),
   **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity, haptics, folded button guide), **Data** (Data.rsdk,
   re-import, game folder, quit to front screen); segmented controls and switches instead of radio lists; **Back to game** fixed at the bottom,
   in the top bar on short (landscape) screens; works with the system bars shown): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**

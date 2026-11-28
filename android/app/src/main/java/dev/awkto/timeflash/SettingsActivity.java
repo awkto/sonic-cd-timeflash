@@ -20,7 +20,7 @@ import java.io.File;
 /**
  * Settings (the gear on the controls, the Back key or gamepad Select in game; the gear on the front screen).
  * #30: grouped cards (Game, Screen, Controls, Data) with segmented controls, switches and pickers; Back to game fixed at the bottom.
- * Mode, transition, transition speed, spindash, soundtrack, camera and full screen apply live in a running game
+ * Mode, transition, transition speed, spindash, soundtrack, camera, fast-forward speed, act end skip and full screen apply live in a running game
  * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
  */
 public class SettingsActivity extends Activity {
@@ -31,7 +31,8 @@ public class SettingsActivity extends Activity {
             + "Free: X / Y / B go to that period; B in a Future switches Good <-> Bad.\n"
             + "Rings: X one period back, B one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
             + "Modern: X / B arm a trip back / forward with a time post credit, then run; the same button cancels.\n"
-            + "Keyboard: arrows, Z/X/C jump, Enter start, A / S / D = X / Y / B.";
+            + "Hold >> (top right; gamepad RT / R2) to fast-forward. End of an act: jump or Start skips to the next act.\n"
+            + "Keyboard: arrows, Z/X/C jump, Enter start, A / S / D = X / Y / B, hold Tab = fast-forward.";
     private static final int REQ_PICK = 2;
 
     private boolean inGame;
@@ -133,7 +134,7 @@ public class SettingsActivity extends Activity {
         ui.addRow(card, row);
     }
 
-    // ---- Game: mode, transition, transition speed, spindash, soundtrack, camera (all live)
+    // ---- Game: mode, transition, transition speed, spindash, soundtrack, camera, fast-forward, skip act end (all live)
     private void buildGame(LinearLayout list) {
         LinearLayout card = ui.section(list, "Game");
         seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
@@ -173,6 +174,19 @@ public class SettingsActivity extends Activity {
                 new String[] { "Sonic CD: the camera keeps Sonic near the middle (default)",
                                "Sonic Mania: jumps and small drops do not move the camera, it eases back after landing" },
                 "mania".equals(Prefs.camera(this)) ? 1 : 0, i -> Prefs.set(this, "camera", i == 1 ? "mania" : "classic"));
+        // #33: the >> button (top right of the controls), gamepad RT / R2, keyboard Tab: fast-forward while held
+        String[] ffTitles = new String[Prefs.FF_SPEEDS.length], ffHints = new String[Prefs.FF_SPEEDS.length];
+        int ffSel = 2;
+        for (int i = 0; i < Prefs.FF_SPEEDS.length; i++) {
+            ffTitles[i] = Prefs.FF_SPEEDS[i] + "x";
+            ffHints[i] = "While you hold >> (gamepad RT / R2): " + Prefs.FF_SPEEDS[i] + " times as fast" + (Prefs.FF_SPEEDS[i] == 4 ? " (default)" : "")
+                    + "; the music keeps its tempo";
+            if (Prefs.FF_SPEEDS[i] == Prefs.ffSpeed(this)) ffSel = i;
+        }
+        seg(card, "Fast-forward", ffTitles, ffHints, ffSel, i -> Prefs.set(this, "ffSpeed", String.valueOf(Prefs.FF_SPEEDS[i])));
+        // #32
+        ui.addRow(card, ui.switchRow("Skip act end", "Jump or Start at the sign post, capsule or results: bonuses added, next act at once",
+                Prefs.skipActEnd(this), on -> Prefs.set(this, "skipActEnd", on ? "true" : "false")));
         ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next Play."));
     }
 
