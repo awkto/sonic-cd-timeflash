@@ -38,6 +38,11 @@ every step (it stops while the settings page is open, which is SDL pausing on on
   The local result file may be cut off when the session pauses. Check the logs on the droplet:
   `ssh root@170.64.236.168 'cd ~/tf-audio/shots; for f in suite_*.log; do echo "$f ok=$(grep -c ok: $f) fail=$(grep -c FAIL $f)"; done'`.
   Look at check_music_sync.sh and check_modes.sh first.
+- Re-run finished. Real failures: check_modes `FAIL: rings toggle: swaps` (empty swap list) and check_music_sync
+  `FAIL: seek: seek/music swap too slow`. The other FAIL counts are section titles containing RSDK_SWAP_FAIL. Not yet
+  known whether these are flaky or timing-dependent (2-vCPU droplet), or a regression: re-run both scripts alone, and on main (020bc9b) for a
+  baseline. Logs: `shots/suite_check_modes.sh.log`, `shots/suite_check_music_sync.sh.log`. Everything else passed or has no ok/FAIL lines
+  (check_*determinism, check_swap_snapshot).
 - Web build check not done: run on sonic-cd-1 after the suite, `TF_DIR=tf-audio tools/remote.sh 'tools/build-wasm.sh'`.
 - Then: delete this file, open the PR to main (put the root cause, evidence and Android results in its description), and add a note on #29.
 - Not verified on a real phone: the actual trigger during real play, and AAudio device loss (for example a Bluetooth disconnect).
