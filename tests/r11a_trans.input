@@ -1,7 +1,5 @@
 # R11A transition swap (#14) while running right on the ground (frames ~850-940, ~6 px/frame):
-# Shift+F2 (Present -> Past) at frame 860. DebugSwap is on via tools/play.sh; the style comes from RSDK_TRANS_STYLE.
+# F2 (Present -> Past) at frame 860 with the current transition. DebugSwap is on via tools/play.sh; the style comes from RSDK_TRANS_STYLE.
 200 right down
-860 LShift down
 860 F2 down
 861 F2 up
-861 LShift up

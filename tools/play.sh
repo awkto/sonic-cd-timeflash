@@ -17,6 +17,9 @@ Xvfb :$DNUM -screen 0 1280x720x24 >/dev/null 2>&1 & XPID=$!
 sleep 1
 export DISPLAY=:$DNUM SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy}
 export RSDK_DEBUG_SWAP=${DEBUG_SWAP:-1}   # F1-F4 period swap on (set DEBUG_SWAP=0 to test vanilla hotkeys)
+# F1-F4 use the current transition (#19): the swap tests want the hard cut, so the debug-mode runs default to "instant";
+# gameplay/both runs and anything that sets RSDK_TRANS_STYLE itself get the settings.ini style (tiles) or what they asked for.
+if [ -z "${RSDK_TRANS_STYLE:-}" ] && [ "${TF_MODE:-debug}" = debug ]; then export RSDK_TRANS_STYLE=instant; fi
 export RSDK_TF_MODE=${TF_MODE:-debug}   # gameplay warp off unless TF_MODE=gameplay|both (settings.ini Mode is ignored by the tests)
 export RSDK_EXIT_FRAME=$EXIT RSDK_TRACE="$OUT/trace.txt" RSDK_SEED=${SEED:-1}
 case "${PACE:-turbo}" in turbo) export RSDK_TURBO=1;; *) export RSDK_FIXED_FPS=$PACE;; esac

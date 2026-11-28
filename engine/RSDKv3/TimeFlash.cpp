@@ -1661,3 +1661,56 @@ void TF_WorldSwapIn()
 }
 
 #endif
+
+// The new-game state the save-slot menu sets before LoadStage, with the save-slot mode off (Options.GameMode 0 = no saves are
+// written, like the dev stage select): 3 lives, score 0, no lamp post, no time stones, Good/Bad Future flags clear, Sonic.
+static void TF_NewGameState()
+{
+    SetGlobalVariableByName("Options.GameMode", 0);
+    SetGlobalVariableByName("Options.SaveSlot", 0);
+    SetGlobalVariableByName("Player.Lives", 3);
+    SetGlobalVariableByName("Player.Score", 0);
+    SetGlobalVariableByName("Player.ScoreBonus", 50000);
+    SetGlobalVariableByName("LampPost.Check", 0);
+    SetGlobalVariableByName("Warp.XPos", 0);
+    SetGlobalVariableByName("SpecialStage.TimeStones", 0);
+    SetGlobalVariableByName("SpecialStage.ListPos", 0);
+    SetGlobalVariableByName("Transporter_Destroyed", 0);
+    SetGlobalVariableByName("MetalSonic_Destroyed", 0);
+    SetGlobalVariableByName("Good_Future", 0);
+    playerListPos = 0; // Sonic
+}
+
+// [TimeFlash] StartStage=R11A (a stage folder from the stage lists) boots straight into that stage as Sonic: no title, menu or
+// character select. It only applies when [Dev] StartingCategory/StartingScene are the default (title); "Title" or empty = normal.
+void TF_ResolveStartStage()
+{
+    if (!tfStartStageCfg[0] || !strcasecmp(tfStartStageCfg, "title") || Engine.startList != 0 || Engine.startStage != 0)
+        return;
+    for (int c = 1; c < STAGELIST_MAX; ++c)
+        for (int s = 0; s < stageListCount[c]; ++s)
+            if (!strcasecmp(stageList[c][s].folder, tfStartStageCfg)) {
+                Engine.startList = Engine.startList_Game = c;
+                Engine.startStage = Engine.startStage_Game = s;
+                TF_NewGameState();
+                printf("TF: quick start: StartStage=%s -> stage list %d position %d (Sonic, 3 lives, no save slot)\n", tfStartStageCfg, c, s);
+                return;
+            }
+    printf("TF: StartStage=%s is not in the stage lists, starting at the title screen\n", tfStartStageCfg);
+}
+
+// web "Restart at level" button: start stage list c, position s from scratch (new-game state) right now
+void TF_RestartAt(int c, int s)
+{
+    if (c < 1 || c >= STAGELIST_MAX || s < 0 || s >= stageListCount[c])
+        return;
+    TF_TransCancel();
+    TF_NewGameState();
+    activeStageList   = c;
+    stageListPosition = s;
+    stageMode         = STAGEMODE_LOAD;
+    Engine.gameMode   = ENGINE_MAINGAME;
+    if (Engine.highResMode)
+        Engine.highResMode = false;
+    printf("TF: restart at stage list %d position %d (%s)\n", c, s, stageList[c][s].folder);
+}

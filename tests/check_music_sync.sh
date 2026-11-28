@@ -38,7 +38,7 @@ run seek 1000 r11a_debug_swap.input RSDK_MUSIC_SYNC=seek
 verify seek --fade-ms 0; limits seek
 
 echo "== crossfade length 800 ms (one swap: fades of swaps closer together than the fade length overlap by design)"
-run fade800 1000 r11a_trans.input RSDK_MUSIC_FADE_MS=800
+run fade800 1000 r11a_trans.input RSDK_MUSIC_FADE_MS=800 RSDK_TRANS_STYLE=tiles
 verify fade800 --fade-ms 800
 
 echo "== restart mode is vanilla (new track from 0, no music swap line)"
@@ -58,8 +58,8 @@ for f in tools/settings.dev.ini web/settings.web.ini tools/native/settings.nativ
   grep -q "^MusicSync=crossfade" $f && grep -q "^MusicFadeMs=300" $f && ok "shipped $f has the keys" || bad "$f is missing the keys"
 done
 
-echo "== transition swap (Shift+F2 at frame 860, music syncs on the swap frame, not at the end of the wipe)"
-run trans 1000 r11a_trans.input
+echo "== transition swap (F2 at frame 860 with a transition, music syncs on the swap frame, not at the end of the wipe)"
+run trans 1000 r11a_trans.input RSDK_TRANS_STYLE=tiles
 verify trans; limits trans
 
 echo "== gameplay warp (time post, RunFrames=25)"

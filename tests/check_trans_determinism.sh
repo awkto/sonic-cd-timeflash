@@ -1,5 +1,5 @@
 #!/bin/bash
-# Transition swap (#14): runs the R11A transition test twice per style and checks trace + screenshots are identical,
+# Transition swap (#14, #19: F1-F4 use the current transition, TransitionStyle=instant is the hard cut): runs the R11A transition test twice per style and checks trace + screenshots are identical,
 # and that the trace (gameplay) is identical to an instant swap at the same frame (the transition is visual only).
 # usage: tools/remote.sh 'tests/check_trans_determinism.sh'
 set -u
@@ -7,9 +7,10 @@ cd "$(dirname "$0")/.."
 export STAGE_POS=0   # play.sh keeps the last stage in settings.ini
 SHOTS=$(seq -s, 860 6 900)
 fail=0
-mkdir -p shots; grep -v LShift tests/r11a_trans.input > shots/instant_trans.input
-tools/play.sh shots/tdet_instant 920 shots/instant_trans.input >/dev/null
-for st in tiles dither radial blinds rip wind; do
+mkdir -p shots
+RSDK_TRANS_STYLE=instant tools/play.sh shots/tdet_instant 920 tests/r11a_trans.input >/dev/null
+grep -q "transition start" shots/tdet_instant/run.log && { echo "instant: a transition started"; fail=1; } || echo "instant: hard cut (no transition)"
+for st in tiles dither radial blinds rip wind sweep; do
   for r in a b; do RSDK_TRANS_STYLE=$st tools/play.sh shots/tdet_${st}_$r 920 tests/r11a_trans.input $SHOTS >/dev/null || exit 1; done
   grep -q "transition start" shots/tdet_${st}_a/run.log || { echo "$st: no transition started"; fail=1; }
   diff -q shots/tdet_${st}_a/trace.txt shots/tdet_${st}_b/trace.txt >/dev/null && echo "$st trace: IDENTICAL" || { echo "$st trace: DIFFERENT"; fail=1; }
@@ -18,10 +19,10 @@ for st in tiles dither radial blinds rip wind; do
     cmp -s "$f" shots/tdet_${st}_b/$(basename "$f") || { echo "$st $(basename "$f"): DIFFERENT"; fail=1; }
   done
 done
-# rip (#15) and wind (#17): running right (R12A) and running left, twice each; default direction is AGAINST Sonic's travel
+# rip (#15), wind (#17) and sweep (#18): running right (R12A) and running left, twice each; default direction is AGAINST Sonic's travel
 # (right -> sweeps rtl, left -> sweeps ltr); and the TransitionRipDir overrides
 SR=$(seq -s, 536 6 590); SL=$(seq -s, 616 6 670)
-for st in rip wind; do
+for st in rip wind sweep; do
   for v in "right tests/r12a_trans.input 600 $SR rtl" "left tests/r12a_trans_left.input 680 $SL ltr"; do
     set -- $v; d=$1; inp=$2; ex=$3; shots=$4; want=$5
     for r in a b; do STAGE_POS=4 RSDK_TRANS_STYLE=$st tools/play.sh shots/tdet_${st}12_${d}_$r $ex $inp $shots >/dev/null || exit 1; done
