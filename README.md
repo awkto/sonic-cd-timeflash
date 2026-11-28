@@ -473,6 +473,9 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
   immersive, system bars hidden, SDL's own fullscreen style; off: the status and navigation bars stay and the game and the controls are laid
   out between them; written as `[Window] FullScreen` at start and switched live with `SDLActivity.setWindowStyle`), on-screen controls auto/on/off, haptics, landscape overlay opacity, re-import Data.rsdk, the game
   folder path. Opening it pauses the game (the engine's focus pause). "Quit to front screen" ends the game.
+- **Emulator note** (#30): with `-gpu swiftshader_indirect` the emulator's host process sometimes exits silently on the first render of the
+  new screens (a blurred text shadow on the logo did it every time and was removed; after that it was intermittent and no single view
+  caused it in a bisect). `-gpu guest` never did, through import, front screen, settings, landscape and the game; use it for UI tests.
 - The scripts see a **standard (PC) device** (`TF_ANDROID_STANDARD`, `RetroEngine.hpp`: `Engine.DeviceType` standard, platform id Windows,
   `Platform=0`), so the menus are the PC ones and the game draws no touch pad of its own; this is the setup the native and web builds are tested with.
   The game runs in its own process (`:game`) that ends when the game quits, so each Play starts a fresh engine.

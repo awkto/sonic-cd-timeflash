@@ -104,7 +104,7 @@ final class Ui {
         TextView big = text("TIMEFLASH", 44 * scale, ACCENT, false);
         big.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
         big.setLetterSpacing(0.02f);
-        // no blurred text shadow (setShadowLayer): with the gradient shader it took down the emulator's swiftshader GPU host
+        // no blurred text shadow (setShadowLayer): with the gradient shader it reliably took down the emulator's swiftshader GPU host
         big.setGravity(Gravity.CENTER);
         big.measure(0, 0);
         big.getPaint().setShader(new LinearGradient(0, 0, 0, big.getMeasuredHeight(),
@@ -336,7 +336,7 @@ final class Ui {
             bg = rounded(SURFACE_HI, r, dp(1), OUTLINE);
         }
         b.setBackground(ripple(bg, rounded(Color.WHITE, r, 0, 0)));
-        // no elevation shadow: with the gradient + ripple it took down the emulator's swiftshader GPU host (see NOTES)
+        // no elevation shadow (kept flat; the emulator's swiftshader GPU host was flaky with the new screens, see README Android)
         b.setClickable(true);
         b.setFocusable(true);
         b.setOnClickListener(l);
