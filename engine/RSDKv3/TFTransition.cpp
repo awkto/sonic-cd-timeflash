@@ -149,6 +149,7 @@ static ushort (*gPal)[PALETTE_SIZE]         = NULL;
 static PaletteEntry (*gPal32)[PALETTE_SIZE] = NULL;
 static LineScroll gH, gV;
 static byte gActive[4], gMid;
+static byte gLine[SCREEN_YSIZE]; // old period's per-scanline palette bank (gfxLineBuffer)
 static int gLastX, gLastY;
 static TFDrawSet tfGhostSet;
 
@@ -257,6 +258,7 @@ void TF_TransBegin()
         for (int s = 0; s < 4; ++s)
             if (gActive[s] < LAYER_COUNT)
                 memcpy(&gLayouts[gActive[s]], &stageLayouts[gActive[s]], sizeof(TileLayer));
+        memcpy(gLine, gfxLineBuffer, sizeof(gLine));
         gH = hParallax;
         gV = vParallax;
         memcpy(gChunks->gfxDataPos, tiles128x128.gfxDataPos, sizeof(tiles128x128.gfxDataPos));
@@ -570,10 +572,16 @@ void TF_TransPreLayer(int slot)
         PaletteEntry *ap32     = activePalette32;
         Engine.frameBuffer     = tfGhostFB;
         tfDraw                 = &tfGhostSet;
+        // the layer functions pick each scanline's palette bank through gfxLineBuffer, which the NEW period's scripts have
+        // changed (e.g. a bank that is empty in the old palettes): draw with the old period's line banks
+        byte liveLine[SCREEN_YSIZE];
+        memcpy(liveLine, gfxLineBuffer, sizeof(liveLine));
+        memcpy(gfxLineBuffer, gLine, sizeof(liveLine));
         if (gLayouts[g].type == LAYER_HSCROLL)
             DrawHLineScrollLayer(slot);
         else
             DrawVLineScrollLayer(slot);
+        memcpy(gfxLineBuffer, liveLine, sizeof(liveLine));
         tfDraw             = &tfLiveSet;
         Engine.frameBuffer = fb;
         activePalette      = ap;
