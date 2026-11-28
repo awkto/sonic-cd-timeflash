@@ -406,17 +406,25 @@ end function
 
 
 // ---------------------------------------------------------------------------
-// TimeFlash play modes (#20-#22): the Past/Future selector and the time travel button. Called from the top of the player's
-// ObjectMain. TimeFlash.Buttons (set by the engine every step) = buttons pressed this frame: 1 select Past, 2 select Future,
-// 4 time travel. Classic and debug ignore them (vanilla). Modern: every time post touched is a credit (TimeFlash.Credits);
-// travel spends one on arming a warp to the selection (Warp.Destination + TimeFlash.Armed), which fires after
-// TimeFlash.ModernRun frames of top-speed running; the credit is only taken on a successful arrival (TimeFlash_Arrive).
-// Pressing travel again cancels it, selecting the other direction re-targets it. Free: travel goes there at once.
-// Rings: the same for TimeFlash.RingCost rings (paid on arrival, in TimeFlash_Arrive).
+// TimeFlash play modes (#20-#23, #27): the X / Y / B buttons. Called from the top of the player's ObjectMain.
+// TimeFlash.Buttons (set by the engine every step) = buttons pressed this frame: 1 X (Past), 2 Y (Present), 4 B (Future).
+// Classic and debug ignore them (vanilla). One press = one action, no selector:
+//   Free:   X = Past, Y = Present, B = Future: from the Present or the Past the Good Future, in a Future the other Future
+//           (Good <-> Bad; in act 3, which only has the Futures, that is the only travel).
+//   Rings:  X = one period back (Present -> Past, Future -> Present), B = one forward (Past -> Present, Present -> Future by the
+//           vanilla rule: Good only if the Past machine was destroyed, Transporter_Destroyed; TimeFlash.RingsFuture can change
+//           that). Y does nothing. TimeFlash.RingCost rings, paid on arrival (TimeFlash_Arrive).
+//   Modern: every time post touched is a credit (TimeFlash.Credits). X / B arm a warp one period back / forward
+//           (Warp.Destination + TimeFlash.Armed, TimeFlash.Select = the direction); it fires after TimeFlash.ModernRun frames
+//           of top-speed running and spends the credit on arrival. The same button again cancels, the other one re-targets.
+// The period you are in, a way that does not exist from here (act 3, outside the zone list) or a blocked moment = tired sound.
 // ---------------------------------------------------------------------------
 function TimeFlash_Buttons
 	TempValue0 = TimeFlash.Buttons
 	TimeFlash.Buttons = 0
+	if TimeFlash.Flash > 0
+		TimeFlash.Flash--
+	end if
 	if TimeFlash.GameMode < 2
 		TempValue0 = 0
 	end if
@@ -426,136 +434,329 @@ function TimeFlash_Buttons
 	// an armed warp that is gone (used, lost, stage reloaded) is no longer armed
 	if Warp.Destination == WARP_NONE
 		TimeFlash.Armed = 0
+		if TimeFlash.GameMode == 2
+			TimeFlash.Select = 0
+		end if
 	end if
 
 	if TempValue0 > 0
-		// Directions that exist from here (bit 1 Past, bit 2 Future), the vanilla Time Warp rules: the Present has both,
-		// the Past only the Future (= Present), a Future only the Past (= Present). None in act 3 (Good/Bad Future only)
-		// or outside the zone stage list.
-		TempValue1 = 3
-		if HUD.CurrentTimePeriod == TIME_PAST
-			TempValue1 = 2
+		// one button per frame: X, then Y, then B
+		TempValue6 = 4
+		TempValue5 = TempValue0
+		TempValue5 &= 2
+		if TempValue5 != 0
+			TempValue6 = 2
 		end if
-		if HUD.CurrentTimePeriod > TIME_PAST
-			TempValue1 = 1
-		end if
-		if Stage.ActNo == 3
-			TempValue1 = 0
-		end if
-		if Stage.ActiveList != 1
-			TempValue1 = 0
+		TempValue5 = TempValue0
+		TempValue5 &= 1
+		if TempValue5 != 0
+			TempValue6 = 1
 		end if
 
-		// Select Past (1) / Future (2); pressing the selected one again clears the selection
-		TempValue2 = 1
-		while TempValue2 < 3
-			TempValue3 = TempValue0
-			TempValue3 &= TempValue2
-			if TempValue3 != 0
-				TempValue3 = TempValue1
-				TempValue3 &= TempValue2
-				if TempValue3 == 0
-					PlaySfx(TF_SFX_TIRED, false)	// that way does not exist from here
+		TempValue1 = 0			// Free / Rings: TimeFlash.Request to make (1 Present, 2 Past, 3 Good Future, 4 Bad Future)
+		TempValue2 = 0			// the way it goes: 1 back (Past sign), 2 forward (Future sign)
+		TempValue3 = false		// refused: tired sound
+		// periods with a Past / Present: acts 1 and 2 of the zone stage list
+		TempValue5 = true
+		if Stage.ActNo == 3
+			TempValue5 = false
+		end if
+		if Stage.ActiveList != 1
+			TempValue5 = false
+		end if
+
+		switch TimeFlash.GameMode
+		case 3
+			// Free: absolute periods
+			if TempValue6 == 1
+				if TempValue5 == false
+					TempValue3 = true
 				else
-					if TimeFlash.Select == TempValue2
-						TimeFlash.Select = 0
+					if HUD.CurrentTimePeriod == TIME_PAST
+						TempValue3 = true		// already there
 					else
-						TimeFlash.Select = TempValue2
+						TempValue1 = 2
+						TempValue2 = 1
 					end if
-					PlaySfx(TF_SFX_SELECT, false)
-					if TimeFlash.Armed == 1
-						if TimeFlash.Select == 0
-							// Modern: clearing the selection cancels the armed warp
-							TimeFlash.Armed = 0
-							Warp.Destination = WARP_NONE
-							if Warp.Timer > 0
-								Object[3].Type = TypeName[Blank Object]
-							end if
-							Warp.Timer = 0
+				end if
+			end if
+			if TempValue6 == 2
+				if TempValue5 == false
+					TempValue3 = true
+				else
+					if HUD.CurrentTimePeriod == TIME_PRESENT
+						TempValue3 = true
+					else
+						TempValue1 = 1
+						if HUD.CurrentTimePeriod == TIME_PAST
+							TempValue2 = 2
 						else
-							// Modern: re-target the armed warp, the charge keeps going
-							Warp.Destination = TimeFlash.Select
+							TempValue2 = 1
 						end if
 					end if
 				end if
 			end if
-			TempValue2++
-		loop
-
-		TempValue3 = TempValue0
-		TempValue3 &= 4
-		if TempValue3 != 0
-			TempValue3 = TempValue1
-			TempValue3 &= TimeFlash.Select
-			if TimeFlash.GameMode == 2
-				// Modern
-				if TimeFlash.Armed == 1
-					// travel again = cancel
-					TimeFlash.Armed = 0
-					Warp.Destination = WARP_NONE
-					if Warp.Timer > 0
-						Object[3].Type = TypeName[Blank Object]
+			if TempValue6 == 4
+				if Stage.ActiveList != 1
+					TempValue3 = true
+				else
+					TempValue2 = 2
+					TempValue1 = 3			// Present / Past: the Good Future first
+					if HUD.CurrentTimePeriod == TIME_GOOD_FUTURE
+						TempValue1 = 4		// a Future: the other one
 					end if
-					Warp.Timer = 0
-					PlaySfx(TF_SFX_SELECT, false)
+				end if
+			end if
+			break
+
+		case 4
+			// Rings: one period back / forward
+			if TempValue6 == 1
+				if TempValue5 == false
+					TempValue3 = true
+				else
+					TempValue2 = 1
+					if HUD.CurrentTimePeriod == TIME_PRESENT
+						TempValue1 = 2
+					end if
+					if HUD.CurrentTimePeriod > TIME_PAST
+						TempValue1 = 1
+					end if
+					if TempValue1 == 0
+						TempValue3 = true	// nothing before the Past
+					end if
+				end if
+			end if
+			if TempValue6 == 4
+				if TempValue5 == false
+					TempValue3 = true
+				else
+					TempValue2 = 2
+					if HUD.CurrentTimePeriod == TIME_PAST
+						TempValue1 = 1
+					end if
+					if HUD.CurrentTimePeriod == TIME_PRESENT
+						// the vanilla Good / Bad rule (TimeWarp.txt): Good only with the Past machine destroyed
+						if Transporter_Destroyed == true
+							TempValue1 = 3
+						else
+							TempValue1 = 4
+						end if
+						if TimeFlash.RingsFuture > 0
+							TempValue1 = 3
+						end if
+					end if
+					if HUD.CurrentTimePeriod > TIME_PAST
+						if TimeFlash.RingsFuture == 2
+							// toggle (RingsFutureChoice=toggle): B in a Future goes to the other one
+							if HUD.CurrentTimePeriod == TIME_GOOD_FUTURE
+								TempValue1 = 4
+							else
+								TempValue1 = 3
+							end if
+						end if
+					end if
+					if TempValue1 == 0
+						TempValue3 = true	// nothing after the Future
+					end if
+				end if
+			end if
+			// Y: unused in Rings
+			break
+
+		case 2
+			// Modern: X / B arm one period back / forward with a credit; the same button cancels, the other re-targets
+			if TempValue6 != 2
+				TempValue2 = 1
+				if TempValue6 == 4
+					TempValue2 = 2
+				end if
+				// directions that exist from here (bit 1 back, bit 2 forward), the vanilla Time Warp rules
+				TempValue4 = 3
+				if HUD.CurrentTimePeriod == TIME_PAST
+					TempValue4 = 2
+				end if
+				if HUD.CurrentTimePeriod > TIME_PAST
+					TempValue4 = 1
+				end if
+				if TempValue5 == false
+					TempValue4 = 0
+				end if
+				TempValue4 &= TempValue2
+				if TimeFlash.Armed == 1
+					if TimeFlash.Select == TempValue2
+						// the same button again = cancel (the credit is kept)
+						TimeFlash.Armed = 0
+						TimeFlash.Select = 0
+						Warp.Destination = WARP_NONE
+						if Warp.Timer > 0
+							Object[3].Type = TypeName[Blank Object]
+						end if
+						Warp.Timer = 0
+						PlaySfx(TF_SFX_SELECT, false)
+					else
+						if TempValue4 == 0
+							TempValue3 = true
+						else
+							// the other direction = re-target, the charge keeps going
+							TimeFlash.Select = TempValue2
+							Warp.Destination = TempValue2
+							PlaySfx(TF_SFX_SELECT, false)
+						end if
+					end if
 				else
 					if TimeFlash.Credits < 1
-						TempValue3 = 0
+						TempValue4 = 0
 					end if
-					if TempValue3 == 0
-						PlaySfx(TF_SFX_TIRED, false)	// nothing selected or no time post credit
+					if TempValue4 == 0
+						TempValue3 = true		// that way does not exist from here, or no time post credit
 					else
 						// arm: the same as hitting a time post of that direction (a post's charge in progress restarts)
-						Warp.Destination = TimeFlash.Select
+						TimeFlash.Select = TempValue2
+						Warp.Destination = TempValue2
 						if Warp.Timer > 0
 							Object[3].Type = TypeName[Blank Object]
 						end if
 						Warp.Timer = 0
 						TimeFlash.Armed = 1
-						if TimeFlash.Select == 1
+						if TempValue2 == 1
 							PlaySfx(TF_SFX_PAST, false)
 						else
 							PlaySfx(TF_SFX_FUTURE, false)
 						end if
 					end if
 				end if
+			end if
+			break
+		end switch
+
+		if TempValue3 == true
+			TimeFlash.Refused = 1		// the player script plays the tired sound
+		end if
+		if TempValue1 > 0
+			TempValue4 = 0
+			if TimeFlash.GameMode == 4
+				TempValue4 = TimeFlash.RingCost
+			end if
+			if Player.Rings < TempValue4
+				TimeFlash.Refused = 1	// not enough rings: tired sound, nothing paid
 			else
-				// Free: travel now. Rings: the same for TimeFlash.RingCost rings
-				TempValue4 = 0
-				if TimeFlash.GameMode == 4
-					TempValue4 = TimeFlash.RingCost
-				end if
-				if Player.Rings < TempValue4
-					TempValue3 = 0
-				end if
-				if TempValue3 == 0
-					TimeFlash.Refused = 1	// nothing selected or not enough rings: the player script plays the tired sound
-				else
-					if HUD.CurrentTimePeriod == TIME_PRESENT
-						if TimeFlash.Select == 1
-							TimeFlash.Request = 2
-						else
-							if Transporter_Destroyed == true
-								TimeFlash.Request = 3
-							else
-								TimeFlash.Request = 4
-							end if
-						end if
-					else
-						TimeFlash.Request = 1		// the past and the futures go back to the present
-					end if
-					TimeFlash.Cost = TempValue4
-					TimeFlash.Transition = TimeFlash.WarpTrans
-					CallFunction(TimeFlash_Swap)
-					if TimeFlash.Active == 0
-						// refused (hurt, tube, act finish, ...): no cost; TimeFlash_Swap set TimeFlash.Refused
-						TimeFlash.Cost = 0
-						TimeFlash.Transition = 0
-					end if
+				TimeFlash.Request = TempValue1
+				TimeFlash.Cost = TempValue4
+				TimeFlash.FlashDir = TempValue2
+				TimeFlash.Transition = TimeFlash.WarpTrans
+				CallFunction(TimeFlash_Swap)
+				if TimeFlash.Active == 0
+					// refused (hurt, tube, act finish, boss, ...): no cost; TimeFlash_Swap set TimeFlash.Refused
+					TimeFlash.Cost = 0
+					TimeFlash.FlashDir = 0
+					TimeFlash.Transition = 0
 				end if
 			end if
 		end if
 	end if
+end function
+
+
+// TimeFlash Modern (#27): a time post is a credit, not a direction, so in Modern its sign says TIME instead of PAST / FUTURE.
+// Drawn here with rectangles in the post's draw slot (no game art): a white-edged blue plate and the word in a 5x7 pixel font.
+// In: TempValue0 = 1 front (yellow text), 2 used (the sign has turned: dim text). The vanilla head sprite is not drawn.
+function TimeFlash_PostSign
+	TempValue1 = Object.XPos
+	TempValue1 >>= 16
+	TempValue1 -= Screen.XOffset
+	TempValue1 -= 16
+	TempValue2 = Object.YPos
+	TempValue2 >>= 16
+	TempValue2 -= Screen.YOffset
+	TempValue2 -= 40
+	DrawRect(TempValue1, TempValue2, 32, 16, 248, 248, 248, 255)
+	TempValue1++
+	TempValue2++
+	if TempValue0 == 1
+		DrawRect(TempValue1, TempValue2, 30, 14, 32, 64, 192, 255)
+		TempValue3 = 255
+		TempValue4 = 224
+		TempValue5 = 0
+	else
+		DrawRect(TempValue1, TempValue2, 30, 14, 64, 72, 112, 255)
+		TempValue3 = 160
+		TempValue4 = 160
+		TempValue5 = 176
+	end if
+	// text origin: 20 px wide, 7 high, centred
+	TempValue1 += 5
+	TempValue2 += 3
+	TempValue6 = TempValue1
+	TempValue6 += 0
+	TempValue7 = TempValue2
+	TempValue7 += 0
+	DrawRect(TempValue6, TempValue7, 5, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 2
+	TempValue7 = TempValue2
+	TempValue7 += 1
+	DrawRect(TempValue6, TempValue7, 1, 6, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 6
+	TempValue7 = TempValue2
+	TempValue7 += 0
+	DrawRect(TempValue6, TempValue7, 3, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 7
+	TempValue7 = TempValue2
+	TempValue7 += 1
+	DrawRect(TempValue6, TempValue7, 1, 5, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 6
+	TempValue7 = TempValue2
+	TempValue7 += 6
+	DrawRect(TempValue6, TempValue7, 3, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 10
+	TempValue7 = TempValue2
+	TempValue7 += 0
+	DrawRect(TempValue6, TempValue7, 1, 7, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 14
+	TempValue7 = TempValue2
+	TempValue7 += 0
+	DrawRect(TempValue6, TempValue7, 1, 7, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 11
+	TempValue7 = TempValue2
+	TempValue7 += 1
+	DrawRect(TempValue6, TempValue7, 1, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 12
+	TempValue7 = TempValue2
+	TempValue7 += 2
+	DrawRect(TempValue6, TempValue7, 1, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 13
+	TempValue7 = TempValue2
+	TempValue7 += 1
+	DrawRect(TempValue6, TempValue7, 1, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 16
+	TempValue7 = TempValue2
+	TempValue7 += 0
+	DrawRect(TempValue6, TempValue7, 1, 7, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 17
+	TempValue7 = TempValue2
+	TempValue7 += 0
+	DrawRect(TempValue6, TempValue7, 3, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 17
+	TempValue7 = TempValue2
+	TempValue7 += 3
+	DrawRect(TempValue6, TempValue7, 2, 1, TempValue3, TempValue4, TempValue5, 255)
+	TempValue6 = TempValue1
+	TempValue6 += 17
+	TempValue7 = TempValue2
+	TempValue7 += 6
+	DrawRect(TempValue6, TempValue7, 3, 1, TempValue3, TempValue4, TempValue5, 255)
 end function
 
 
@@ -598,6 +799,14 @@ function TimeFlash_Arrive
 				end if
 			end if
 			TimeFlash.Spend = 0
+		end if
+		// Free / Rings (#27): the HUD flashes the sign of the way you went, only on a real arrival (not a rollback)
+		if TimeFlash.FlashDir > 0
+			if Stage.ListPos != TimeFlash.From
+				TimeFlash.Flash = 72
+			else
+				TimeFlash.FlashDir = 0
+			end if
 		end if
 		TimeFlash.Select = 0
 		TimeFlash.Armed = 0

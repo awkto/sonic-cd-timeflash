@@ -27,6 +27,9 @@
 // Global SFX
 #alias 13	:	SFX_G_PAST
 
+// TimeFlash Modern (#27): neutral TIME sign (Global/StageSetup.txt)
+#function TimeFlash_PostSign
+
 // Property Values
 #alias 1	:	DRAWING_PLANE_B
 
@@ -61,10 +64,17 @@ end sub
 
 
 sub ObjectDraw
+	// TimeFlash Modern (#27): the post is a credit for either direction, so its sign reads TIME (drawn by TimeFlash_PostSign
+	// in place of the PAST / FUTURE head; the narrow spin frames have no text and stay vanilla)
 	switch Object.State
 	case PASTPOST_IDLE
 		DrawSprite(0)
-		DrawSprite(1)
+		if TimeFlash.GameMode == 2
+			TempValue0 = 1
+			CallFunction(TimeFlash_PostSign)
+		else
+			DrawSprite(1)
+		end if
 		break
 
 	case PASTPOST_ROTATE
@@ -75,8 +85,20 @@ sub ObjectDraw
 			Object.State = PASTPOST_USED
 			Object.Priority = PRIORITY_BOUNDS
 		end if
-		DrawSprite(Object.Frame)
-
+		TempValue0 = 0
+		if TimeFlash.GameMode == 2
+			if Object.Frame == 1
+				TempValue0 = 1
+			end if
+			if Object.Frame == 5
+				TempValue0 = 2
+			end if
+		end if
+		if TempValue0 > 0
+			CallFunction(TimeFlash_PostSign)
+		else
+			DrawSprite(Object.Frame)
+		end if
 		TempValue0 = Object.Timer
 		TempValue0 &= 1
 		Object.Frame += TempValue0
@@ -87,7 +109,12 @@ sub ObjectDraw
 
 	case PASTPOST_USED
 		DrawSprite(0)
-		DrawSprite(5)
+		if TimeFlash.GameMode == 2
+			TempValue0 = 2
+			CallFunction(TimeFlash_PostSign)
+		else
+			DrawSprite(5)
+		end if
 		break
 	end switch
 end sub

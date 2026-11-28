@@ -37,6 +37,29 @@ char tfTransRipDirCfg[0x100] = "motion";
 enum { RIP_MOTION, RIP_REVERSE, RIP_LTR, RIP_RTL };
 static int tfRipMode = RIP_MOTION;
 int tfTransFramesCfg       = 40;
+int tfTransSpeed           = TF_TSPEED_NORMAL;
+char tfTransSpeedCfg[0x20] = "normal";
+static const char *tfTransSpeedNames[TF_TSPEED_COUNT] = { "normal", "slow", "slower" };
+// duration multiplier per speed: 40 -> 80 -> 120 frames at the default TransitionFrames (0.67 s, 1.33 s, 2 s)
+static const int tfTransSpeedMul[TF_TSPEED_COUNT] = { 2, 4, 6 }; // halves
+
+const char *TF_TransSpeedName(int speed) { return speed >= 0 && speed < TF_TSPEED_COUNT ? tfTransSpeedNames[speed] : "?"; }
+
+static int TF_TransSpeedFromName(const char *n)
+{
+    for (int i = 0; i < TF_TSPEED_COUNT; ++i)
+        if (n && !strcasecmp(n, tfTransSpeedNames[i]))
+            return i;
+    if (n && n[0] >= '0' && n[0] <= '2' && !n[1])
+        return n[0] - '0';
+    return -1;
+}
+
+int TF_TransFramesNow()
+{
+    int f = tfTransFrames * tfTransSpeedMul[tfTransSpeed] / 2;
+    return f < 2 ? 2 : f > 1800 ? 1800 : f;
+}
 bool tfTransLiveCfg        = true;
 bool tfTransWanted = false;
 
@@ -75,6 +98,13 @@ void TF_TransInitSettings()
     if (e)
         tfTransLive = atoi(e) != 0;
     {
+        int sp = TF_TransSpeedFromName(tfTransSpeedCfg);
+        e      = getenv("RSDK_TRANS_SPEED");
+        if (e && TF_TransSpeedFromName(e) >= 0)
+            sp = TF_TransSpeedFromName(e);
+        tfTransSpeed = sp >= 0 ? sp : TF_TSPEED_NORMAL;
+    }
+    {
         const char *rd = getenv("RSDK_TRANS_RIPDIR");
         if (!rd || !*rd)
             rd = tfTransRipDirCfg;
@@ -88,8 +118,8 @@ void TF_TransInitSettings()
     EM_ASM({ if (Module.tfStyle) Module.tfStyle(UTF8ToString($0)); }, TF_TransStyleName(tfTransStyle));
 #endif
     if (tfSwapOn)
-        printf("TF: transition style=%s frames=%d %s (F1-F4 = time travel with this transition, F6 = next one, F7 = live/frozen)\n",
-               TF_TransStyleName(tfTransStyle), tfTransFrames, tfTransLive ? "live" : "frozen");
+        printf("TF: transition style=%s frames=%d speed=%s %s (F1-F4 = time travel with this transition, F6 = next one, F7 = live/frozen)\n",
+               TF_TransStyleName(tfTransStyle), TF_TransFramesNow(), TF_TransSpeedName(tfTransSpeed), tfTransLive ? "live" : "frozen");
 }
 
 static void TF_TransNotify()
@@ -113,6 +143,20 @@ void TF_TransCycleStyle(int dir)
     TF_TransNotify();
 }
 
+void TF_TransSetSpeed(int speed, bool notify)
+{
+    if (speed < 0 || speed >= TF_TSPEED_COUNT)
+        return;
+    tfTransSpeed = speed;
+    StrCopy(tfTransSpeedCfg, tfTransSpeedNames[speed]);
+    printf("TF: transition speed %s (%d frames)\n", tfTransSpeedNames[speed], TF_TransFramesNow());
+    if (notify) {
+        char buf[0x40];
+        snprintf(buf, sizeof(buf), "TRANSITION SPEED: %s", speed == 0 ? "NORMAL" : speed == 1 ? "SLOW" : "SLOWER");
+        TF_Notice(buf);
+    }
+}
+
 void TF_TransSetStyle(int style)
 {
     if (style < 0 || style >= TF_TRANS_COUNT)
@@ -121,7 +165,8 @@ void TF_TransSetStyle(int style)
     TF_TransNotify();
 }
 
-// web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 10000 + list * 1000 + pos = restart at that stage);
+// web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
+// JP/US, 220/221 spindash S2/CD, 10000 + list * 1000 + pos = restart at that stage);
 // polled once per frame
 void TF_TransWebPoll()
 {
@@ -131,6 +176,12 @@ void TF_TransWebPoll()
         TF_RestartAt((r - 10000) / 1000, r % 1000); // restart button: 10000 + list * 1000 + position
     else if (r >= 100 && r < 100 + TF_GM_COUNT)
         TF_SetGameMode(r - 100, true); // Mode dropdown while playing: 100 + mode (debug, classic, modern, free)
+    else if (r >= 200 && r < 200 + TF_TSPEED_COUNT)
+        TF_TransSetSpeed(r - 200, true); // #28 transition speed: 200 + normal / slow / slower
+    else if (r == 210 || r == 211)
+        TF_SetSoundtrack(r - 210); // #28 soundtrack: 210 JP, 211 US
+    else if (r == 220 || r == 221)
+        TF_SetSpindash(r - 220); // #28 spindash: 220 Sonic 2 style, 221 Sega CD style
     else if (r)
         TF_TransCycleStyle(r);
 #endif
@@ -242,7 +293,7 @@ void TF_TransBegin()
     TF_TransBuffers();
     tr.live   = tfTransLive;
     tr.style  = tfTransStyle;
-    tr.frames = tfTransFrames;
+    tr.frames = TF_TransFramesNow(); // TransitionFrames x the speed (#28); every style is driven by frame / frames
     tr.frame  = 0;
     tr.ms = tr.msMax = 0;
     tr.costFrames    = 0;
@@ -616,7 +667,7 @@ static void TF_BuildMask()
             }
             // streaks of dust in the wind direction, riding the gust front
             {
-                const int NP = 70;
+                const int NP = 70 * (F > 40 ? F : 40) / 40; // the same density of streaks at the slow speeds (#28)
                 for (int i = 0; i < NP; ++i) {
                     unsigned h  = Hash2(i, 7, 500);
                     int b       = (int)(h % (unsigned)(tdMax + 5));

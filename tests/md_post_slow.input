@@ -1,0 +1,4 @@
+# #27 media: stand left of the first R11A Past post (3724,424), walk through it and stop past it: idle sign, spin, used sign
+300 teleport 3690 427 0
+320 right down
+372 right up

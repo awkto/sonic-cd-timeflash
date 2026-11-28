@@ -32,6 +32,7 @@ struct THEvent {
     bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
     bool isObjs;   // `<frame> objs <name> [x1 x2]`: lists the live entities whose type name contains <name> (x in x1..x2 px; * = all)
     bool isGPrint; // `<frame> gprint <name>`: prints a script global
+    bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed <n>`: the live setting change the Android / web settings make (#28)
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
 };
 static std::vector<THEvent> thEvents;
@@ -45,8 +46,8 @@ static int ButtonFromName(const char *s)
     for (int i = 0; i < 8; ++i)
         if (!strcasecmp(s, names[i]))
             return i;
-    // TimeFlash buttons (#20): pressed through their configured keyboard key (KeyPast/KeyFuture/KeyTravel)
-    static const char *tf[] = { "tfpast", "tffuture", "tftravel" };
+    // TimeFlash buttons (#27): pressed through their configured keyboard key (KeyPast/KeyPresent/KeyFuture = X / Y / B)
+    static const char *tf[] = { "tfpast", "tfpresent", "tffuture" };
     for (int i = 0; i < 3; ++i)
         if (!strcasecmp(s, tf[i]))
             return 100 + i;
@@ -115,6 +116,17 @@ void TH_Init()
                     if (line[0] != '#' && sscanf(line, "%d global %63s %d", &frame, gn, &gv) == 3) {
                         THEvent t = {};
                         t.frame = frame; t.button = -1; t.isGlobal = true; t.gval = gv;
+                        snprintf(t.gname, sizeof(t.gname), "%s", gn);
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    char gn[64];
+                    int gv;
+                    if (line[0] != '#' && sscanf(line, "%d tfset %63s %d", &frame, gn, &gv) == 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isTfSet = true; t.gval = gv;
                         snprintf(t.gname, sizeof(t.gname), "%s", gn);
                         thEvents.push_back(t);
                         continue;
@@ -209,7 +221,7 @@ void TH_Init()
 
     if (thTraceStdout || thTraceFile) {
         FILE *o = thTraceFile ? thTraceFile : stdout;
-        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top tfsel tfarmed tfcredits\n", thTraceFile ? "" : "TRACE ");
+        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top tfsel tfarmed tfcredits tfflash soundtrack origctl\n", thTraceFile ? "" : "TRACE ");
     }
     printf("TH: active fps=%d turbo=%d exit=%d events=%d shots=%d\n", thFixedFps, (int)thTurbo, thExitFrame, (int)thEvents.size(),
            (int)thShotFrames.size());
@@ -261,6 +273,15 @@ void TH_BeginFrame()
                     c = (ushort)e.gval;
                 printf("TH: tile frame=%d %s %d,%d=%d\n", thFrame, currentStageFolder, e.tx, e.ty, c);
             }
+        }
+        else if (e.isTfSet) {
+            printf("TH: tfset %s %d\n", e.gname, e.gval);
+            if (!strcmp(e.gname, "soundtrack"))
+                TF_SetSoundtrack(e.gval);
+            else if (!strcmp(e.gname, "spindash"))
+                TF_SetSpindash(e.gval);
+            else if (!strcmp(e.gname, "tspeed"))
+                TF_TransSetSpeed(e.gval, true);
         }
         else if (e.isGPrint) {
             printf("TH: gprint frame=%d %s %s=%d\n", thFrame, currentStageFolder, e.gname, TF_GetGlobal(e.gname));
@@ -421,12 +442,13 @@ void TH_EndFrame()
         FILE *o = thTraceFile ? thTraceFile : stdout;
         Player &p = playerList[0];
         Entity &e0 = objectEntityList[0];
-        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
+        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
                 currentStageFolder, Engine.gameMode, stageMode, p.XPos >> 16, p.YPos >> 16, p.XVelocity, p.YVelocity, p.speed, e0.type,
                 e0.state, xScrollOffset, yScrollOffset, objectEntityList[24].propertyValue, p.boundEntity ? p.boundEntity->values[0] : 0,
                 (e0.state >= 0 && e0.state < scriptFunctionCount) ? scriptFunctionList[e0.state].name : "-",
                 TF_GetGlobal("Warp.Timer"), TF_GetGlobal("Warp.Destination"), p.boundEntity ? p.boundEntity->values[3] : 0, p.boundEntity ? p.boundEntity->values[4] : 0, playerList[0].topSpeed,
-                TF_GetGlobal("TimeFlash.Select"), TF_GetGlobal("TimeFlash.Armed"), TF_GetGlobal("TimeFlash.Credits"));
+                TF_GetGlobal("TimeFlash.Select"), TF_GetGlobal("TimeFlash.Armed"), TF_GetGlobal("TimeFlash.Credits"),
+                TF_GetGlobal("TimeFlash.Flash"), TF_GetGlobal("Options.Soundtrack"), TF_GetGlobal("Options.OriginalControls"));
     }
     if (const char *w = getenv("RSDK_WATCH_ENT")) { // test aid: print one entity (and the player's collision plane) every frame
         int we = atoi(w);

@@ -2,18 +2,27 @@
 
 // TimeFlash Android app (issue #24): the bridge between the Java shell (android/, package dev.awkto.timeflash) and the engine.
 // - on-screen controls: TouchControlsView sends a bitmask of held actions (TF_TOUCH_*), merged into ProcessInput
-// - live settings: the gear page sets the play mode / transition; applied on the engine thread at the start of the next frame
+// - live settings: the gear page sets the play mode / transition / speed / soundtrack / spindash; applied on the engine thread at the start of the next frame
 // The Java side runs on the UI thread, the engine on SDL's thread, so everything crosses through atomics.
 // Compiled on every platform (the state is just zero elsewhere); the JNI exports exist only on Android.
 
 #if !RETRO_USE_ORIGINAL_CODE
 
 #include <atomic>
+#if RETRO_PLATFORM == RETRO_ANDROID
+#include <android/log.h>
+#include <pthread.h>
+#include <unistd.h>
+#endif
 
 static std::atomic<int> tfTouchMask(0);  // held now (UI thread)
 static std::atomic<int> tfTouchLatch(0); // pressed since the last engine step: a tap shorter than a frame still counts once
 static std::atomic<int> tfReqMode(-1);
 static std::atomic<int> tfReqStyle(-1);
+static std::atomic<int> tfReqSpeed(-1);
+static std::atomic<int> tfReqSoundtrack(-1);
+static std::atomic<int> tfReqSpindash(-1);
+static std::atomic<int> tfReqFullscreen(-1);
 static int tfTouchStep = 0; // what this engine step sees
 
 void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0); }
@@ -30,12 +39,59 @@ bool TF_TouchHeld(int input)
         case INPUT_LEFT: return m & TF_TOUCH_LEFT;
         case INPUT_RIGHT: return m & TF_TOUCH_RIGHT;
         case INPUT_BUTTONA: return m & TF_TOUCH_JUMP;
-        // the travel button has nothing to do in the menus (title, main menu, time attack, ... = the presentation stage list),
-        // so there it is button B (back), which the on-screen pad otherwise has no room for
-        case INPUT_BUTTONB: return (m & TF_TOUCH_TRAVEL) && activeStageList == STAGELIST_PRESENTATION;
+        // the TimeFlash buttons have nothing to do in the menus (title, main menu, time attack, ... = the presentation stage
+        // list), so there the on-screen B (Future) is button B (back), which the pad otherwise has no room for. A is the only jump.
+        case INPUT_BUTTONB: return (m & TF_TOUCH_FUTURE) && activeStageList == STAGELIST_PRESENTATION;
         case INPUT_START: return m & TF_TOUCH_START;
         default: return false;
     }
+}
+
+#if RETRO_PLATFORM == RETRO_ANDROID
+// The engine and the TimeFlash code report with printf (swaps, music sync, settings); on Android stdout goes nowhere, so a pipe
+// carries it to logcat line by line (adb logcat -s TimeFlashEngine). Useful for bug reports and the emulator tests.
+static int tfLogPipe[2];
+static void *TF_LogPump(void *)
+{
+    char buf[1024];
+    size_t used = 0;
+    ssize_t n;
+    while ((n = read(tfLogPipe[0], buf + used, sizeof(buf) - 1 - used)) > 0) {
+        used += n;
+        buf[used] = 0;
+        char *start = buf, *nl;
+        while ((nl = strchr(start, '\n'))) {
+            *nl = 0;
+            __android_log_write(ANDROID_LOG_INFO, "TimeFlashEngine", start);
+            start = nl + 1;
+        }
+        used -= start - buf;
+        memmove(buf, start, used);
+        if (used >= sizeof(buf) - 1) { // a very long line: flush it as it is
+            buf[used] = 0;
+            __android_log_write(ANDROID_LOG_INFO, "TimeFlashEngine", buf);
+            used = 0;
+        }
+    }
+    return NULL;
+}
+#endif
+
+void TF_AndroidLogInit()
+{
+#if RETRO_PLATFORM == RETRO_ANDROID
+    static bool done = false;
+    if (done || pipe(tfLogPipe) != 0)
+        return;
+    done = true;
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+    dup2(tfLogPipe[1], 1);
+    dup2(tfLogPipe[1], 2);
+    pthread_t t;
+    if (pthread_create(&t, NULL, TF_LogPump, NULL) == 0)
+        pthread_detach(t);
+#endif
 }
 
 void TF_AndroidPoll()
@@ -46,6 +102,25 @@ void TF_AndroidPoll()
     int style = tfReqStyle.exchange(-1);
     if (style >= 0 && style < TF_TRANS_COUNT && style != tfTransStyle)
         TF_TransSetStyle(style);
+    int speed = tfReqSpeed.exchange(-1);
+    if (speed >= 0 && speed != tfTransSpeed)
+        TF_TransSetSpeed(speed, true);
+    int st = tfReqSoundtrack.exchange(-1);
+    if (st >= 0 && st != tfSoundtrack)
+        TF_SetSoundtrack(st);
+    int sd = tfReqSpindash.exchange(-1);
+    if (sd >= 0 && sd != controlMode)
+        TF_SetSpindash(sd);
+#if RETRO_USING_SDL2
+    int fs = tfReqFullscreen.exchange(-1);
+    if (fs >= 0 && Engine.window) {
+        // #28: only the SDL window style; on Android SDL turns this into SDLActivity's immersive / normal system UI, and the
+        // surface (and so the picture) follows the new size by itself
+        SDL_SetWindowFullscreen(Engine.window, fs ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+        Engine.isFullScreen = fs != 0;
+        printf("TF: full screen %s\n", fs ? "on" : "off");
+    }
+#endif
 }
 
 #if RETRO_PLATFORM == RETRO_ANDROID
@@ -59,6 +134,14 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTouchPad(J
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetGameMode(JNIEnv *, jclass, jint mode) { tfReqMode.store(mode); }
 // engine order: instant tiles sweep wind rip radial dither blinds (TFTransStyle)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransition(JNIEnv *, jclass, jint style) { tfReqStyle.store(style); }
+// #28: 0 normal, 1 slow, 2 slower
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransitionSpeed(JNIEnv *, jclass, jint speed) { tfReqSpeed.store(speed); }
+// #28: 0 JP/EU, 1 US
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSoundtrack(JNIEnv *, jclass, jint st) { tfReqSoundtrack.store(st); }
+// #28: 0 Sonic 2 style (modern), 1 Sega CD style (classic)
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSpindash(JNIEnv *, jclass, jint cd) { tfReqSpindash.store(cd); }
+// #28: 1 immersive full screen, 0 system bars visible
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetFullscreen(JNIEnv *, jclass, jint fs) { tfReqFullscreen.store(fs); }
 }
 #endif
 

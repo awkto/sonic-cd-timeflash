@@ -1,0 +1,6 @@
+# Modern mode (#27): Y does nothing (no arm, no sound), even with a credit
+200 right down
+300 teleport 4806 236 398893
+302 global TimeFlash.Credits 1
+306 tfpresent down
+307 tfpresent up

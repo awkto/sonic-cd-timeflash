@@ -361,7 +361,8 @@ void ProcessInput()
 
     if (inputType == 0) {
         for (int i = 0; i < INPUT_ANY; i++) {
-            if (keyState[inputDevice[i].keyMappings] || TF_TouchHeld(i)) {
+            // #27: a key that is a TimeFlash button right now (Modern / Free / Rings in a zone) does not also press its RSDK button
+            if ((keyState[inputDevice[i].keyMappings] && !TF_KeyOwned(inputDevice[i].keyMappings)) || TF_TouchHeld(i)) {
                 inputDevice[i].setHeld();
                 if (!inputDevice[INPUT_ANY].hold)
                     inputDevice[INPUT_ANY].setHeld();
@@ -372,7 +373,9 @@ void ProcessInput()
     }
     else if (inputType == 1) {
         for (int i = 0; i < INPUT_ANY; i++) {
-            if (getControllerButton(inputDevice[i].contMappings) || TF_TouchHeld(i)) {
+            // #27: the same for the pad: default B (RSDK button B) and X (button C) jump in vanilla; while they are the TimeFlash
+            // Future / Past buttons only A jumps
+            if ((getControllerButton(inputDevice[i].contMappings) && !TF_PadOwned(inputDevice[i].contMappings)) || TF_TouchHeld(i)) {
                 inputDevice[i].setHeld();
                 if (!inputDevice[INPUT_ANY].hold)
                     inputDevice[INPUT_ANY].setHeld();
@@ -436,7 +439,7 @@ void ProcessInput()
     }
 #endif //! RETRO_USING_MOUSE
 
-    // TimeFlash buttons (#20-#22): select Past / select Future / time travel, keyboard and gamepad at the same time
+    // TimeFlash buttons (#27): X / Y / B = Past / Present / Future, keyboard and gamepad at the same time
     {
         bool held[TF_BTN_COUNT];
         for (int b = 0; b < TF_BTN_COUNT; ++b) {
@@ -445,9 +448,9 @@ void ProcessInput()
         }
         int touch = TF_TouchMask(); // Android on-screen pad (#24)
         held[TF_BTN_PAST] |= (touch & TF_TOUCH_PAST) != 0;
+        held[TF_BTN_PRESENT] |= (touch & TF_TOUCH_PRESENT) != 0;
         held[TF_BTN_FUTURE] |= (touch & TF_TOUCH_FUTURE) != 0;
-        held[TF_BTN_TRAVEL] |= (touch & TF_TOUCH_TRAVEL) != 0;
-        TF_ButtonsUpdate(held[TF_BTN_PAST], held[TF_BTN_FUTURE], held[TF_BTN_TRAVEL]);
+        TF_ButtonsUpdate(held[TF_BTN_PAST], held[TF_BTN_PRESENT], held[TF_BTN_FUTURE]);
     }
 
 #elif RETRO_USING_SDL1

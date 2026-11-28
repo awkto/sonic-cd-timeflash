@@ -52,6 +52,7 @@ int main(int argc, char *argv[])
 {
 #if !RETRO_USE_ORIGINAL_CODE
     parseArguments(argc, argv);
+    TF_AndroidLogInit(); // Android: the engine's printf lines ("TF: ...") go to logcat (no-op elsewhere)
 #endif
 
     Engine.Init();

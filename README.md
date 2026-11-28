@@ -42,44 +42,58 @@ tools/remote.sh 'tests/check_determinism.sh'    # runs twice, diffs trace + scre
 ```
 Notes: in R11A Sonic gains control at about frame 196 (the intro runs first); the on-screen timer starts there.
 
-## Play modes (issues #20, #21, #22, #23)
+## Play modes (issues #20, #21, #22, #23, #27)
 `[TimeFlash] GameMode=rings|free|modern|classic|debug` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
 **F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles classic -> modern -> free -> rings, with a short
 on-screen notice (drawn with a built-in 5x7 pixel font, no game assets), the window title and, on the web page, a toast. Shift+F5 goes back. While
 TimeFlash is on, the dev menu's "reload all assets" moves to **Ctrl+F5**. The names live in one table (`tfGameModeNames` in `TimeFlash.cpp`; the
 ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 
-| Mode | Time posts | Buttons | Cost |
+| Mode | Time posts | Buttons (X / Y / B, #27) | Cost |
 |---|---|---|---|
-| `rings` | scenery (do nothing) | pick Past / Future, **travel** goes there at once | `RingCost=10` rings per travel |
-| `free` | scenery | the same | none |
-| `modern` | each post touched = **one credit** (either direction), no charge starts | pick, **travel** arms, fires after `ModernRunFrames=90` of top-speed running | one credit, spent on arrival |
-| `classic` | vanilla: hit a post, run at top speed for `RunFrames` (the old `Mode=gameplay`, #5) | ignored | none |
+| `rings` | scenery (do nothing) | **X** one period back (Present -> Past, Future -> Present), **B** one forward (Past -> Present, Present -> Future by the vanilla rule), Y unused | `RingCost=10` rings per travel |
+| `free` | scenery | **X** Past, **Y** Present, **B** Future (Good first; in a Future B switches Good <-> Bad) | none |
+| `modern` | each post touched = **one credit** (either direction), no charge starts; the posts say **TIME** | **X** / **B** arm a warp back / forward, it fires after `ModernRunFrames=90` of top-speed running; same button again cancels, the other re-targets | one credit, spent on arrival |
+| `classic` | vanilla: hit a post, run at top speed for `RunFrames` (the old `Mode=gameplay`, #5) | ignored (X / B jump as in vanilla) | none |
 | `debug` | vanilla Time Warp cutscene and reload | ignored | none |
 
-- **Buttons** (engine-side, keyboard and gamepad at the same time, `Input.cpp`): select **Past** `KeyPast=4` (A) / `PadPast=9` (LB), select **Future**
-  `KeyFuture=22` (S) / `PadFuture=10` (RB), **time travel** `KeyTravel=7` (D) / `PadTravel=3` (Y). Key* are SDL scancodes, Pad* SDL controller buttons
-  (-1 = none). A/S/D sit above the Z/X/C jump keys and collide with nothing (F1-F7, web 0-5/9). The web build uses the same keys. The engine writes
-  the press bits to `TimeFlash.Buttons` every step; the player script reads and clears them (`TimeFlash_Buttons`, `Global/StageSetup.txt`), so a press
-  during a pause or a swap frame is never handled twice. Key-down events of these keys are latched as well, so a tap shorter than one frame (slow browser, low fps) is not lost.
-- **Selector**: A / S pick Past / Future, pressing the picked one again clears it. The game keeps running. Targets follow `Global/TimeWarp.txt`:
-  from the Present, Past = Past, Future = Good Future if `Transporter_Destroyed` else Bad Future; from the Past only Future (= Present); from a Future
-  only Past (= Present). An impossible pick (Past in the Past, anything in act 3, outside the zone stage list) plays the tired sound. The pick is
-  cleared on arrival and on every normal stage load.
-- **HUD**: the vanilla time post sign next to the lives (HUD frames 15/16) shows the pick. Faint (alpha) = only a pick (Modern: not armed; Rings:
-  fewer rings than the cost), solid = Free / Rings can travel, or a Modern warp is armed, flickering = a Modern warp is charging (posts in Classic: from
-  `Warp.Timer` 100, as vanilla). Modern also shows the credit count after the sign with the HUD's own yellow X and digits ("x 2"); with credits and no
-  pick the sign alternates Past / Future once a second.
+- **Buttons** (#27, engine-side, keyboard, gamepad and the Android pad at the same time, `Input.cpp`): one press travels, there is no selector.
+  **X** = Past (`KeyPast=4` A / `PadPast=2` X), **Y** = Present (`KeyPresent=22` S / `PadPresent=3` Y), **B** = Future (`KeyFuture=7` D /
+  `PadFuture=1` B). Key* are SDL scancodes, Pad* SDL controller buttons (-1 = none). The gamepad uses the same face buttons as the Android screen,
+  not LB/RB. **Jump conflict**: RSDK maps its buttons A, B and C to jump, and the default pad has B = button B and X = button C, so X and B used to
+  jump too. In Modern / Free / Rings, while a zone stage is running (not paused, not in menus or special stages), a key or pad button that is a
+  TimeFlash button does not also press its RSDK button (`TF_PadOwned` / `TF_KeyOwned`): **A is the only jump** on a gamepad and on the Android
+  pad (keyboard Z/X/C stay jump, A/S/D never were). Classic / debug, the pause menu and the menus keep the vanilla mapping (B = back).
+  Migration: a settings.ini from 0.1 (`KeyTravel` / `PadTravel` present) is read by position, so keyboard A / S / D stay A / S / D, and the old
+  default pad buttons LB / RB / Y become X / Y / B; custom pad buttons keep their slot. The new names are written on exit.
+  The engine writes the press bits to `TimeFlash.Buttons` every step (1 X, 2 Y, 4 B); the player script reads and clears them (`TimeFlash_Buttons`,
+  `Global/StageSetup.txt`), so a press during a pause or a swap frame is never handled twice; one button per frame (X before Y before B). Key-down
+  events of these keys are latched as well, so a tap shorter than one frame (slow browser, low fps) is not lost.
+- **Targets**: Free goes to the period of the button (from the Present or the Past, B is the Good Future; in a Future, B is the other Future).
+  Rings follows `Global/TimeWarp.txt`: Present -> Future is the Good Future only if the Past machine was destroyed (`Transporter_Destroyed`), so no
+  cheating; B in a Future and X in the Past have nowhere to go. Hidden setting `RingsFutureChoice=vanilla|good|toggle` (ini only, default
+  vanilla; env `RSDK_TF_RINGSFUTURE`): good = always the Good Future, toggle = good first and B in a Future switches. **Act 3** has only the Good
+  and Bad Future (`TimeFlash_Swap` already refuses anything else): Free B switches them, X / Y are refused; Rings and Modern refuse everything.
+  The period you are in, a way that does not exist, outside the zone stage list = the tired sound.
+- **HUD**: Free / Rings have no selector state any more; right after a travel the vanilla time post sign next to the lives (HUD frames 15/16)
+  flashes the way you went for about a second (Past = back, Future = forward; `TimeFlash.Flash` / `FlashDir`, set on a real arrival only, not on
+  a rollback). Modern keeps its display: solid sign = a warp is armed, flickering = charging (posts in Classic: from `Warp.Timer` 100, as vanilla),
+  "x N" credits after the sign with the HUD's own yellow X and digits, and with credits and nothing armed a faint sign that alternates Past /
+  Future once a second.
+- **Modern posts say TIME** (#27): a post is a credit, not a direction, so in Modern its PAST / FUTURE head is replaced by a neutral sign:
+  a white-edged blue plate with TIME in a 5x7 pixel font, drawn with `DrawRect` in the post's own draw slot (`TimeFlash_PostSign` in
+  `Global/StageSetup.txt`, called from `Global/PastPost.txt` / `FuturePost.txt`; no game art is copied or added). The narrow spin frames
+  stay vanilla (they have no text); a used post shows the plate with dim text. Classic keeps the vanilla posts, Free / Rings posts are scenery.
 - **Rings / Free** travel uses the normal swap path (`TimeFlash_Swap`, spawn check and rollback, the current transition, music sync, object
   continuity). Refusals (hurt, death, tube, act finish, boss in act 3, no safe spot, ...) = tired sound. Rings: fewer than `RingCost` = tired sound and
   no travel. The rings are taken in `TimeFlash_Arrive`, i.e. in the new period, and only when `Stage.ListPos != TimeFlash.From`: an engine rollback
   restores the pre-swap globals and arrives back at `From`, so it never charges (the rings carry across a swap in `Warp.Rings`, `Player.Value0`).
 - **Modern credits** (`TimeFlash.Credits`): a post touched in Modern spins and plays its sound as usual but only adds a credit; it does not set
-  `Warp.Destination` and starts no vanilla charge. Travel with a pick and a credit arms the warp (`Warp.Destination` = pick, `TimeFlash.Armed`, post
-  sound); the vanilla charge machinery does the rest (Warp Star sparkles, badnik invincibility, HUD flicker), with `RunFrames = MinFrames = LateFrames
+  `Warp.Destination` and starts no vanilla charge. X or B with a credit arms the warp (`Warp.Destination` = the direction, `TimeFlash.Armed`,
+  `TimeFlash.Select` = the direction, post sound); the vanilla charge machinery does the rest (Warp Star sparkles, badnik invincibility, HUD flicker), with `RunFrames = MinFrames = LateFrames
   = ModernRun` while armed, so the "stopped too late, post lost" window is closed: slowing down just restarts the charge, the warp stays armed, and
-  DashOnly does not apply. Travel again **cancels** (credit kept); picking the other direction **re-targets** (the charge continues); clearing the pick
-  cancels. Without a credit (or a pick) travel plays the tired sound. The credit is spent in `TimeFlash_Arrive` (`TimeFlash.Spend`, same From rule as
+  DashOnly does not apply. The same button again **cancels** (credit kept); the other one **re-targets** (the charge continues); Y does
+  nothing. Without a credit, or a direction that does not exist from here, the press plays the tired sound. The credit is spent in `TimeFlash_Arrive` (`TimeFlash.Spend`, same From rule as
   the rings), so a script refusal, an engine rollback (the arm and the pick are restored too, it retries) or a cancel keeps it. Credits survive time
   travel within the act and reset on every normal stage load (next act, death, restart; the posts come back then too).
   **ModernRunFrames=90** (1.5 s): long enough that it needs a real run at top speed (the threshold is the vanilla `0x5F5C2`), short enough to aim at a
@@ -92,11 +106,37 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   keys: `RSDK_TF_DEBUGKEYS` > (legacy gameplay forces off) > `RSDK_DEBUG_SWAP` > ini `DebugKeys` > ini `DebugSwap`. Env `RSDK_TF_RINGCOST`, `RSDK_TF_MODERNRUN`.
 - **Web**: `?mode=rings|free|modern|classic|debug`, the dropdown, the Mode button (`Module.tfReq = 100 + mode`, engine order debug, classic, modern,
   free, rings) and key 5; the engine reports changes back with `Module.tfMode`. Remembered in localStorage (`tfMode`, `tfDebugKeys`).
-- Script globals (`Data/Game/Game.xml`): `TimeFlash.GameMode/RingCost/ModernRun/PostRun/PostMin/PostLate` (pushed by the engine on every load and
-  mode switch), `Buttons`, `Select`, `Armed`, `Cost`, `Credits`, `Spend`.
-- Harness: input lines `<frame> tfpast|tffuture|tftravel down|up` press the buttons through their configured keys; trace columns 24-26
-  `tfsel tfarmed tfcredits`; `RSDK_SFX_LOG=1` logs every sound effect (`TF: sfx frame=N id=25 Tired` = refused). `tools/play.sh` takes `TF_MODE=ini`
-  / `DEBUG_SWAP=ini` to let settings.ini decide. Tests: `tests/check_modes.sh` (inputs `tests/md_*.input`), media: `tests/issue20_sheets.sh` -> `shots/issue20/`, web: `DATAFILE=... MODE=rings DEBUGKEYS=1 node tools/wasm-test.js <url> <outdir> modes`.
+- Script globals (`Data/Game/Game.xml`): `TimeFlash.GameMode/RingCost/ModernRun/PostRun/PostMin/PostLate/RingsFuture` (pushed by the engine on
+  every load and mode switch), `Buttons`, `Select`, `Armed`, `Cost`, `Credits`, `Spend`, `Flash`, `FlashDir`, `Controls`.
+- Harness: input lines `<frame> tfpast|tfpresent|tffuture down|up` press X / Y / B through their configured keys, `<frame> tfset
+  soundtrack|spindash|tspeed <n>` makes the live settings change the Android / web pages make; trace columns 24-29
+  `tfsel tfarmed tfcredits tfflash soundtrack origctl`; `RSDK_SFX_LOG=1` logs every sound effect (`TF: sfx frame=N id=25 Tired` = refused). `tools/play.sh` takes `TF_MODE=ini`
+  / `DEBUG_SWAP=ini` to let settings.ini decide. Tests: `tests/check_modes.sh` (inputs `tests/md_*.input`), media: `tests/issue27_sheets.sh` -> `shots/issue27/` (Modern TIME posts vs Classic, HUD per mode; the older `tests/issue20_sheets.sh` shows the 0.1 selector), web: `DATAFILE=... MODE=rings DEBUGKEYS=1 node tools/wasm-test.js <url> <outdir> modes`.
+
+### Game settings (issue #28): spindash style, soundtrack, transition speed
+| Setting | Values (shipped default first) | Where | Live |
+|---|---|---|---|
+| `[Game] OriginalControls` | `0` Modern (Sonic 2 style), `1` Classic (Sega CD), `-1` the save decides | ini, Android settings "Spindash", web "Spindash" | yes: `TF_SetSpindash` sets `Options.OriginalControls` and the save RAM byte, and the player script re-binds `ActionSpindash` / `ActionPeelout` and the camera style at once (`TimeFlash.Controls`) |
+| `[Game] Soundtrack` | `jp` (JP/EU), `us`, `save` | ini, Android settings, web "Soundtrack"; env `RSDK_SOUNDTRACK` | yes, see below |
+| `[TimeFlash] TransitionSpeed` | `normal` (TransitionFrames, 40 = 0.67 s), `slow` (x2 = 1.33 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
+
+- **Spindash default: Modern (Sonic 2 style).** It is what 0.1, the web build and the native packages already shipped (no surprise change for
+  anyone who played them), it is the 2011 remaster's own default for a new save (`SaveRAM[35] = 0` in the options menu scripts), and it suits the
+  touch pad (tap jump to rev, no precise hold timing); Classic is one switch away for purists. Both styles are the game's own code
+  (`Player_Action_Spindash_S2` / `_CD`); Classic also turns on the original's air speed cap (`PlayerObject.txt`). The test trace shows the
+  difference (`tests/check_modes.sh`, same input: ground speed right after the release differs).
+- **Soundtrack default: JP/EU**, the original score. The setting is applied like `OriginalControls`: at start into the global and save RAM byte 38
+  (which `Title/Sega.txt` copies back), and on every stage load, so the title cards (`TitleCards/R*_TitleCard.txt`) pick the JP/ or US/ track of
+  each period, also on a time travel (the swap runs the title card's startup; the music sync of #7 then crossfades into it). `save` leaves it to
+  the save file / in-game menu. **Live switch** (`TF_SetSoundtrack`, Android settings, web, harness `tfset soundtrack`): the loaded track names
+  are swapped JP <-> US, the loop point of the other version is read from the same title card scripts (`Audio.cpp` `TF_OstScan`, parsed once
+  from the mod's text scripts), and a playing stage track restarts in the other version with the usual crossfade (a different arrangement, so
+  from the start; jingles keep playing and end into the new track). The Past tracks are the same in both. After a live switch the first swaps
+  read the new oggs from the data file instead of the per-act memory cache (a few ms).
+- **Transition speed** only stretches the picture: every style is driven by `frame / frames` (tiles / sweep flip thresholds and flashes, rip and
+  radial edges, blinds, dither), wind's flight time is a fixed share of the duration and its dust streaks scale with it. The level switch is
+  still instant, so the gameplay trace is identical at every speed (checked for all 7 styles at slow and slower).
+
 - Known gaps: the mode switch takes effect immediately, but per-period snapshots are only built at the next act start when TimeFlash was fully off
   before (switching away from `debug` without keys: the first warps reload, about 55 ms); the HUD sign is drawn for Sonic's standard HUD (the mobile
   HUD has the same code, not tested); Tails / 2P not special-cased; no in-game options menu entry yet (F5 / settings.ini / web only); Mission/Origins
@@ -344,7 +384,7 @@ skipped), and the Plus code is off. Output (plain static files):
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, GameMode=rings, DebugKeys on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad LB / RB / Y) pick Past / Future and time travel in the Rings, Free and Modern modes, 5 (or the Mode button) next play mode, F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into) and "Mode" dropdowns and a "Debug keys" checkbox next to Play, and a "Restart at level" button.
+- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
@@ -364,14 +404,14 @@ the mod, and no game data (users add their own `Data.rsdk`). `tools/native/verif
 under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).
 
 ## Android app (issue #24)
-`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.1.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
+`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.2.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
 (`SDLActivity`) + this engine with the software renderer, like the web build; the Java shell is modelled on the sister app sonicmania-mobile
 (launcher + data import, gear settings, portrait panel). **No game data in the APK**: the first start asks for your own `Data.rsdk` (system file
 picker) and copies it into `Android/data/dev.awkto.timeflash/files/game/` once. That folder also holds `settings.ini`, the saves and `mods/TimeFlash`
 (copied from the APK whenever the APK changes).
 
 Build (on a droplet, not on pro): `tools/build-android.sh --setup` once (JDK 17, cmdline-tools, SDK 34, build-tools 34, NDK 26.3, cmake 3.22), then
-`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.1.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
+`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.2.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
 sources into `engine/dependencies/android/` and SDL's Java glue into `android/app/src/main/java/org/libsdl/app/` (both gitignored, unmodified),
 stages `settings.ini` + the mod into `android/app/src/main/assets/game/`, and refuses to build if any game data ended up there.
 **Signing**: release key `pro:~/sessions/sonid-cd-flash/keys/timeflash-release.jks` (PKCS12, alias `timeflash`); the keystore (base64) and its
@@ -380,35 +420,39 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
 
 - **Front screen** (`FrontActivity`): Mode (Rings / Free / Modern / Classic), Transition (sweep default, tiles, wind, rip, radial, dither, blinds,
   instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
-  `TransitionStyle`, `StartStage` and `ScreenWidth` into `settings.ini` (`GameFiles.java`; in-game volumes / language / spindash style carry over).
+  `TransitionStyle`, `StartStage`, `ScreenWidth` and the settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`) into `settings.ini` (`GameFiles.java`; in-game volumes / language carry over).
   It is plain Android so it can shrink to data import + device settings if in-engine menus replace it (#25).
 - **Screen**: portrait by default and fixed: the game is **320x240 (4:3)** on top, the controls below. 4:3 rather than 424x240 because in portrait
   the width is the limit: 320 px across a 1080 px phone is a 3.4x scale, against 2.5x at 424, so sprites are a third bigger and the controls
   still get more than half the screen (the same choice as the sister app). Landscape (setting) uses 424x240, pillarboxed, controls overlaid.
   Scaling is the engine's sharp bilinear (`ScalingMode=2`). VSync is off and the engine keeps a 60 Hz schedule itself with a 1 ms sleep, so 90/120 Hz
   phones do not run the game fast (`RetroEngine.cpp`, Android branch).
-- **Buttons** (one table, `android/app/src/main/assets/controls_layout.json` `actions`: jump | travel | past | future | start | none):
+- **Buttons** (#27; one table, `android/app/src/main/assets/controls_layout.json` `actions`: jump | past | present | future | start | none).
+  The gamepad uses the same face buttons as the screen; **A is the only jump** (see Play modes: in Modern / Free / Rings B, X and Y never jump):
 
-  | On screen | Action | Gamepad | Keyboard |
-  |---|---|---|---|
-  | d-pad | move | d-pad / left stick | arrows |
-  | A | jump | A, B, X | Z, X, C |
-  | B | time travel (`KeyTravel`); in the menus also back (button B) | Y (`PadTravel=3`) | D |
-  | X | pick Past | LB (`PadPast=9`) | A |
-  | Y | pick Future | RB (`PadFuture=10`) | S |
-  | Start | pause | Start | Enter |
-  | gear | settings | Select (also the Back key) | Back |
+  | On screen | Label | Action | Gamepad | Keyboard |
+  |---|---|---|---|---|
+  | d-pad | | move | d-pad / left stick | arrows |
+  | A | JUMP | jump | A | Z, X, C |
+  | X | PAST | Past (Free) / one back (Rings) / arm back (Modern) | X (`PadPast=2`) | A |
+  | Y | PRESENT | Present (Free), unused in Rings / Modern | Y (`PadPresent=3`) | S |
+  | B | FUTURE | Future, again = other Future (Free) / one forward (Rings) / arm forward (Modern); in the menus also back (button B) | B (`PadFuture=1`) | D |
+  | Start | START | pause | Start | Enter |
+  | gear | | settings | Select (also the Back key) | Back |
 
   Multitouch, slide between face buttons, 8-way d-pad, haptics (setting). The held actions go to the engine as a bitmask
   (`GameActivity.nativeSetTouchPad` -> `engine/RSDKv3/TFAndroid.cpp`, `TF_TOUCH_*`), merged into `ProcessInput` with the keyboard / gamepad state
-  (so pressing anything on the pad also counts as "press any button"). Only the presentation stage list (title, menus) treats the travel button
-  as B.
+  (so pressing anything on the pad also counts as "press any button"). Only the presentation stage list (title, menus) treats the on-screen B
+  as button B. The front screen and the settings page show the same button help.
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
-- **Settings** (gear, Back key, gamepad Select): mode and transition (applied live when you return to the game: `nativeSetGameMode` /
-  `nativeSetTransition`, queued in atomics and applied on the engine thread at the next frame, with the usual on-screen notice), orientation
-  (on the next start; "Restart game now"), on-screen controls auto/on/off, haptics, landscape overlay opacity, re-import Data.rsdk, the game
+- **Settings** (gear, Back key, gamepad Select): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**
+  (JP / US) (#28; applied live when you return to the game: `nativeSetGameMode` / `nativeSetTransition` / `nativeSetTransitionSpeed` /
+  `nativeSetSpindash` / `nativeSetSoundtrack`, queued in atomics and applied on the engine thread at the next frame, with an on-screen notice;
+  also written into settings.ini at every start), orientation (on the next start; "Restart game now"), **Full screen** (#28, default on:
+  immersive, system bars hidden, SDL's own fullscreen style; off: the status and navigation bars stay and the game and the controls are laid
+  out between them; written as `[Window] FullScreen` at start and switched live with `SDLActivity.setWindowStyle`), on-screen controls auto/on/off, haptics, landscape overlay opacity, re-import Data.rsdk, the game
   folder path. Opening it pauses the game (the engine's focus pause). "Quit to front screen" ends the game.
 - The scripts see a **standard (PC) device** (`TF_ANDROID_STANDARD`, `RetroEngine.hpp`: `Engine.DeviceType` standard, platform id Windows,
   `Platform=0`), so the menus are the PC ones and the game draws no touch pad of its own; this is the setup the native and web builds are tested with.

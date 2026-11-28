@@ -1,0 +1,25 @@
+# Free mode (#21, #27), R11A flat stretch: X Past, Y Present, B Future (Good first, then B toggles Good <-> Bad), no cost.
+# The period you are in = tired. A held button is one press; two buttons in the same frame: X before Y before B.
+200 right down
+300 teleport 4806 236 398893
+302 pvalue 0 25
+305 tfpresent down
+306 tfpresent up
+310 tfpast down
+311 tfpast up
+318 tfpast down
+319 tfpast up
+326 tfpresent down
+327 tfpresent up
+342 tffuture down
+343 tffuture up
+358 tffuture down
+359 tffuture up
+374 tffuture down
+375 tffuture up
+390 tfpast down
+391 tfpast up
+406 tfpresent down
+406 tffuture down
+430 tfpresent up
+430 tffuture up

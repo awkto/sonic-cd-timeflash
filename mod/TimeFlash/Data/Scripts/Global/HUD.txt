@@ -231,37 +231,41 @@ function HUD_DrawStandard
 	end if
 #endplatform
 	
-	// TimeFlash play modes (#20-#23): the player's Past/Future selection uses the time post sign. Translucent while it is only
-	// a pick (Modern: not armed yet, Rings: fewer rings than the cost), solid when Free / Rings can travel. An armed Modern warp
-	// is a Warp.Destination like a vanilla post and flickers as soon as it charges (posts: from Warp.Timer 100). Modern with
-	// credits and no pick: the sign alternates Past / Future every second. Modern: "x N" time post credits after the sign.
+	// TimeFlash play modes (#20-#23, #27), with the time post sign next to the lives. Free / Rings: no selector any more; right
+	// after a travel the sign of the way you went (Past = back, Future = forward) flashes for about a second. Modern: an armed
+	// warp is a Warp.Destination like a vanilla post (solid, flickers as soon as it charges; posts: from Warp.Timer 100); with
+	// credits and nothing armed a faint sign alternates Past / Future every second; "x N" time post credits after the sign.
 	TempValue3 = 100
 	if TimeFlash.Armed == 1
 		TempValue3 = 1
 	end if
 	if TimeFlash.GameMode >= 2
 		if Warp.Destination == WARPDEST_NONE
-			TempValue0 = TimeFlash.Select
-			if TempValue0 == 0
-				if TimeFlash.GameMode == 2
-					if TimeFlash.Credits > 0
-						TempValue0 = Stage.Seconds
-						TempValue0 &= 1
-						TempValue0 += 1
+			TempValue0 = 0
+			TempValue2 = false
+			if TimeFlash.GameMode == 2
+				if TimeFlash.Credits > 0
+					TempValue0 = Stage.Seconds
+					TempValue0 &= 1
+					TempValue0 += 1
+					TempValue2 = true
+				end if
+			else
+				if TimeFlash.Flash > 0
+					// solid, blinking over the last 24 frames
+					TempValue0 = TimeFlash.FlashDir
+					if TimeFlash.Flash < 24
+						TempValue2 = TimeFlash.Flash
+						TempValue2 &= 4
+						if TempValue2 != 0
+							TempValue0 = 0
+						end if
+						TempValue2 = false
 					end if
 				end if
 			end if
 			if TempValue0 > 0
 				TempValue0 += 14
-				TempValue2 = true
-				if TimeFlash.GameMode == 3
-					TempValue2 = false
-				end if
-				if TimeFlash.GameMode == 4
-					if Player.Rings >= TimeFlash.RingCost
-						TempValue2 = false
-					end if
-				end if
 				if TempValue2 == true
 					Object.InkEffect = INK_ALPHA
 					Object.Alpha = 112
@@ -410,10 +414,10 @@ function HUD_DrawMobile
 		TempValue1 -= 8
 	end if
 	
-	// TimeFlash play modes (#20-#23): the player's Past/Future selection uses the time post sign. Translucent while it is only
-	// a pick (Modern: not armed yet, Rings: fewer rings than the cost), solid when Free / Rings can travel. An armed Modern warp
-	// is a Warp.Destination like a vanilla post and flickers as soon as it charges (posts: from Warp.Timer 100). Modern with
-	// credits and no pick: the sign alternates Past / Future every second. Modern: "x N" time post credits after the sign.
+	// TimeFlash play modes (#20-#23, #27), with the time post sign next to the lives. Free / Rings: no selector any more; right
+	// after a travel the sign of the way you went (Past = back, Future = forward) flashes for about a second. Modern: an armed
+	// warp is a Warp.Destination like a vanilla post (solid, flickers as soon as it charges; posts: from Warp.Timer 100); with
+	// credits and nothing armed a faint sign alternates Past / Future every second; "x N" time post credits after the sign.
 	TempValue3 = 100
 	if TimeFlash.Armed == 1
 		TempValue3 = 1
@@ -422,27 +426,31 @@ function HUD_DrawMobile
 		TempValue4 = TempValue1
 		TempValue4 -= 79
 		if Warp.Destination == WARPDEST_NONE
-			TempValue0 = TimeFlash.Select
-			if TempValue0 == 0
-				if TimeFlash.GameMode == 2
-					if TimeFlash.Credits > 0
-						TempValue0 = Stage.Seconds
-						TempValue0 &= 1
-						TempValue0 += 1
+			TempValue0 = 0
+			TempValue2 = false
+			if TimeFlash.GameMode == 2
+				if TimeFlash.Credits > 0
+					TempValue0 = Stage.Seconds
+					TempValue0 &= 1
+					TempValue0 += 1
+					TempValue2 = true
+				end if
+			else
+				if TimeFlash.Flash > 0
+					// solid, blinking over the last 24 frames
+					TempValue0 = TimeFlash.FlashDir
+					if TimeFlash.Flash < 24
+						TempValue2 = TimeFlash.Flash
+						TempValue2 &= 4
+						if TempValue2 != 0
+							TempValue0 = 0
+						end if
+						TempValue2 = false
 					end if
 				end if
 			end if
 			if TempValue0 > 0
 				TempValue0 += 14
-				TempValue2 = true
-				if TimeFlash.GameMode == 3
-					TempValue2 = false
-				end if
-				if TimeFlash.GameMode == 4
-					if Player.Rings >= TimeFlash.RingCost
-						TempValue2 = false
-					end if
-				end if
 				if TempValue2 == true
 					Object.InkEffect = INK_ALPHA
 					Object.Alpha = 112

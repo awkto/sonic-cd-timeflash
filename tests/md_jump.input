@@ -1,0 +1,4 @@
+# #27 jump conflict: standing at the R11A start, the Future button is remapped onto the X key (KeyFuture=27, RSDK button B = jump).
+# In Free it travels and Sonic does not jump; in Classic the same key is a normal jump.
+260 tffuture down
+266 tffuture up

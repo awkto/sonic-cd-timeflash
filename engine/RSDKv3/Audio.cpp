@@ -2,6 +2,7 @@
 #include <cmath>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 int globalSFXCount = 0;
 int stageSFXCount  = 0;
@@ -1093,6 +1094,100 @@ void TF_MusicSwapCommit()
                tfCurFile, track, playing ? "not the stage track" : "nothing was playing", tfLast.loadMs, audioFrame);
     fflush(stdout);
     UnlockAudioDevice();
+}
+#endif
+
+#if !RETRO_USE_ORIGINAL_CODE
+// ---- live soundtrack switch (#28) ----
+// The stage music is picked by the zone title card scripts (JP/... or US/... for the Present and the Futures, the Past is shared)
+// when a stage loads, together with each track's loop point. To switch while an act is running, the loaded track names are
+// swapped JP <-> US and the loop point of the other version is looked up in the same scripts (read once from the mod's text
+// scripts, the files the engine itself parses), then the stage track restarts in the new version. Jingles keep playing; they
+// end into the new stage track.
+struct TFOstTrack {
+    char name[0x40]; // relative to Data/Music/
+    int loop;        // the script's third SetMusicTrack argument: 0 no loop, 1 loop from the start, > 1 loop point
+};
+static std::vector<TFOstTrack> tfOst;
+static bool tfOstScanned = false;
+
+static void TF_OstScan()
+{
+    tfOstScanned = true;
+    static const char *files[] = { "TitleCards/R1_TitleCard.txt", "TitleCards/R2_TitleCard.txt", "TitleCards/R3_TitleCard.txt",
+                                   "TitleCards/R4_TitleCard.txt", "TitleCards/R5_TitleCard.txt", "TitleCards/R6_TitleCard.txt",
+                                   "TitleCards/R7_TitleCard.txt", "TitleCards/R8_TitleCard.txt", "TitleCards/R9_TitleCard.txt",
+                                   "Global/StageSetup.txt",       "Global/ActFinish.txt",        "R7/Eggman.txt" };
+    for (const char *f : files) {
+        char path[0x80];
+        snprintf(path, sizeof(path), "Data/Scripts/%s", f);
+        FileInfo info;
+        if (!LoadFile(path, &info))
+            continue;
+        size_t n  = info.vFileSize;
+        char *buf = (char *)malloc(n + 1);
+        if (!buf) {
+            CloseFile();
+            continue;
+        }
+        FileRead(buf, (int)n);
+        CloseFile();
+        buf[n]  = 0;
+        char *p = buf;
+        while ((p = strstr(p, "SetMusicTrack(\""))) {
+            p += 15;
+            char *q = strchr(p, '"');
+            if (!q)
+                break;
+            // SetMusicTrack("file", track, loop): the track is often an alias (TRACK_BOSS), the loop is a number
+            int loop = 0;
+            const char *c1 = strchr(q + 1, ','), *c2 = c1 ? strchr(c1 + 1, ',') : NULL, *eol = strchr(q + 1, '\n');
+            if (q - p < 0x3F && c2 && (!eol || c2 < eol) && sscanf(c2 + 1, " %d", &loop) == 1) {
+                TFOstTrack t;
+                memcpy(t.name, p, q - p);
+                t.name[q - p] = 0;
+                t.loop        = loop;
+                tfOst.push_back(t);
+            }
+            p = q + 1;
+        }
+        free(buf);
+    }
+    printf("TF: soundtrack table: %d tracks from the title card scripts\n", (int)tfOst.size());
+}
+
+void TF_MusicSoundtrackSwap(int st)
+{
+    if (!tfOstScanned)
+        TF_OstScan();
+    const char *want = st ? "US/" : "JP/", *other = st ? "JP/" : "US/";
+    int changed = 0;
+    LockAudioDevice();
+    for (int i = 0; i < TRACK_COUNT; ++i) {
+        TrackInfo &t = musicTracks[i];
+        if (strncmp(t.fileName, "Data/Music/", 11) || strncmp(t.fileName + 11, other, 3))
+            continue;
+        char name[0x40];
+        snprintf(name, sizeof(name), "%s%s", want, t.fileName + 14);
+        int loop = -1;
+        for (auto &o : tfOst)
+            if (!strcasecmp(o.name, name))
+                loop = o.loop;
+        if (loop < 0)
+            continue; // no such version: keep the track
+        snprintf(t.fileName, sizeof(t.fileName), "Data/Music/%s", name);
+        t.trackLoop = loop > 0;
+        t.loopPoint = loop > 1 ? loop : 0;
+        ++changed;
+    }
+    bool restart = audioEnabled && trackID == 0 && musicStatus == MUSIC_PLAYING && strcmp(tfCurFile, musicTracks[0].fileName)
+                   && musicTracks[0].fileName[11];
+    if (restart)
+        tfXfWant = tfMusicSync == TF_MUSIC_CROSSFADE; // a short fade instead of a hard cut (a different arrangement: from the start)
+    UnlockAudioDevice();
+    printf("TF: soundtrack switch to %s: %d track(s) renamed, stage track %s\n", st ? "US" : "JP", changed, restart ? musicTracks[0].fileName : "(not playing, unchanged)");
+    if (restart)
+        PlayMusic(0);
 }
 #endif
 

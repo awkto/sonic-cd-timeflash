@@ -1,0 +1,11 @@
+# Rings mode (#27): B from the Present = the vanilla Good/Bad rule (Bad Future unless the Past machine is destroyed), 50 rings;
+# B in a Future: nothing after it (tired); X from the Future = back to the Present.
+200 right down
+300 teleport 4806 236 398893
+302 pvalue 0 50
+310 tffuture down
+311 tffuture up
+326 tffuture down
+327 tffuture up
+342 tfpast down
+343 tfpast up

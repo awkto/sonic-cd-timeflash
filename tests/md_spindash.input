@@ -1,0 +1,9 @@
+# #28 spindash style: standing at the R11A start: hold down, press jump three times (Sonic 2 style revs), release down
+250 down down
+256 a down
+258 a up
+262 a down
+264 a up
+268 a down
+270 a up
+290 down up
