@@ -217,6 +217,54 @@ void TF_MusicService()
     }
 }
 
+// ---- audio watchdog (#29), log only ----
+// Every LockAudioDevice() runs on the main thread, and no frame starts inside one, so a non-zero depth here is a leaked lock:
+// the audio callback can never take the device mutex again (silence while the game runs on). The callback also bumps a
+// heartbeat; when the device should be playing and no callback has run for TF_AUDIO_STALL_MS of frames that did run, that is
+// logged as an audio stall (also catches a device that stopped or a callback stuck inside the mixer). Frames that come after a
+// long gap (app in the background, Android blocks the engine thread on pause) restart the measurement. Nothing is reported
+// before the first callback (a browser starts audio only after the first click).
+int tfAudioLockDepth = 0;
+static SDL_atomic_t tfCbCount;   // callbacks started
+static SDL_atomic_t tfCbBusy;    // 1 while the callback runs
+#define TF_AUDIO_STALL_MS (1000)
+
+void TF_AudioWatch()
+{
+    static int lastDepth = 0, lastCb = -1;
+    static Uint32 lastCbTicks = 0, lastFrameTicks = 0;
+    static bool stalled = false;
+    if (tfAudioLockDepth != lastDepth) {
+        if (tfAudioLockDepth)
+            printf("TF: audio lock leak: depth %d at the start of a frame (an audio lock was not released; the audio callback is blocked)\n",
+                   tfAudioLockDepth);
+        lastDepth = tfAudioLockDepth;
+    }
+    if (!audioEnabled)
+        return;
+    Uint32 now = SDL_GetTicks();
+    int cb     = SDL_AtomicGet(&tfCbCount);
+    bool gap   = lastFrameTicks && now - lastFrameTicks > 500;
+    lastFrameTicks = now;
+    if (cb != lastCb || lastCb < 0 || gap) {
+        if (stalled && cb != lastCb)
+            printf("TF: audio resumed after %u ms without a callback\n", now - lastCbTicks);
+        if (cb != lastCb || gap)
+            stalled = false;
+        lastCb      = cb;
+        lastCbTicks = now;
+        return;
+    }
+#if RETRO_USING_SDL2
+    if (!stalled && cb > 0 && now - lastCbTicks > TF_AUDIO_STALL_MS && SDL_GetAudioDeviceStatus(audioDevice) == SDL_AUDIO_PLAYING) {
+        stalled = true;
+        printf("TF: audio stall: no audio callback for %u ms (lock depth %d, callback %s, %d callbacks so far, driver %s)\n", now - lastCbTicks,
+               tfAudioLockDepth, SDL_AtomicGet(&tfCbBusy) ? "stuck inside the mixer" : "not called", cb, SDL_GetCurrentAudioDriver());
+        fflush(stdout);
+    }
+#endif
+}
+
 void TF_AudioDumpClose()
 {
     if (tfDump) {
@@ -574,6 +622,14 @@ void ProcessMusicStream(Sint32 *stream, size_t bytes_wanted)
 void ProcessAudioPlayback(void *userdata, Uint8 *stream, int len)
 {
     (void)userdata; // Unused
+
+#if !RETRO_USE_ORIGINAL_CODE
+    SDL_AtomicIncRef(&tfCbCount);
+    SDL_AtomicSet(&tfCbBusy, 1);
+    struct BusyEnd {
+        ~BusyEnd() { SDL_AtomicSet(&tfCbBusy, 0); }
+    } busyEnd;
+#endif
 
     if (!audioEnabled)
         return;
@@ -1055,7 +1111,7 @@ void TF_MusicSwapCommit()
     if (track < 0 || tfMusicSync == TF_MUSIC_RESTART)
         return;
     double t0 = MusNowMs();
-    LockAudioDevice();
+    AudioLock lock;
     bool playing = audioEnabled && (musicStatus == MUSIC_PLAYING || musicStatus == MUSIC_PAUSED) && streamInfoPtr && streamInfoPtr->loaded
                    && streamFilePtr && streamFilePtr->buffer;
     char oldFile[0x40];
@@ -1070,12 +1126,10 @@ void TF_MusicSwapCommit()
         tfJingleSwap = true;
         printf("TF: music swap: jingle track %d (%s) at %.0f ms keeps playing, requested track %d ignored; stage track resumes in the new period after it audio_frame=%lld\n",
                oldTrack, oldFile, oldSec * 1000.0, track, audioFrame);
-        UnlockAudioDevice();
         return;
     }
     if (playing && track == 0 && !strcmp(oldFile, musicTracks[0].fileName)) {
         printf("TF: music swap: same file %s keeps playing at %.0f ms\n", oldFile, oldSec * 1000.0);
-        UnlockAudioDevice();
         return;
     }
     if (playing && track == 0 && haveOld) {
@@ -1093,7 +1147,6 @@ void TF_MusicSwapCommit()
         printf("TF: music swap: old=%s track %d -> new=%s track %d (no sync: %s) load=%.3f ms audio_frame=%lld\n", playing ? oldFile : "(none)", oldTrack,
                tfCurFile, track, playing ? "not the stage track" : "nothing was playing", tfLast.loadMs, audioFrame);
     fflush(stdout);
-    UnlockAudioDevice();
 }
 #endif
 
@@ -1252,17 +1305,22 @@ void LoadSfx(char *filePath, byte sfxID)
         UnlockAudioDevice();
     }
 }
+#if !RETRO_USE_ORIGINAL_CODE
+// test aid: RSDK_SFX_LOG=1 prints every sound effect that starts (e.g. the "tired" refusal sound of a time travel)
+static bool TF_SfxLog()
+{
+    static int log = -1;
+    if (log < 0)
+        log = getenv("RSDK_SFX_LOG") && atoi(getenv("RSDK_SFX_LOG"));
+    return log;
+}
+#endif
 void PlaySfx(int sfx, bool loop)
 {
 #if !RETRO_USE_ORIGINAL_CODE
-    {
-        // test aid: RSDK_SFX_LOG=1 prints every sound effect that starts (e.g. the "tired" refusal sound of a time travel)
-        static int log = -1;
-        if (log < 0)
-            log = getenv("RSDK_SFX_LOG") && atoi(getenv("RSDK_SFX_LOG"));
-        if (log && sfx >= 0 && sfx < SFX_COUNT)
-            printf("TF: sfx frame=%d id=%d %s\n", thFrame, sfx, sfxList[sfx].name);
-    }
+    if (TF_SfxLog() && sfx >= 0 && sfx < SFX_COUNT)
+        printf("TF: sfx frame=%d id=%d %s %d ms%s\n", thFrame, sfx, sfxList[sfx].name,
+               audioDeviceFormat.freq ? (int)(sfxList[sfx].length / 2 * 1000LL / audioDeviceFormat.freq) : 0, loop ? " loop" : "");
 #endif
     LockAudioDevice();
     int sfxChannelID = nextChannelPos++;
@@ -1285,7 +1343,8 @@ void PlaySfx(int sfx, bool loop)
 }
 void SetSfxAttributes(int sfx, int loopCount, sbyte pan)
 {
-    LockAudioDevice();
+    // #29: scoped, the "wasn't found" return below (all four channels busy with other sounds) used to leave the device locked
+    AudioLock lock;
     int sfxChannel = -1;
     for (int i = 0; i < CHANNEL_COUNT; ++i) {
         if (sfxChannels[i].sfxID == sfx || sfxChannels[i].sfxID == -1) {
@@ -1293,6 +1352,11 @@ void SetSfxAttributes(int sfx, int loopCount, sbyte pan)
             break;
         }
     }
+#if !RETRO_USE_ORIGINAL_CODE
+    if (TF_SfxLog() && sfx >= 0 && sfx < SFX_COUNT)
+        printf("TF: sfx attr frame=%d id=%d %s pan=%d channel=%d (channels: %d %d %d %d)\n", thFrame, sfx, sfxList[sfx].name, pan, sfxChannel,
+               sfxChannels[0].sfxID, sfxChannels[1].sfxID, sfxChannels[2].sfxID, sfxChannels[3].sfxID);
+#endif
     if (sfxChannel == -1)
         return; // wasn't found
 
@@ -1303,5 +1367,4 @@ void SetSfxAttributes(int sfx, int loopCount, sbyte pan)
     sfxInfo->loopSFX      = loopCount == -1 ? sfxInfo->loopSFX : loopCount;
     sfxInfo->pan          = pan;
     sfxInfo->sfxID        = sfx;
-    UnlockAudioDevice();
 }

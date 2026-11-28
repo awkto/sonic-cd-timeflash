@@ -197,6 +197,16 @@ runs on every swap (not measured on the droplet, which has no GPU). Music contin
   like the main one) and advances the fade counter; the main thread frees the faded-out stream (`TF_MusicService`, once per frame). No threads are created, the web build runs the same code.
   Note: `LockAudioDevice()` used `SDL_LockAudio()`, which does nothing for a device opened with `SDL_OpenAudioDevice()` (a stage load could race the callback, and the swap's
   `MUSIC_LOADING` state produced up to 46 ms of silence); it now locks the real device.
+- Audio lock leak (issue #29): with the real lock, an old upstream early return in `SetSfxAttributes` (the ring sound, when all four sound channels hold other
+  sounds) left the device locked. The lock is a recursive mutex, so the game ran on while the audio callback blocked for good (no music, no sound effects) and the
+  engine hung at exit. `SetSfxAttributes` and `TF_MusicSwapCommit` now use the scoped `AudioLock`. Safety net, log only: `TF_AudioWatch()` (once per frame) counts the
+  lock depth and the callbacks and prints `TF: audio lock leak: depth N ...` (a lock still held at the start of a frame) and `TF: audio stall: no audio callback for N ms
+  (lock depth N, callback not called|stuck inside the mixer, ...)` when the device should be playing but the callback has not run for 1 s of running frames (a long frame
+  gap, e.g. the app in the background, restarts the measurement), then `TF: audio resumed after N ms`. On Android: `adb logcat -s TimeFlashEngine | grep "TF: audio"`.
+  `RSDK_SFX_LOG=1` also logs `TF: sfx attr frame=N id=.. channel=c (channels: ...)` (channel -1 = no free channel). Harness lines `<frame> sfx <id> [loop]` (PlaySfx)
+  and `<frame> audiolock` / `<frame> audiounlock` (test aids). `tests/check_audio_stall.sh`: a static check (no `return` while a `LockAudioDevice()` is held), the
+  four-busy-channels ring pickup (`tests/audio_lock_leak.input`), the watchdog itself, and random Free-mode soaks (`tests/audio_soak.py`: rapid X/Y/B with refusals,
+  pause, live soundtrack switch, jingle) that must produce as many seconds of mixed audio as they play.
 - Cost: `ov_open` + `ov_pcm_seek` on the in-memory ogg is about 0.6-1.0 ms (seek) and 0.8-1.2 ms for the whole music swap on the 2 vCPU droplet; it is logged on every swap:
   `TF: music swap: old=... pos=... ms -> new=... pos=... ms ... seek=0.7 ms load=... audio_frame=...`.
 - Audio verification, no sound card needed: `RSDK_AUDIO_DUMP=out.wav` writes the final mixed output (SDL dummy driver, run with `PACE=60`), `RSDK_SFX_MUTE=1` leaves only
@@ -260,7 +270,7 @@ Now the `classic` play mode (see "Play modes" above); the rest of the modes reus
   fast enough. Either way the "tired" sound plays and he tries again after another `RunFrames` of running.
 - The music restarts at the warp for now (#7).
 - Test aids in the harness (input file lines): `<frame> teleport <x> <y> [speed]` (also snaps the camera), `<frame> global <name> <value>`,
-  `<frame> pvalue <n> <value>` (Player.ValueN), `<frame> music <track>` (PlayMusic); `RSDK_OBJ_LIST=<text>` lists matching objects at load, `RSDK_WATCH_ENT=<n>` prints an entity per frame.
+  `<frame> pvalue <n> <value>` (Player.ValueN), `<frame> music <track>` (PlayMusic), `<frame> sfx <id> [loop]` (PlaySfx); `RSDK_OBJ_LIST=<text>` lists matching objects at load, `RSDK_WATCH_ENT=<n>` prints an entity per frame.
   The trace has the extra columns `wtimer wdest ssh inv top`, and `rings` is now `Player.Value0` of the player entity.
 - Tests: `tests/check_gameplay_warp.sh` (inputs `tests/gw_*.input`): flat-ground warp with identical X velocity and Y, the first Past post of R11A
   (natural run at RunFrames=100, vanilla 204), Future post to Bad / Good Future, carry-over, refused swap, Mode keys, Mode=debug cutscene, DashOnly.

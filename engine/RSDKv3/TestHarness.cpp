@@ -29,6 +29,8 @@ struct THEvent {
     int gval;
     bool isGlobal;
     bool isMusic; // `<frame> music <track>`: PlayMusic(track), e.g. 2 = invincibility jingle (test aid)
+    bool isSfx;   // `<frame> sfx <id> [loop]`: PlaySfx(id, loop), e.g. to fill the four sound channels (test aid, #29)
+    int audioLock; // `<frame> audiolock` / `<frame> audiounlock`: takes / releases the audio device lock (+1 / -1), to test the #29 watchdog
     bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
     bool isObjs;   // `<frame> objs <name> [x1 x2]`: lists the live entities whose type name contains <name> (x in x1..x2 px; * = all)
     bool isGPrint; // `<frame> gprint <name>`: prints a script global
@@ -137,6 +139,24 @@ void TH_Init()
                     if (line[0] != '#' && sscanf(line, "%d music %d", &frame, &mt) == 2) {
                         THEvent t = {};
                         t.frame = frame; t.button = -1; t.isMusic = true; t.tx = mt;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    char al[16];
+                    if (line[0] != '#' && sscanf(line, "%d %15s", &frame, al) == 2 && (!strcmp(al, "audiolock") || !strcmp(al, "audiounlock"))) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.audioLock = strcmp(al, "audiolock") ? -1 : 1;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    int sid, sl = 0;
+                    if (line[0] != '#' && sscanf(line, "%d sfx %d %d", &frame, &sid, &sl) >= 2) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isSfx = true; t.tx = sid; t.gval = sl;
                         thEvents.push_back(t);
                         continue;
                     }
@@ -289,6 +309,18 @@ void TH_BeginFrame()
         else if (e.isMusic) {
             printf("TH: PlayMusic(%d)\n", e.tx);
             PlayMusic(e.tx);
+        }
+        else if (e.audioLock) {
+            printf("TH: audio%s frame=%d\n", e.audioLock > 0 ? "lock" : "unlock", thFrame);
+            if (e.audioLock > 0)
+                LockAudioDevice();
+            else
+                UnlockAudioDevice();
+        }
+        else if (e.isSfx) {
+            printf("TH: PlaySfx(%d, %d)\n", e.tx, e.gval);
+            if (e.tx >= 0 && e.tx < SFX_COUNT)
+                PlaySfx(e.tx, e.gval != 0);
         }
         else if (e.isPValue) {
             if (e.tx >= 0 && e.tx < 8)

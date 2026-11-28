@@ -1,0 +1,9 @@
+# Issue #29: all four sound channels busy with other sounds when a ring is picked up. The ring sound goes through
+# SetSfxAttributes, which finds no free channel; before the fix it returned without releasing the audio lock, so the audio
+# callback could never run again (music and sound effects stop for good, the game carries on).
+# R11A start: run right into the first rings (picked up from frame 330 with this input; more after 400).
+60 right down
+300 sfx 0 1
+300 sfx 25 1
+300 sfx 3 1
+300 sfx 8 1
