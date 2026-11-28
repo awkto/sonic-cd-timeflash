@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<link rel="icon" href="data:,">
+<title>TimeFlash Level Maps</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b10; color: #e8e8f0; font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }
+  #enginebox { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+  #gate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: #0b0b10; z-index: 60; }
+  #gate .card { max-width: 440px; background: #15151d; border: 1px solid #2a2a38; border-radius: 14px; padding: 20px; }
+  #gate a { color: #8c96e6; }
+  #boot { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); color: #9a9ab0; z-index: 40; }
+  .tfm select { background: #22222e; color: #e8e8f0; border: 1px solid #2a2a38; border-radius: 8px; padding: 6px 8px; font: inherit; min-height: 34px; max-width: 46vw; }
+  .tfm a.back { color: #8c96e6; text-decoration: none; font-weight: 700; padding: 0 4px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="boot">Starting&hellip;</div>
+<div id="gate"><div class="card"><h2 style="margin-top:0">No game data yet</h2>
+  <p>The map reads the <b>Data.rsdk</b> that the game page stored in this browser. Open the <a href="./">game page</a>, choose your
+  Data.rsdk once, then come back. Nothing is uploaded; the maps are drawn here from your own copy.</p></div></div>
+<div id="enginebox"><canvas id="engine"></canvas></div>
+<script src="config.js"></script>
+<script src="tfmap.js"></script>
+<script>
+// Standalone level map (#26): boots the engine hidden and muted with the Data.rsdk the game page keeps in IndexedDB, loads the
+// chosen act (its other time periods come from the per-period snapshots built at the act start) and shows it in the same map
+// view as the in-game overlay. Hash: #<stage list pos>/<x>/<y>/<zoom>.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const bootMsg = (t) => { const b = $('boot'); b.textContent = t; b.style.display = t ? '' : 'none'; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let view = null, stages = [], acts = [], busy = false;
+
+  function idbGet(k) {
+    return new Promise((res) => {
+      const r = indexedDB.open('timeflash', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('files');
+      r.onerror = () => res(undefined);
+      r.onsuccess = () => {
+        try {
+          const t = r.result.transaction('files', 'readonly'), q = t.objectStore('files').get(k);
+          q.onsuccess = () => res(q.result); q.onerror = () => res(undefined);
+        } catch (e) { res(undefined); }
+      };
+    });
+  }
+
+  let ready;
+  const runtime = new Promise((r) => (ready = r));
+  window.Module = {
+    canvas: $('engine'),
+    print: (t) => { if (/^TF: (act-start snapshots|snapshots ready)/.test(t)) console.log(t); },
+    printErr: (t) => console.warn(t),
+    onRuntimeInitialized: () => ready(),
+  };
+
+  async function boot() {
+    const s = document.createElement('script');
+    s.src = 'RSDKv3.js';
+    document.body.appendChild(s);
+    bootMsg('Loading engine…');
+    const CFG = window.TF_CONFIG || {};
+    const blob = CFG.bundled ? await fetch(CFG.dataUrl || 'Data.rsdk').then((r) => (r.ok ? r.blob() : null)).catch(() => null) : await idbGet('Data.rsdk');
+    if (!blob) { $('gate').style.display = 'flex'; bootMsg(''); return; }
+    await runtime;
+    const M = window.Module, FS = M.FS;
+    bootMsg('Opening your game data…');
+    FS.chdir('/game');
+    FS.writeFile('Data.rsdk', new Uint8Array(await blob.arrayBuffer()));
+    // boot straight into a stage, rings mode (so the act start builds every period), no debug keys
+    let ini = FS.readFile('settings.ini', { encoding: 'utf8' });
+    ini = ini.replace(/^StartStage=.*$/m, 'StartStage=R11A').replace(/^GameMode=.*$/m, 'GameMode=rings').replace(/^DebugKeys=.*$/m, 'DebugKeys=false');
+    FS.writeFile('settings.ini', ini);
+    M.callMain([]);
+    while (!M._tf_map_ready()) await sleep(50);
+    M._tf_map_mute();
+    stages = JSON.parse(M.UTF8ToString(M._tf_map_stages()));
+    // acts: folders R<zone><act><period>, one entry per zone act (all its periods are in the period switcher)
+    const seen = new Map();
+    stages.forEach(([name, folder, id], pos) => {
+      const m = /^(R\d\d)([A-D])$/.exec(folder);
+      if (!m) return;
+      if (!seen.has(m[1])) seen.set(m[1], { key: m[1], name, positions: {} });
+      seen.get(m[1]).positions[m[2]] = pos;
+    });
+    acts = [...seen.values()];
+    const want = parseHash();
+    await show(want ? want.pos : (seen.get('R11') ? seen.get('R11').positions.A : 0), want);
+  }
+
+  function actPicker(curKey) {
+    const sel = document.createElement('select');
+    sel.id = 'act';
+    for (const a of acts) {
+      const o = document.createElement('option');
+      o.value = a.key;
+      o.textContent = TFMapStageTitle(a.name, a.key + 'A');
+      sel.appendChild(o);
+    }
+    sel.value = curKey;
+    sel.onchange = () => {
+      const a = acts.find((x) => x.key === sel.value);
+      const p = a.positions.A !== undefined ? a.positions.A : a.positions.C !== undefined ? a.positions.C : Object.values(a.positions)[0];
+      show(p);
+    };
+    const back = document.createElement('a');
+    back.href = './'; back.className = 'back'; back.textContent = '◀ Game';
+    const box = document.createElement('span');
+    box.style.display = 'contents';
+    box.appendChild(back); box.appendChild(sel);
+    return box;
+  }
+
+  async function show(pos, keep) {
+    if (busy) return;
+    busy = true;
+    const M = window.Module;
+    if (view) { view.close(); view = null; }
+    const folder = stages[pos][1];
+    bootMsg(`Loading ${folder}…`);
+    const t0 = performance.now();
+    M._tf_map_load(1, pos);
+    while (!M._tf_map_status()) {
+      await sleep(30);
+      if (performance.now() - t0 > 60000) { bootMsg('Loading timed out.'); busy = false; return; }
+    }
+    const loadMs = performance.now() - t0;
+    view = new TFMapView({ M, standalone: true, extraBar: actPicker(folder.slice(0, 3)) });
+    view.perf.load = loadMs;
+    view.onView = updateHash;
+    window.__map = view;
+    await view.open();
+    if (keep && keep.cam) { Object.assign(view.cam, keep.cam); view.scheduleDraw(); }
+    if (keep && keep.pos !== pos) await view.selectPeriod(keep.pos);
+    busy = false;
+    bootMsg('');
+    updateHash();
+  }
+
+  function updateHash() {
+    if (!view || !view.period) return;
+    history.replaceState(null, '', `#${view.period.pos}/${Math.round(view.cam.x)}/${Math.round(view.cam.y)}/${view.cam.z.toFixed(3)}`);
+  }
+  function parseHash() {
+    const m = location.hash.slice(1).split('/').map(Number);
+    if (!m.length || isNaN(m[0]) || !stages[m[0]] || !/^R\d\d[A-D]$/.test(stages[m[0]][1])) return null;
+    const folder = stages[m[0]][1];
+    const act = acts.find((a) => a.key === folder.slice(0, 3));
+    // load the act's first period, then switch to the one asked for (same snapshots)
+    const first = act.positions.A !== undefined ? act.positions.A : act.positions.C;
+    const r = { pos: m[0], load: first };
+    if (m.length >= 4 && !m.some(isNaN)) r.cam = { x: m[1], y: m[2], z: m[3] };
+    return r;
+  }
+
+  addEventListener('keydown', (e) => { if (view && e.target.tagName !== 'SELECT' && view.key(e)) e.preventDefault(); });
+  window.__mapShow = (pos) => show(pos);
+  window.__mapActs = () => acts;
+  boot().catch((e) => { console.error(e); bootMsg('Failed: ' + (e.message || e)); });
+})();
+</script>
+</body>
+</html>

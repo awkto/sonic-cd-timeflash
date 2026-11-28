@@ -456,6 +456,15 @@ void RetroEngine::Run()
 
     auto runFrame = [&]() {
 #if !RETRO_USE_ORIGINAL_CODE
+        // level map (#26) open: the loop is parked, nothing runs or draws (the map reads the game state meanwhile)
+        if (tfMapPaused) {
+            TF_MapParked();
+#ifndef __EMSCRIPTEN__
+            SDL_Delay(16);
+#endif
+            return;
+        }
+        TF_MapUnparked();
         if (TH_Paced()) {
             if (TH_Pace())
                 return;
