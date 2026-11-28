@@ -90,6 +90,8 @@ public final class Prefs {
     public static String soundtrack(Context c) { return "us".equals(get(c, "soundtrack", "jp")) ? "us" : "jp"; }
     /** modern (Sonic 2 style, default) | classic (Sega CD style) */
     public static String spindash(Context c) { return "classic".equals(get(c, "spindash", "modern")) ? "classic" : "modern"; }
+    /** #42: classic (Sonic CD camera, default) | mania (Sonic Mania vertical follow) */
+    public static String camera(Context c) { return "mania".equals(get(c, "camera", "classic")) ? "mania" : "classic"; }
     /** immersive full screen (system bars hidden), default on */
     public static boolean fullscreen(Context c) { return !"false".equals(get(c, "fullscreen", "true")); }
 

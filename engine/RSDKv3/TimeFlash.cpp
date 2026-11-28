@@ -183,6 +183,7 @@ void TF_InitSettings()
     }
     TF_TransInitSettings();
     TF_MusicInitSettings();
+    TF_CameraInitSettings();
 }
 
 // Script globals the player/post scripts read. Written at the start of every stage load (the globals are initialised from
@@ -198,6 +199,7 @@ int TF_GetGlobal(const char *name)
 
 void TF_PushGlobals()
 {
+    TF_CameraStageLoad(); // #42: a normal load starts the Mania camera afresh, a swap keeps it
     struct { const char *n; int v; } g[] = {
         { "TimeFlash.Mode", tfMode },
         { "TimeFlash.GameMode", tfGameMode },
