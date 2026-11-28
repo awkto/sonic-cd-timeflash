@@ -67,6 +67,19 @@
           <option value="debug">Debug (vanilla warp cutscene)</option>
         </select></label>
         <label title="1-4 jump to Present / Past / Good Future / Bad Future at any time"><input type="checkbox" id="debugkeys"> Debug keys 1&ndash;4</label>
+        <label title="Hold down + jump. Modern: tap jump to rev (Sonic 2). Classic: the Sega CD original">Spindash <select id="spindash">
+          <option value="0">Modern (Sonic 2)</option>
+          <option value="1">Classic (Sega CD)</option>
+        </select></label>
+        <label>Soundtrack <select id="ost">
+          <option value="jp">JP / EU</option>
+          <option value="us">US</option>
+        </select></label>
+        <label title="How long the time travel transition plays (any style)">Transition speed <select id="tspeed">
+          <option value="normal">Normal</option>
+          <option value="slow">Slow</option>
+          <option value="slower">Slower</option>
+        </select></label>
         <button id="play" hidden>Play</button>
       </div>
       <button id="forget" class="link" hidden>Forget stored Data.rsdk</button>
@@ -78,7 +91,7 @@
     <button id="modebtn" class="sec" type="button" title="Next play mode (5)">Mode: rings &#9656;</button>
     <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: sweep &#9656;</button>
     <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
-    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Future &middot; <kbd>D</kbd> time travel (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
+    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
 
   <div class="legend">
@@ -89,15 +102,15 @@
         <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></td><td>Jump</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>Start / pause</td></tr>
         <tr><td><small>Moves</small></td><td><small>Hold &darr; + jump: Spin Dash &middot; hold &uarr; + jump: Super Peel Out</small></td></tr>
-        <tr><td><small>Gamepad</small></td><td><small>works if your browser sees it</small></td></tr>
+        <tr><td><small>Gamepad</small></td><td><small>works if your browser sees it: A jump, X / Y / B = Past / Present / Future (they do not jump in Rings / Free / Modern)</small></td></tr>
       </table></section>
     <section><h2>Play modes</h2>
       <table>
-        <tr><td><b>Rings</b></td><td>Pick Past (<kbd>A</kbd>) or Future (<kbd>S</kbd>), <kbd>D</kbd> travels at once for <b>10 rings</b>. Not enough rings or a bad moment (hurt, tube, ...) = tired sound, nothing paid. Time posts are scenery.</td></tr>
-        <tr><td><b>Free</b></td><td>The same, free of charge, any time.</td></tr>
-        <tr><td><b>Modern</b></td><td>Every time post you touch is <b>one credit</b> (&times;N next to the sign), for either direction. Pick Past / Future, <kbd>D</kbd> arms it (the sign goes solid), then run at top speed for 1.5 s. <kbd>D</kbd> again cancels, the other direction re-targets; the credit is only spent when you arrive.</td></tr>
+        <tr><td><b>Rings</b></td><td>One press travels for <b>10 rings</b>: <kbd>A</kbd> one period back (Present &rarr; Past, Future &rarr; Present), <kbd>D</kbd> one forward (Past &rarr; Present, Present &rarr; Future: the <b>Good</b> Future only if you destroyed the Past machine, as in the original). <kbd>S</kbd> is unused. Not enough rings or a bad moment (hurt, tube, ...) = tired sound, nothing paid. Time posts are scenery.</td></tr>
+        <tr><td><b>Free</b></td><td>One press, any time, no cost: <kbd>A</kbd> Past, <kbd>S</kbd> Present, <kbd>D</kbd> Future (the Good one first; <kbd>D</kbd> again switches Good &harr; Bad). The period you are in = tired sound.</td></tr>
+        <tr><td><b>Modern</b></td><td>Every time post you touch is <b>one credit</b> (&times;N next to the sign; the posts say TIME), for either direction. <kbd>A</kbd> / <kbd>D</kbd> arm a trip back / forward (the sign goes solid), then run at top speed for 1.5 s. The same key again cancels, the other one re-targets; the credit is only spent when you arrive.</td></tr>
         <tr><td><b>Classic</b></td><td>Vanilla Sonic CD: touch a Past / Future post, then keep running at top speed. The warp is the live in-place transition, no cutscene.</td></tr>
-        <tr><td><small>Selector</small></td><td><small>The time post sign next to the lives shows your pick: faint = picked (Rings: not enough rings), solid = ready / armed, flickering = charging. Same button again clears it. From the Past only Future works, from a Future only Past (both go back to the Present). Gamepad: LB / RB pick, Y travels.</small></td></tr>
+        <tr><td><small>HUD</small></td><td><small>Rings / Free: the time post sign next to the lives flashes the way you went (Past = back, Future = forward). Modern: solid = armed, flickering = charging. Act 3 has only the Futures: there Free <kbd>D</kbd> switches them, everything else is refused. Gamepad: X / Y / B.</small></td></tr>
         <tr><td><kbd>5</kbd></td><td>Next mode (or the Mode button / dropdown)</td></tr>
       </table></section>
     <section><h2>Debug time travel</h2>
@@ -268,6 +281,17 @@
   showDk();
   dkBox.onchange = function () { lsSet("tfDebugKeys", dkBox.checked ? "1" : "0"); showDk(); };
 
+  // ---- #28: spindash style, soundtrack, transition speed (remembered; written into settings.ini at Play, live while playing) ----
+  var sdSel = $("spindash"), ostSel = $("ost"), tsSel = $("tspeed"), TSPEEDS = ["normal", "slow", "slower"];
+  (function () {
+    var v = lsGet("tfSpindash"); sdSel.value = v === "1" ? "1" : "0";
+    v = lsGet("tfOst"); ostSel.value = v === "us" ? "us" : "jp";
+    v = lsGet("tfTSpeed"); tsSel.value = TSPEEDS.indexOf(v) >= 0 ? v : "normal";
+    sdSel.onchange = function () { lsSet("tfSpindash", sdSel.value); if (window.__tfStarted) Module.tfReq = 220 + (+sdSel.value); };
+    ostSel.onchange = function () { lsSet("tfOst", ostSel.value); if (window.__tfStarted) Module.tfReq = ostSel.value === "us" ? 211 : 210; };
+    tsSel.onchange = function () { lsSet("tfTSpeed", tsSel.value); if (window.__tfStarted) Module.tfReq = 200 + TSPEEDS.indexOf(tsSel.value); };
+  })();
+
   // stage lists: [name, stage folder, position in stage list 1]; Present for acts 1-2, Good Future for act 3 (it has no Present)
   var ZONES = [["Palmtree Panic", "R1", 0], ["Collision Chaos", "R3", 10], ["Tidal Tempest", "R4", 20], ["Quartz Quadrant", "R5", 30],
                ["Wacky Workbench", "R6", 40], ["Stardust Speedway", "R7", 50], ["Metallic Madness", "R8", 60]];
@@ -325,7 +349,9 @@
     try { // starting stage and transition from the page's choices ("?list=" / "?pos=" in the URL win over Start at)
       var ini = Module.FS.readFile("/game/settings.ini", { encoding: "utf8" });
       ini = ini.replace(/^StartStage=.*$/m, "StartStage=" + startSel.value).replace(/^TransitionStyle=.*$/m, "TransitionStyle=" + curStyle)
-               .replace(/^GameMode=.*$/m, "GameMode=" + curMode).replace(/^DebugKeys=.*$/m, "DebugKeys=" + (dkBox.checked ? "true" : "false"));
+               .replace(/^GameMode=.*$/m, "GameMode=" + curMode).replace(/^DebugKeys=.*$/m, "DebugKeys=" + (dkBox.checked ? "true" : "false"))
+               .replace(/^OriginalControls=.*$/m, "OriginalControls=" + sdSel.value).replace(/^Soundtrack=.*$/m, "Soundtrack=" + ostSel.value)
+               .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value);
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
     overlay.hidden = true; $("canvas").focus();

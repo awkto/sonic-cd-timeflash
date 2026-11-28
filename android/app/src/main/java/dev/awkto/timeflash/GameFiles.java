@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
  * - mods/TimeFlash + mods/modconfig.ini from the APK assets (copied again when the APK changes)
  * - settings.ini from the APK template (assets/game/settings.ini = tools/native/settings.native.ini with the Android
  *   values from tools/build-android.sh), with the front-screen choices (GameMode, TransitionStyle, StartStage) and the
- *   screen width for the orientation. Volumes / language / spindash style set in game are carried over.
+ *   screen width for the orientation, and the settings page's transition speed, soundtrack, spindash style and full screen.
+ *   Volumes / language set in game are carried over.
  */
 public final class GameFiles {
     private GameFiles() {}
@@ -115,7 +116,7 @@ public final class GameFiles {
         String ini = readAll(c.getAssets().open("game/settings.ini"));
         if (out.isFile()) {
             String old = readAll(new FileInputStream(out));
-            for (String k : new String[] { "BGMVolume", "SFXVolume", "Language", "OriginalControls" }) {
+            for (String k : new String[] { "BGMVolume", "SFXVolume", "Language" }) {
                 String v = getKey(old, k);
                 if (v != null && !v.isEmpty()) ini = setKey(ini, k, v);
             }
@@ -125,6 +126,11 @@ public final class GameFiles {
         set.put("TransitionStyle", Prefs.transition(c));
         set.put("StartStage", Prefs.startStage(c));
         set.put("ScreenWidth", String.valueOf(screenWidth(Prefs.portrait(c))));
+        // #28: settings page values (also applied live while the game runs, GameActivity.onResume)
+        set.put("TransitionSpeed", Prefs.transitionSpeed(c));
+        set.put("Soundtrack", Prefs.soundtrack(c));
+        set.put("OriginalControls", "classic".equals(Prefs.spindash(c)) ? "1" : "0");
+        set.put("FullScreen", Prefs.fullscreen(c) ? "true" : "false");
         for (Map.Entry<String, String> e : set.entrySet()) ini = setKey(ini, e.getKey(), e.getValue());
         File tmp = new File(out.getPath() + ".tmp");
         try (OutputStream o = new FileOutputStream(tmp)) {

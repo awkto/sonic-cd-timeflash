@@ -31,14 +31,27 @@ extern char tfGameModeCfg[0x20]; // settings.ini GameMode ("" = derive from the 
 extern int tfDebugKeysCfg;       // settings.ini DebugKeys: -1 missing (use DebugSwap), 0, 1
 extern int tfRingCost, tfRingCostCfg;
 extern int tfModernRun, tfModernRunCfg;
-// TimeFlash buttons: select Past, select Future, time travel (keyboard scancodes, gamepad buttons)
-enum { TF_BTN_PAST, TF_BTN_FUTURE, TF_BTN_TRAVEL, TF_BTN_COUNT };
+// TimeFlash buttons (#27): X = Past, Y = Present, B = Future (keyboard A / S / D). What a press does depends on the mode:
+// free = go to that period (B in a Future = the other Future), rings = X relative past / B relative future, modern = X / B arm.
+enum { TF_BTN_PAST, TF_BTN_PRESENT, TF_BTN_FUTURE, TF_BTN_COUNT };
 extern int tfKeyMap[TF_BTN_COUNT], tfPadMap[TF_BTN_COUNT];
+// Rings, Present -> Future (hidden setting RingsFutureChoice): 0 vanilla (Good only if the Past machine was destroyed),
+// 1 always Good, 2 toggle (Good first, B in a Future switches to the other one)
+extern int tfRingsFuture;
+extern char tfRingsFutureCfg[0x20];
 const char *TF_GameModeName(int mode);
 int TF_GameModeFromName(const char *name); // -1 if unknown
 void TF_SetGameMode(int mode, bool notify); // switch live (F5 / web), pushes the script globals
 void TF_CycleGameMode(int dir);             // F5 (web 5): classic -> modern -> free -> rings -> classic (debug -> classic)
-void TF_ButtonsUpdate(bool past, bool future, bool travel); // once per engine step from ProcessInput: held state -> press bits
+void TF_ButtonsUpdate(bool past, bool present, bool future); // once per engine step from ProcessInput: held state -> press bits
+bool TF_ButtonsOwnFace();                   // the TimeFlash buttons are live (modern/free/rings, in a running zone stage)
+bool TF_PadOwned(int button);               // that controller button is a TimeFlash button right now (so it does not jump)
+bool TF_KeyOwned(int scancode);             // the same for a keyboard key
+// Soundtrack (#28): [Game] Soundtrack=jp|us|save (-1 = the save file / in-game menu decides), env RSDK_SOUNDTRACK
+extern int tfSoundtrack, tfSoundtrackCfg;
+void TF_ApplySoundtrackAtStart();           // after the globals and the save RAM are loaded
+void TF_SetSoundtrack(int st);              // live (Android settings, web): switches the playing stage music too
+void TF_SetSpindash(int cd);                // live: [Game] OriginalControls 0 = Sonic 2 style, 1 = Sega CD style
 void TF_KeyLatch(int scancode);             // SDL key-down of a TimeFlash key (short taps at low fps)
 void TF_NoticeDraw();                       // short on-screen notice (mode change), SW renderer, end of DrawStageGFX
 void TF_Notice(const char *text);
@@ -135,7 +148,14 @@ struct TFDrawSet {
 extern TFDrawSet *tfDraw;
 
 extern int tfTransStyle;       // default style (settings.ini TransitionStyle, cycled with F6 / 9)
-extern int tfTransFrames;      // duration in frames (TransitionFrames)
+extern int tfTransFrames;      // duration in frames at the normal speed (TransitionFrames)
+// TransitionSpeed=normal|slow|slower (#28): scales the duration, independent of the style (env RSDK_TRANS_SPEED)
+enum { TF_TSPEED_NORMAL, TF_TSPEED_SLOW, TF_TSPEED_SLOWER, TF_TSPEED_COUNT };
+extern int tfTransSpeed;
+extern char tfTransSpeedCfg[0x20];
+const char *TF_TransSpeedName(int speed);
+void TF_TransSetSpeed(int speed, bool notify);
+int TF_TransFramesNow();       // tfTransFrames scaled by the speed
 extern bool tfTransLive;       // live dual render (TransitionLive), else frozen frame
 extern char tfTransStyleCfg[0x100]; // settings.ini values (written back unchanged)
 extern int tfTransFramesCfg;
@@ -171,14 +191,15 @@ enum {
     TF_TOUCH_RIGHT  = 1 << 3,
     TF_TOUCH_JUMP   = 1 << 4, // engine button A
     TF_TOUCH_START  = 1 << 5,
-    TF_TOUCH_PAST   = 1 << 6, // TimeFlash select Past
-    TF_TOUCH_FUTURE = 1 << 7, // TimeFlash select Future
-    TF_TOUCH_TRAVEL = 1 << 8, // TimeFlash time travel (in menus: button B / back)
+    TF_TOUCH_PAST    = 1 << 6, // TimeFlash X: Past
+    TF_TOUCH_FUTURE  = 1 << 7, // TimeFlash B: Future (in the menus: button B / back)
+    TF_TOUCH_PRESENT = 1 << 8, // TimeFlash Y: Present
 };
 void TF_TouchStep();          // start of ProcessInput: held + latched taps for this step
 int TF_TouchMask();
 bool TF_TouchHeld(int input); // INPUT_UP .. INPUT_START
-void TF_AndroidPoll();        // once per frame: apply a mode / transition picked on the settings page
+void TF_AndroidLogInit();     // Android: stdout / stderr -> logcat tag "TimeFlashEngine" (once, at start)
+void TF_AndroidPoll();        // once per frame: apply a mode / transition / speed / soundtrack / spindash picked on the settings page
 
 #endif
 #endif

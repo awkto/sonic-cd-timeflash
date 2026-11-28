@@ -30,6 +30,10 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetTouchPad(int mask);
     public static native void nativeSetGameMode(int engineMode);
     public static native void nativeSetTransition(int engineStyle);
+    public static native void nativeSetTransitionSpeed(int speed);   // #28: 0 normal, 1 slow, 2 slower
+    public static native void nativeSetSoundtrack(int soundtrack);   // #28: 0 JP, 1 US
+    public static native void nativeSetSpindash(int segaCd);         // #28: 0 Sonic 2 style, 1 Sega CD style
+    public static native void nativeSetFullscreen(int on);           // #28: 1 immersive, 0 system bars visible
 
     /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;
@@ -38,7 +42,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private boolean portrait = true;
     private TouchControlsView controls;
     private InputManager inputManager;
-    private String appliedMode, appliedTransition;
+    private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash;
+    private boolean appliedFullscreen;
 
     @Override
     protected String[] getLibraries() {
@@ -70,6 +75,10 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         GameFiles.prepare(this); // settings.ini (mode, transition, start level, width) + the mod, before the engine starts
         appliedMode = Prefs.mode(this);
         appliedTransition = Prefs.transition(this);
+        appliedSpeed = Prefs.transitionSpeed(this);
+        appliedSoundtrack = Prefs.soundtrack(this);
+        appliedSpindash = Prefs.spindash(this);
+        appliedFullscreen = Prefs.fullscreen(this); // the engine starts with [Window] FullScreen from settings.ini (GameFiles)
 
         super.onCreate(savedInstanceState);
         if (SDLActivity.mBrokenLibraries)
@@ -169,15 +178,33 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         }
         controls.reloadPrefs();
         updateControls();
-        // the settings page may have changed the play mode / transition: apply them live (TFAndroid.cpp)
-        String m = Prefs.mode(this), t = Prefs.transition(this);
+        // the settings page may have changed these: apply them live (TFAndroid.cpp, on the engine thread at the next frame)
+        String m = Prefs.mode(this), t = Prefs.transition(this), sp = Prefs.transitionSpeed(this);
+        String st = Prefs.soundtrack(this), sd = Prefs.spindash(this);
         try {
             if (!m.equals(appliedMode)) nativeSetGameMode(Prefs.modeEngineId(m));
             if (!t.equals(appliedTransition)) nativeSetTransition(Prefs.transitionEngineId(t));
+            if (!sp.equals(appliedSpeed)) nativeSetTransitionSpeed(Prefs.speedEngineId(sp));
+            if (!st.equals(appliedSoundtrack)) nativeSetSoundtrack("us".equals(st) ? 1 : 0);
+            if (!sd.equals(appliedSpindash)) nativeSetSpindash("classic".equals(sd) ? 1 : 0);
             appliedMode = m;
             appliedTransition = t;
+            appliedSpeed = sp;
+            appliedSoundtrack = st;
+            appliedSpindash = sd;
         } catch (UnsatisfiedLinkError e) {
             Log.e(TAG, "engine bridge missing", e);
+        }
+        // #28 full screen: on = immersive (SDL's own fullscreen style, system bars hidden), off = status / navigation bars stay
+        // and the game + controls are laid out between them. Switched live by the engine (SDL_SetWindowFullscreen).
+        boolean fs = Prefs.fullscreen(this);
+        if (fs != appliedFullscreen) {
+            try {
+                nativeSetFullscreen(fs ? 1 : 0); // the engine switches SDL's window style (-> SDLActivity system UI)
+            } catch (UnsatisfiedLinkError e) {
+                Log.e(TAG, "engine bridge missing", e);
+            }
+            appliedFullscreen = fs;
         }
     }
 

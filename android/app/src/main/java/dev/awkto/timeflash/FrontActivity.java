@@ -136,8 +136,7 @@ public class FrontActivity extends Activity {
 
         ui.button("Play", true, v -> play());
         ui.button("Settings", false, v -> startActivity(new Intent(this, SettingsActivity.class)));
-        ui.note("Touch: A jump · B time travel · X pick Past · Y pick Future · Start pause · gear settings.\n"
-                + "Gamepad: A/B/X jump · LB Past · RB Future · Y travel · Start pause · Select settings.");
+        ui.note(SettingsActivity.BUTTON_HELP);
     }
 
     private boolean starting = false;

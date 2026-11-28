@@ -4589,8 +4589,25 @@ function Player_Setup_Startup
 end function
 
 sub ObjectMain
-	// TimeFlash play modes (#20-#22): Past/Future selector and the travel button (Modern: arm, Free: travel for rings)
+	// TimeFlash play modes (#20-#23, #27): the X / Y / B time travel buttons
 	CallFunction(TimeFlash_Buttons)
+	// TimeFlash (#28): the spindash style was changed live (Android settings, web page): re-bind the actions Player_Setup_Startup
+	// picks from Options.OriginalControls (Sonic: peel out + spindash, the others: spindash), and the camera style
+	if TimeFlash.Controls > 0
+		TimeFlash.Controls = 0
+		if Options.OriginalControls == false
+			Player.ActionSpindash = Player_Action_Spindash_S2
+			if Player.ActionPeelout == Player_Action_Peelout_CD
+				Player.ActionPeelout = Player_Action_Peelout_S2
+			end if
+		else
+			Player.ActionSpindash = Player_Action_Spindash_CD
+			if Player.ActionPeelout == Player_Action_Peelout_S2
+				Player.ActionPeelout = Player_Action_Peelout_CD
+			end if
+		end if
+		Screen.CameraStyle = Options.OriginalControls
+	end if
 	// TimeFlash: handle a pending period-swap request before this frame's player update
 	if TimeFlash.Request > 0
 		CallFunction(TimeFlash_Swap)

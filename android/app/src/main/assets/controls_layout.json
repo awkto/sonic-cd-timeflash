@@ -1,8 +1,8 @@
 {
   "_doc": "On-screen controls of the TimeFlash Android app (issue #24). portrait = the panel under the 4:3 game, landscape = a full-screen overlay. x is a fraction of the panel width, y of the panel height; sizes (r, spread, w, h) are fractions of min(panel width, panel height). 'actions' maps each face button to what it does: jump | travel | past | future | start | none (travel = TimeFlash time travel, KeyTravel; past / future = the selector, KeyPast / KeyFuture). In the menus 'travel' is also button B (back). Edit here, rebuild.",
-  "version": 1,
-  "actions": { "A": "jump", "B": "travel", "X": "past", "Y": "future" },
-  "labels": { "jump": "JUMP", "travel": "TRAVEL", "past": "PAST", "future": "FUTURE", "start": "START", "none": "" },
+  "version": 2,
+  "actions": { "A": "jump", "B": "future", "X": "past", "Y": "present" },
+  "labels": { "jump": "JUMP", "past": "PAST", "present": "PRESENT", "future": "FUTURE", "start": "START", "none": "" },
   "portrait": {
     "dpad": { "x": 0.25, "y": 0.52, "r": 0.2, "deadzone": 0.22 },
     "abxy": { "x": 0.75, "y": 0.52, "spread": 0.125, "r": 0.078 },

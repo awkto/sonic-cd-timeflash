@@ -22,11 +22,18 @@ import java.util.Arrays;
 
 /**
  * Settings (the gear on the controls, the Back key or gamepad Select in game; "Settings" on the front screen).
- * Mode and transition apply live in a running game (GameActivity.onResume -> TFAndroid.cpp); orientation applies on the
- * next start ("Restart game" does that now).
+ * Mode, transition, transition speed, spindash, soundtrack and full screen apply live in a running game
+ * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
  */
 public class SettingsActivity extends Activity {
     static final String EXTRA_IN_GAME = "inGame";
+    /** #27: the same face buttons on the screen and on a gamepad; A is the only jump */
+    static final String BUTTON_HELP =
+            "A jump · X Past · Y Present · B Future · Start pause · gear / Select settings (touch and gamepad alike).\n"
+            + "Free: X / Y / B go to that period; B in a Future switches Good <-> Bad.\n"
+            + "Rings: X one period back, B one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
+            + "Modern: X / B arm a trip back / forward with a time post credit, then run; the same button cancels.\n"
+            + "Keyboard: arrows, Z/X/C jump, Enter start, A / S / D = X / Y / B.";
     private static final int REQ_PICK = 2;
 
     private boolean inGame;
@@ -68,7 +75,31 @@ public class SettingsActivity extends Activity {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { Prefs.set(SettingsActivity.this, "transition", Prefs.TRANSITIONS[pos]); }
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
-        ui.note(inGame ? "Mode and transition change as soon as you go back to the game." : "Used from the next Play.");
+        ui.section("Transition speed");
+        Spinner speed = ui.spinner(Arrays.asList(Prefs.SPEED_TITLES), Arrays.asList(Prefs.SPEEDS).indexOf(Prefs.transitionSpeed(this)));
+        speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { Prefs.set(SettingsActivity.this, "transitionSpeed", Prefs.SPEEDS[pos]); }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+        ui.note("Any style: normal 0.7 s, slow 1.3 s, slower 2 s. Only the picture; the level switches at once either way.");
+
+        // ---- game (#28)
+        ui.section("Spindash");
+        RadioGroup spin = new RadioGroup(this);
+        spin.addView(ui.radio("Modern (Sonic 2 style)", "Hold down, tap jump to rev, let go of down (default)", 1));
+        spin.addView(ui.radio("Classic (Sega CD)", "Hold down + jump, let go of down; also the original air speed cap", 2));
+        spin.check("classic".equals(Prefs.spindash(this)) ? 2 : 1);
+        spin.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "spindash", id == 2 ? "classic" : "modern"));
+        list.addView(spin);
+        ui.section("Soundtrack");
+        RadioGroup ost = new RadioGroup(this);
+        ost.addView(ui.radio("JP / EU", "The original score (default)", 1));
+        ost.addView(ui.radio("US", "The North American score (the Past is the same in both)", 2));
+        ost.check("us".equals(Prefs.soundtrack(this)) ? 2 : 1);
+        ost.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "soundtrack", id == 2 ? "us" : "jp"));
+        list.addView(ost);
+        ui.note(inGame ? "Mode, transition, speed, spindash and soundtrack change as soon as you go back to the game."
+                       : "Used from the next Play.");
 
         // ---- screen
         ui.section("Screen");
@@ -81,6 +112,14 @@ public class SettingsActivity extends Activity {
             updateRestart();
         });
         list.addView(orient);
+        Switch full = new Switch(this);
+        full.setText("Full screen (hide the status and navigation bars)");
+        full.setTextColor(Ui.TEXT);
+        full.setTextSize(15);
+        full.setChecked(Prefs.fullscreen(this));
+        full.setPadding(0, ui.dp(10), 0, ui.dp(10));
+        full.setOnCheckedChangeListener((b, on) -> Prefs.set(this, "fullscreen", on ? "true" : "false"));
+        list.addView(full);
         restartNote = ui.note("");
         if (inGame) restart = ui.button("Restart game now", false, v -> quit(true));
         updateRestart();
@@ -122,10 +161,7 @@ public class SettingsActivity extends Activity {
         list.addView(opacity);
 
         ui.section("Buttons");
-        ui.note("Touch: A jump · B time travel · X pick Past · Y pick Future · Start pause · gear settings. "
-                + "In the menus B is back.\n"
-                + "Gamepad: A / B / X jump · LB pick Past · RB pick Future · Y time travel · Start pause · Select settings.\n"
-                + "Keyboard: arrows, Z/X/C jump, Enter start, A / S pick Past / Future, D travel.");
+        ui.note(BUTTON_HELP + "\nIn the menus B is back.");
 
         // ---- data
         ui.section("Game data");

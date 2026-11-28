@@ -1,9 +1,7 @@
 # Modern mode (#22) with the default ModernRunFrames=90: natural run along the R11A route (same teleport as gw_past.input, past the first
-# Past post), 2 credits (test aid), pick Past and arm right after the teleport: one credit is spent on arrival, one is left
+# Past post), 2 credits (test aid), X arms the Past right after the teleport: one credit is spent on arrival, one is left
 200 right down
 345 teleport 4634 145 398893
 346 global TimeFlash.Credits 2
-346 tfpast down
-347 tfpast up
-349 tftravel down
-350 tftravel up
+349 tfpast down
+350 tfpast up

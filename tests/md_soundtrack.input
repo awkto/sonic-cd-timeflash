@@ -1,0 +1,8 @@
+# #28 soundtrack: Free mode, R11A: switch to US live at 300 (stage track restarts in the US version), travel to the Good Future
+# at 330 (the title card picks US/R1C), switch back to JP at 380
+200 right down
+260 teleport 4806 236 398893
+300 tfset soundtrack 1
+330 tffuture down
+331 tffuture up
+380 tfset soundtrack 0

@@ -1,10 +1,8 @@
-# Modern mode (#22): arm Past, press D again while charging -> cancelled (no warp)
+# Modern mode (#27): X arms the Past, X again while charging -> cancelled (no warp, the credit is kept)
 200 right down
 300 teleport 4806 236 398893
 302 global TimeFlash.Credits 1
-303 tfpast down
-304 tfpast up
-306 tftravel down
-307 tftravel up
-315 tftravel down
-316 tftravel up
+306 tfpast down
+307 tfpast up
+315 tfpast down
+316 tfpast up
