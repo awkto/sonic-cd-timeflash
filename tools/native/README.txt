@@ -27,8 +27,10 @@ QUICK START
   select): "[TimeFlash] StartStage=R11A" in settings.ini. Use another stage folder
   (R12A = Palmtree Panic 2, R31A = Collision Chaos 1, R41A, R51A, R61A, R71A, R81A, ...)
   or "StartStage=Title" for the normal title screen and menus.
-  "[TimeFlash] TransitionStyle=" sets the starting transition (instant, tiles, sweep,
-  wind, rip, radial, dither, blinds; default tiles).
+  "[TimeFlash] TransitionStyle=" sets the starting transition (instant, tiles, anchored,
+  sweep, wind, rip, warpstrip, radial, dither, blinds; default tiles). Several names
+  separated by commas (e.g. tiles,anchored,wind) pick one of them at random on every
+  time travel; "random" picks from all of them.
 
 KNOWN ISSUES
   - Swapping very close to the start of Palmtree Panic act 1 can kill Sonic.

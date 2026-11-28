@@ -38,6 +38,11 @@
   button.sec:hover { border-color:var(--accent); }
   #startrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; }
   #startrow[hidden] { display:none; }
+  #trpool { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+  #trpool label { display:inline-flex; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:14px;
+                  padding:3px 10px; font-size:13px; cursor:pointer; user-select:none; }
+  #trpool label.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+  #trpool input { margin:0; accent-color:var(--accent); }
   select { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; max-width:100%; }
 </style>
 </head>
@@ -99,6 +104,9 @@
     <a href="map.html" class="sec" style="color:var(--mute);font-size:13px" title="Browse every zone, act and time period without playing">All level maps</a>
     <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
+  <div id="trpool" title="Tick one style, or several: then every time travel picks one of them at random (never the same twice in a row)">
+    <small>Transitions (tick several for a random one each time):</small>
+  </div>
 
   <div class="legend">
     <section><h2>Move</h2>
@@ -127,7 +135,7 @@
         <tr><td><kbd>2</kbd> or <kbd>F2</kbd></td><td>Past</td></tr>
         <tr><td><kbd>3</kbd> or <kbd>F3</kbd></td><td>Good Future</td></tr>
         <tr><td><kbd>4</kbd> or <kbd>F4</kbd></td><td>Bad Future</td></tr>
-        <tr><td><kbd>9</kbd> or <kbd>F6</kbd></td><td>Next transition (or use the button): instant, tiles, sweep, wind, rip, radial, dither, blinds</td></tr>
+        <tr><td><kbd>9</kbd> or <kbd>F6</kbd></td><td>Next transition (or use the button): instant, tiles, anchored (tiles fixed to the map), sweep, wind, rip, warpstrip (a strip of the original time warp), radial, dither, blinds, then Random (the ticked styles)</td></tr>
         <tr><td colspan="2" style="padding-top:4px"><small>Only while a stage is running. Act 3 only has Good / Bad Future. The level switches at once; the transition is only visual (about 2/3 of a second).</small></td></tr>
       </table></section>
     <section><h2>Notes</h2>
@@ -247,7 +255,7 @@
     onRuntimeInitialized: function () { runtimeReady = true; boot(); },
     // the engine calls this when the transition effect changes (9 / F6, 0 / F7)
     // the engine tells the page the current transition (at start and on every change: 9 / F6, the button)
-    tfStyle: function (name) { curStyle = name; lsSet("tfStyle", name); showStyle(); },
+    tfStyle: function (name) { noteChoice(name); },
     // the engine tells the page the play mode (5 / F5, the Mode button)
     tfMode: function (name) { if (MODES.indexOf(name) >= 0) { curMode = name; lsSet("tfMode", name); showMode(); } },
     tfToast: function (t) {
@@ -260,17 +268,60 @@
   // ---- transition button, start-at dropdown (choices are remembered in localStorage, which may be unavailable) ----
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window, blocked storage */ } }
-  var STYLES = ["instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds"]; // same order as the engine's cycle
+  var STYLES = ["instant", "tiles", "anchored", "sweep", "wind", "rip", "warpstrip", "radial", "dither", "blinds"]; // the engine's cycle order
+  // engine ids (TFTransStyle): the bit numbers of a pool sent as Module.tfReq = 20000 + bits (#44)
+  var ENGINE = ["instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "anchored", "warpstrip"];
+  // #44: the choice is one style or a pool (comma list, the TransitionStyle value; "random" = every style but instant)
+  function parseChoice(v) {
+    var out = [];
+    String(v || "").split(/[,+| ]+/).forEach(function (t) {
+      t = t.toLowerCase();
+      if (t === "random" || t === "all") STYLES.forEach(function (s) { if (s !== "instant" && out.indexOf(s) < 0) out.push(s); });
+      else if (STYLES.indexOf(t) >= 0 && out.indexOf(t) < 0) out.push(t);
+    });
+    return STYLES.filter(function (s) { return out.indexOf(s) >= 0; }); // cycle order
+  }
+  function choiceMask(list) { var m = 0; list.forEach(function (s) { m |= 1 << ENGINE.indexOf(s); }); return m; }
   // #43: tiles is the default again. A remembered "sweep" from before is the old default (the engine reports its style back
   // at every start, so it was stored without a choice): move it to tiles once; a choice made after that is kept.
   var curStyle = lsGet("tfStyle");
   if (lsGet("tfStyleDef43") !== "1") { lsSet("tfStyleDef43", "1"); if (curStyle === "sweep") { curStyle = "tiles"; lsSet("tfStyle", curStyle); } }
-  if (STYLES.indexOf(curStyle) < 0) curStyle = "tiles";
-  function showStyle() { $("trbtn").innerHTML = "Transition: " + curStyle + " &#9656;"; }
+  if (!parseChoice(curStyle).length) curStyle = "tiles";
+  // the pool the button offers after the single styles (the last multi-style choice; all styles until there is one)
+  var curPool = parseChoice(lsGet("tfPool"));
+  if (curPool.length < 2) curPool = parseChoice("random");
+  function noteChoice(v) {
+    var l = parseChoice(v);
+    curStyle = l.length > 1 ? l.join(",") : (l[0] || "tiles");
+    if (l.length > 1) { curPool = l; lsSet("tfPool", curStyle); }
+    lsSet("tfStyle", curStyle);
+    showStyle();
+  }
+  var poolBox = $("trpool");
+  STYLES.forEach(function (s) {
+    var lb = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = s; lb.appendChild(cb); lb.appendChild(document.createTextNode(s)); poolBox.appendChild(lb);
+    cb.onchange = function () {
+      var ticked = [].slice.call(poolBox.querySelectorAll("input:checked")).map(function (c) { return c.value; });
+      if (!ticked.length) { cb.checked = true; return; } // keep at least one
+      if (window.__tfStarted) Module.tfReq = 20000 + choiceMask(ticked); // the engine switches and calls tfStyle back
+      noteChoice(ticked.join(","));
+    };
+  });
+  function showStyle() {
+    var l = parseChoice(curStyle);
+    $("trbtn").innerHTML = "Transition: " + (l.length > 1 ? "Random (" + l.length + ")" : l[0]) + " &#9656;";
+    $("trbtn").title = l.length > 1 ? "Random from: " + l.join(", ") + " (9 = next transition)" : "Next transition (9)";
+    [].forEach.call(poolBox.querySelectorAll("input"), function (c) { c.checked = l.indexOf(c.value) >= 0; c.parentNode.classList.toggle("on", c.checked); });
+  }
   showStyle();
   $("trbtn").onclick = function () {
-    if (window.__tfStarted) Module.tfReq = 1; // the engine cycles and calls tfStyle back
-    else { curStyle = STYLES[(STYLES.indexOf(curStyle) + 1) % STYLES.length]; lsSet("tfStyle", curStyle); showStyle(); }
+    // the singles in cycle order, then Random (the pool)
+    var l = parseChoice(curStyle), next;
+    if (l.length > 1) next = STYLES[0];
+    else { var i = STYLES.indexOf(l[0]); next = i + 1 < STYLES.length ? STYLES[i + 1] : curPool.join(","); }
+    if (window.__tfStarted) Module.tfReq = 20000 + choiceMask(parseChoice(next)); // the engine switches and calls tfStyle back
+    noteChoice(next);
     $("canvas").focus();
   };
   // ---- play mode (#20): dropdown before Play, button + key 5 while playing; debug keys checkbox. ?mode= / ?debugkeys= win. ----

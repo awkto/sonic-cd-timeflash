@@ -1,0 +1,15 @@
+# Random transition pool (#44): R11A, running right, six Present <-> Past travels 90 frames apart from 860 (the r11a_trans swap
+# frame; each transition is 40 frames at RSDK_TRANS_SPEED=normal, so every one plays to the end). RSDK_TRANS_STYLE = the pool.
+200 right down
+860 F2 down
+861 F2 up
+950 F1 down
+951 F1 up
+1040 F2 down
+1041 F2 up
+1130 F1 down
+1131 F1 up
+1220 F2 down
+1221 F2 up
+1310 F1 down
+1311 F1 up

@@ -172,8 +172,22 @@ extern bool tfFrameIsSwap; // set while a swap runs in the current frame
 // shown through a time-varying mask. Live mode: the old period's tile layers are drawn every frame from a copy taken at
 // the swap (TFDrawSet below) and composited slot by slot, so objects/sprites of the new period stay on top of both.
 // Frozen mode: the last pre-HUD frame is moved with the camera and composited before the HUD. SW renderer only.
-// in cycle order (9 / F6); instant = the old hard cut
-enum TFTransStyle { TF_TRANS_INSTANT, TF_TRANS_TILES, TF_TRANS_SWEEP, TF_TRANS_WIND, TF_TRANS_RIP, TF_TRANS_RADIAL, TF_TRANS_DITHER, TF_TRANS_BLINDS, TF_TRANS_COUNT };
+// engine ids (also the Android JNI ids and the TransitionPool bit numbers): new styles are appended, the cycle order
+// (9 / F6) is tfStyleCycle in TFTransition.cpp; instant = the old hard cut
+enum TFTransStyle {
+    TF_TRANS_INSTANT,
+    TF_TRANS_TILES,
+    TF_TRANS_SWEEP,
+    TF_TRANS_WIND,
+    TF_TRANS_RIP,
+    TF_TRANS_RADIAL,
+    TF_TRANS_DITHER,
+    TF_TRANS_BLINDS,
+    TF_TRANS_ANCHORED,  // #43: tiles fixed to the map
+    TF_TRANS_WARPSTRIP, // #45: a strip of the vanilla time-warp background slides across
+    TF_TRANS_COUNT
+};
+#define TF_TRANS_ALL_ANIMATED (((1u << TF_TRANS_COUNT) - 1) & ~(1u << TF_TRANS_INSTANT))
 
 // Data the SW tile-layer draw functions read. Normally points at the live globals; during a ghost draw it points at the
 // old period's copy.
@@ -190,7 +204,10 @@ struct TFDrawSet {
 };
 extern TFDrawSet *tfDraw;
 
-extern int tfTransStyle;       // default style (settings.ini TransitionStyle, cycled with F6 / 9)
+extern int tfTransStyle;       // current single style (settings.ini TransitionStyle, cycled with F6 / 9)
+// #44 random pool: TransitionStyle=a,b,c (2 or more styles) or random (every animated style) picks one per time travel
+extern bool tfTransRandom;     // the current choice is "random from tfTransPool"
+extern unsigned tfTransPool;   // bit per TFTransStyle
 extern int tfTransFrames;      // duration in frames at the normal speed (TransitionFrames)
 // TransitionSpeed=normal|slow|slower (#28): scales the duration, independent of the style (env RSDK_TRANS_SPEED)
 enum { TF_TSPEED_NORMAL, TF_TSPEED_SLOW, TF_TSPEED_SLOWER, TF_TSPEED_COUNT };
@@ -210,6 +227,11 @@ int TF_TransStyleFromName(const char *name);
 void TF_TransInitSettings();   // env overrides RSDK_TRANS_STYLE / RSDK_TRANS_FRAMES / RSDK_TRANS_LIVE
 void TF_TransCycleStyle(int dir = 1); // F6 / 9: next style (dir -1 = previous)
 void TF_TransSetStyle(int style);     // Android settings page: pick one directly
+void TF_TransSetPool(unsigned mask);  // #44: 1 bit = that style, 2+ bits = random from them (Android, web)
+// "tiles" or "tiles,anchored,wind" (the TransitionStyle value of the current choice)
+const char *TF_TransChoiceName();
+// parse a TransitionStyle value (one name, a comma list, or random); returns the style bits, 0 = invalid
+unsigned TF_TransParseChoice(const char *s);
 void TF_TransWebPoll();        // web: the page asked for a cycle (button)
 // ---- Camera style (#42): [TimeFlash] CameraStyle=classic|mania (env RSDK_TF_CAMERA), TFCamera.cpp ----
 // classic = the Sonic CD camera as it is; mania = Sonic Mania's vertical follow (32 px air window that eases shut on the
