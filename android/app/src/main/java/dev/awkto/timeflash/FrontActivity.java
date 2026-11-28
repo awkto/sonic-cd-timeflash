@@ -9,28 +9,25 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 
-import java.util.Arrays;
 import java.util.List;
 
 /**
- * Front screen (launcher). Without data: asks once for Data.rsdk and copies it in. With data: Mode, Transition,
- * Start level and Play, all remembered. Kept simple and native so it can shrink to data import + device settings if
+ * Front screen (launcher). Without data: asks once for Data.rsdk and copies it in. With data (#30): a text logo, the
+ * mode as four cards (one line about the selected one), Transition and Start at pickers, a big Play and the settings gear,
+ * all remembered, on one portrait screen. Kept simple and native so it can shrink to data import + device settings if
  * in-engine menus replace it later (issue #25).
  */
 public class FrontActivity extends Activity {
     private static final int REQ_PICK = 1;
     private TextView status;
     private ProgressBar progress;
-    private Button pick;
+    private TextView pick;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,41 +47,66 @@ public class FrontActivity extends Activity {
     }
 
     private void show() {
+        Ui ui = new Ui(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
         scroll.setFillViewport(true);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        Ui ui = new Ui(this, list);
-        list.setPadding(ui.dp(22), ui.dp(28), ui.dp(22), ui.dp(28));
-        scroll.addView(list);
-        ui.heading("Sonic CD TimeFlash", 28);
-        TextView sub = ui.note("Instant time travel for Sonic CD · " + BuildConfig.VERSION_NAME);
-        sub.setPadding(0, 0, 0, ui.dp(8));
-        if (Prefs.hasData(this)) buildFront(ui);
-        else buildImport(ui);
+        LinearLayout page = ui.column();
+        page.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(20));
+        scroll.addView(page, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // top bar: version on the left, the settings gear on the right (front screen only once data is in)
+        LinearLayout bar = ui.row();
+        TextView ver = ui.text("v" + BuildConfig.VERSION_NAME, 12, Ui.DIM, true);
+        ver.setBackground(Ui.rounded(Ui.SURFACE, ui.dp(10), ui.dp(1), Ui.OUTLINE));
+        ver.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        bar.addView(ver);
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (Prefs.hasData(this)) {
+            ImageButton gear = ui.iconButton(R.drawable.ic_gear, "Settings", v -> startActivity(new Intent(this, SettingsActivity.class)));
+            bar.addView(gear, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+        } else {
+            bar.setMinimumHeight(ui.dp(48));
+        }
+        page.addView(bar);
+
+        page.addView(spacer(1f));
+        page.addView(ui.titleBlock("Instant time travel for Sonic CD", 1f));
+        page.addView(spacer(1f));
+        if (Prefs.hasData(this)) buildFront(ui, page);
+        else buildImport(ui, page);
         setContentView(scroll);
     }
 
+    private View spacer(float weight) {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, 0, weight));
+        v.setMinimumHeight((int) (16 * getResources().getDisplayMetrics().density));
+        return v;
+    }
+
     // ---- first start: data import
-    private void buildImport(Ui ui) {
-        ui.section("Game data");
-        ui.note("TimeFlash needs the Data.rsdk from your own copy of Sonic CD (2011: Steam, Android or iOS release). "
-                + "Pick it once; it is copied into the app (about 75 MB) and never leaves your phone.");
-        pick = ui.button("Locate Data.rsdk", true, v -> {
+    private void buildImport(Ui ui, LinearLayout page) {
+        LinearLayout card = ui.section(page, "Game data");
+        ui.addRow(card, ui.infoRow("TimeFlash needs the Data.rsdk from your own copy of Sonic CD (2011: Steam, Android or iOS release). "
+                + "Pick it once; it is copied into the app (about 75 MB) and never leaves your phone."));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setVisibility(View.GONE);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+        card.addView(progress, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(20), ui.dp(4)));
+        status = ui.text("", 14, Ui.ACCENT, true);
+        status.setVisibility(View.GONE);
+        card.addView(status);
+        ui.addRow(card, ui.infoRow("Folder: " + Prefs.gameDir(this).getAbsolutePath()));
+        page.addView(spacer(1.2f));
+        pick = ui.button("Locate Data.rsdk", Ui.PRIMARY, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
             startActivityForResult(i, REQ_PICK);
         });
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setVisibility(View.GONE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(24));
-        lp.topMargin = ui.dp(14);
-        ui.list.addView(progress, lp);
-        status = ui.note("");
-        ui.note("Folder: " + Prefs.gameDir(this).getAbsolutePath());
+        page.addView(pick, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(68), ui.dp(8)));
     }
 
     @Override
@@ -93,50 +115,55 @@ public class FrontActivity extends Activity {
         if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         pick.setEnabled(false);
+        pick.setAlpha(0.5f);
         progress.setVisibility(View.VISIBLE);
         progress.setProgress(0);
-        status.setText("Copying Data.rsdk…");
+        status.setVisibility(View.VISIBLE);
+        status.setText("Copying Data.rsdk\u2026");
         DataImporter.importAsync(this, uri, new DataImporter.Listener() {
-            @Override public void onProgress(int p) { progress.setProgress(p); status.setText("Copying Data.rsdk… " + p + "%"); }
+            @Override public void onProgress(int p) { progress.setProgress(p); status.setText("Copying Data.rsdk\u2026 " + p + "%"); }
             @Override public void onDone(String err) {
                 progress.setVisibility(View.GONE);
                 pick.setEnabled(true);
+                pick.setAlpha(1f);
                 if (err != null) status.setText(err);
                 else show();
             }
         });
     }
 
-    // ---- front screen
-    private void buildFront(Ui ui) {
-        ui.section("Mode");
-        RadioGroup modes = new RadioGroup(this);
-        String cur = Prefs.mode(this);
-        for (int i = 0; i < Prefs.MODES.length; i++) {
-            modes.addView(ui.radio(Prefs.MODE_TITLES[i], Prefs.MODE_HINTS[i], 100 + i));
-            if (Prefs.MODES[i].equals(cur)) modes.check(100 + i);
-        }
-        if (modes.getCheckedRadioButtonId() == -1) modes.check(100);
-        modes.setOnCheckedChangeListener((g, id) -> Prefs.set(this, "mode", Prefs.MODES[id - 100]));
-        ui.list.addView(modes);
+    // ---- front screen (#30): mode cards, two pickers, a big Play
+    private void buildFront(Ui ui, LinearLayout page) {
+        page.addView(ui.label("Mode"));
+        int mi = Prefs.modeIndex(Prefs.mode(this));
+        TextView hint = ui.text(Prefs.MODE_HINTS[mi], 13, Ui.DIM, false);
+        hint.setGravity(android.view.Gravity.CENTER);
+        page.addView(ui.segmented(Prefs.MODE_TITLES, Prefs.MODE_CAPTIONS, mi, true, i -> {
+            Prefs.set(this, "mode", Prefs.MODES[i]);
+            hint.setText(Prefs.MODE_HINTS[i]);
+        }));
+        hint.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), 0);
+        page.addView(hint);
 
-        ui.section("Transition");
-        List<String> tTitles = Arrays.asList(Prefs.TRANSITION_TITLES);
-        Spinner trans = ui.spinner(tTitles, Arrays.asList(Prefs.TRANSITIONS).indexOf(Prefs.transition(this)));
-        trans.setOnItemSelectedListener(new Sel(i -> Prefs.set(this, "transition", Prefs.TRANSITIONS[i])));
-
-        ui.section("Start at");
+        LinearLayout card = ui.card();
+        page.addView(card, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(14)));
+        ui.addRow(card, ui.pickerRow("Transition", Prefs.TRANSITION_TITLES, Prefs.transitionIndex(Prefs.transition(this)),
+                i -> Prefs.set(this, "transition", Prefs.TRANSITIONS[i])));
         List<Prefs.Stage> stages = Prefs.stages();
+        String[] stageTitles = new String[stages.size()];
         int sel = 0;
-        for (int i = 0; i < stages.size(); i++)
+        for (int i = 0; i < stages.size(); i++) {
+            stageTitles[i] = stages.get(i).title;
             if (stages.get(i).folder.equals(Prefs.startStage(this))) sel = i;
-        Spinner start = ui.spinner(stages, sel);
-        start.setOnItemSelectedListener(new Sel(i -> Prefs.set(this, "startStage", stages.get(i).folder)));
-        ui.note("A level skips the title, menu and character select (Sonic, 3 lives, nothing is saved).");
+        }
+        ui.addRow(card, ui.pickerRow("Start at", stageTitles, sel, i -> Prefs.set(this, "startStage", stages.get(i).folder)));
 
-        ui.button("Play", true, v -> play());
-        ui.button("Settings", false, v -> startActivity(new Intent(this, SettingsActivity.class)));
-        ui.note(SettingsActivity.BUTTON_HELP);
+        page.addView(spacer(1.4f));
+        TextView play = ui.button("\u25B6  PLAY", Ui.PRIMARY, v -> play());
+        page.addView(play, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(72), 0));
+        TextView help = ui.text("A jump \u00B7 X Past \u00B7 Y Present \u00B7 B Future \u00B7 gear: settings", 12, Ui.DIM, false);
+        help.setGravity(android.view.Gravity.CENTER);
+        page.addView(help, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(12)));
     }
 
     private boolean starting = false;
@@ -166,14 +193,5 @@ public class FrontActivity extends Activity {
             for (ActivityManager.RunningAppProcessInfo p : ps)
                 if (p.processName.endsWith(":game")) return true;
         return false;
-    }
-
-    /** OnItemSelectedListener as a lambda (the initial callback just stores the current value again) */
-    private static final class Sel implements AdapterView.OnItemSelectedListener {
-        interface F { void on(int i); }
-        private final F f;
-        Sel(F f) { this.f = f; }
-        @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { f.on(pos); }
-        @Override public void onNothingSelected(AdapterView<?> p) {}
     }
 }

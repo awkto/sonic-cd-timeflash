@@ -37,8 +37,8 @@ char tfTransRipDirCfg[0x100] = "motion";
 enum { RIP_MOTION, RIP_REVERSE, RIP_LTR, RIP_RTL };
 static int tfRipMode = RIP_MOTION;
 int tfTransFramesCfg       = 40;
-int tfTransSpeed           = TF_TSPEED_NORMAL;
-char tfTransSpeedCfg[0x20] = "normal";
+int tfTransSpeed           = TF_TSPEED_SLOW; // #31: slow is the default
+char tfTransSpeedCfg[0x20] = "slow";
 static const char *tfTransSpeedNames[TF_TSPEED_COUNT] = { "normal", "slow", "slower" };
 // duration multiplier per speed: 40 -> 80 -> 120 frames at the default TransitionFrames (0.67 s, 1.33 s, 2 s)
 static const int tfTransSpeedMul[TF_TSPEED_COUNT] = { 2, 4, 6 }; // halves
@@ -102,7 +102,7 @@ void TF_TransInitSettings()
         e      = getenv("RSDK_TRANS_SPEED");
         if (e && TF_TransSpeedFromName(e) >= 0)
             sp = TF_TransSpeedFromName(e);
-        tfTransSpeed = sp >= 0 ? sp : TF_TSPEED_NORMAL;
+        tfTransSpeed = sp >= 0 ? sp : TF_TSPEED_SLOW;
     }
     {
         const char *rd = getenv("RSDK_TRANS_RIPDIR");

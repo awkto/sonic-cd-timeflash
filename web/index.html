@@ -77,7 +77,7 @@
         </select></label>
         <label title="How long the time travel transition plays (any style)">Transition speed <select id="tspeed">
           <option value="normal">Normal</option>
-          <option value="slow">Slow</option>
+          <option value="slow" selected>Slow</option>
           <option value="slower">Slower</option>
         </select></label>
         <button id="play" hidden>Play</button>
@@ -286,7 +286,7 @@
   (function () {
     var v = lsGet("tfSpindash"); sdSel.value = v === "1" ? "1" : "0";
     v = lsGet("tfOst"); ostSel.value = v === "us" ? "us" : "jp";
-    v = lsGet("tfTSpeed"); tsSel.value = TSPEEDS.indexOf(v) >= 0 ? v : "normal";
+    v = lsGet("tfTSpeed"); tsSel.value = TSPEEDS.indexOf(v) >= 0 ? v : "slow"; // #31: slow by default
     sdSel.onchange = function () { lsSet("tfSpindash", sdSel.value); if (window.__tfStarted) Module.tfReq = 220 + (+sdSel.value); };
     ostSel.onchange = function () { lsSet("tfOst", ostSel.value); if (window.__tfStarted) Module.tfReq = ostSel.value === "us" ? 211 : 210; };
     tsSel.onchange = function () { lsSet("tfTSpeed", tsSel.value); if (window.__tfStarted) Module.tfReq = 200 + TSPEEDS.indexOf(tsSel.value); };

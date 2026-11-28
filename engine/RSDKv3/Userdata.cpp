@@ -299,7 +299,7 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetInteger("TimeFlash", "PadFuture", tfPadMap[TF_BTN_FUTURE]);
     ini.SetComment("TimeFlash", "TFRingsFutureComment", "Rings mode, Present -> Future: vanilla = Good Future only if the Past machine was destroyed | good | toggle (B in a Future = the other one)");
     ini.SetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg);
-    ini.SetComment("TimeFlash", "TFTransSpeedComment", "Transition speed, any style: normal (TransitionFrames) | slow (x2) | slower (x3)");
+    ini.SetComment("TimeFlash", "TFTransSpeedComment", "Transition speed, any style: normal (TransitionFrames) | slow (x2, default) | slower (x3)");
     ini.SetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg);
 }
 #endif
@@ -553,7 +553,7 @@ void InitUserdata()
         if (!ini.GetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg))
             StrCopy(tfRingsFutureCfg, "vanilla");
         if (!ini.GetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg))
-            StrCopy(tfTransSpeedCfg, "normal");
+            StrCopy(tfTransSpeedCfg, "slow"); // #31
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))

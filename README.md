@@ -116,15 +116,21 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 ### Game settings (issue #28): spindash style, soundtrack, transition speed
 | Setting | Values (shipped default first) | Where | Live |
 |---|---|---|---|
-| `[Game] OriginalControls` | `0` Modern (Sonic 2 style), `1` Classic (Sega CD), `-1` the save decides | ini, Android settings "Spindash", web "Spindash" | yes: `TF_SetSpindash` sets `Options.OriginalControls` and the save RAM byte, and the player script re-binds `ActionSpindash` / `ActionPeelout` and the camera style at once (`TimeFlash.Controls`) |
+| `[Game] OriginalControls` | `0` Modern (Sonic 2 style), `1` Classic (Sega CD), `-1` the save decides | ini, Android settings "Spindash", web "Spindash" (also picks the peel-out variant, see below) | yes: `TF_SetSpindash` sets `Options.OriginalControls` and the save RAM byte, and the player script re-binds `ActionSpindash` / `ActionPeelout` and the camera style at once (`TimeFlash.Controls`) |
 | `[Game] Soundtrack` | `jp` (JP/EU), `us`, `save` | ini, Android settings, web "Soundtrack"; env `RSDK_SOUNDTRACK` | yes, see below |
-| `[TimeFlash] TransitionSpeed` | `normal` (TransitionFrames, 40 = 0.67 s), `slow` (x2 = 1.33 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
+| `[TimeFlash] TransitionSpeed` | `slow` (x2 = 1.33 s), `normal` (TransitionFrames, 40 = 0.67 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
 
 - **Spindash default: Modern (Sonic 2 style).** It is what 0.1, the web build and the native packages already shipped (no surprise change for
   anyone who played them), it is the 2011 remaster's own default for a new save (`SaveRAM[35] = 0` in the options menu scripts), and it suits the
   touch pad (tap jump to rev, no precise hold timing); Classic is one switch away for purists. Both styles are the game's own code
   (`Player_Action_Spindash_S2` / `_CD`); Classic also turns on the original's air speed cap (`PlayerObject.txt`). The test trace shows the
   difference (`tests/check_modes.sh`, same input: ground speed right after the release differs).
+- **Peel-out** (#31): the same switch also picks the 2011 game's two Super Peel Out functions (`Player_Action_Peelout_S2` / `_CD`,
+  bound in `Player_Setup_Startup` and re-bound live by `TimeFlash.Controls`), exactly as in the 2011 remaster. In the 2011 scripts the two
+  differ **only in the camera**: the CD one looks ahead while charging (`CAMERASTYLE_EXTENDED_OFFSET_L/R`) and releases into the extended
+  camera, the S2 one keeps the camera and releases with `CAMERASTYLE_HLOCKED` + `ScrollDelay = 15`. Charge (+0x6000 a frame up to 12 px/frame,
+  32 frames; 6 px/frame under water), the minimum to go (`0x5F5C2`, about 16 frames; less = Sonic stops), the release speed (= the charge,
+  so 6 to 12 px/frame) and the cancel (leaving the ground) are identical. There is no separate peel-out option in the 2011 game.
 - **Soundtrack default: JP/EU**, the original score. The setting is applied like `OriginalControls`: at start into the global and save RAM byte 38
   (which `Title/Sega.txt` copies back), and on every stage load, so the title cards (`TitleCards/R*_TitleCard.txt`) pick the JP/ or US/ track of
   each period, also on a time travel (the swap runs the title card's startup; the music sync of #7 then crossfades into it). `save` leaves it to
@@ -133,6 +139,8 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   from the mod's text scripts), and a playing stage track restarts in the other version with the usual crossfade (a different arrangement, so
   from the start; jingles keep playing and end into the new track). The Past tracks are the same in both. After a live switch the first swaps
   read the new oggs from the data file instead of the per-act memory cache (a few ms).
+- **Transition speed default: slow** (#31, 1.33 s, "the half speed transition looks much nicer"): engine default, all three ini files,
+  the Android app (a stored `normal` from 0.2, which the old settings page wrote as soon as it was opened, moves to slow once) and the web page.
 - **Transition speed** only stretches the picture: every style is driven by `frame / frames` (tiles / sweep flip thresholds and flashes, rip and
   radial edges, blinds, dither), wind's flight time is a fixed share of the duration and its dust streaks scale with it. The level switch is
   still instant, so the gameplay trace is identical at every speed (checked for all 7 styles at slow and slower).
@@ -404,21 +412,26 @@ the mod, and no game data (users add their own `Data.rsdk`). `tools/native/verif
 under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).
 
 ## Android app (issue #24)
-`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.2.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
+`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.3.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
 (`SDLActivity`) + this engine with the software renderer, like the web build; the Java shell is modelled on the sister app sonicmania-mobile
 (launcher + data import, gear settings, portrait panel). **No game data in the APK**: the first start asks for your own `Data.rsdk` (system file
 picker) and copies it into `Android/data/dev.awkto.timeflash/files/game/` once. That folder also holds `settings.ini`, the saves and `mods/TimeFlash`
 (copied from the APK whenever the APK changes).
 
 Build (on a droplet, not on pro): `tools/build-android.sh --setup` once (JDK 17, cmdline-tools, SDK 34, build-tools 34, NDK 26.3, cmake 3.22), then
-`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.2.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
+`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.3.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
 sources into `engine/dependencies/android/` and SDL's Java glue into `android/app/src/main/java/org/libsdl/app/` (both gitignored, unmodified),
 stages `settings.ini` + the mod into `android/app/src/main/assets/game/`, and refuses to build if any game data ended up there.
 **Signing**: release key `pro:~/sessions/sonid-cd-flash/keys/timeflash-release.jks` (PKCS12, alias `timeflash`); the keystore (base64) and its
 password are in OpenBao `kv/sonic-cd-timeflash-android` (`store_password`, `keystore_b64`). On a host where `bao` is logged in the script fetches
 both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KEYSTORE` the APK is signed with the debug key.
 
-- **Front screen** (`FrontActivity`): Mode (Rings / Free / Modern / Classic), Transition (sweep default, tiles, wind, rip, radial, dither, blinds,
+- **Look** (#30): dark night-blue theme with a Sonic CD gold accent, a text-only logo (no game art), built in code from one small kit
+  (`Ui.java`: title block, section cards, segmented controls, picker rows, switch / slider rows, buttons; palette also in
+  `res/values/colors.xml`) so in-app menus can reuse it (#25).
+- **Front screen** (`FrontActivity`, one portrait screen, no scrolling): version chip and settings gear on top, the logo, Mode as four cards
+  (Rings / Free / Modern / Classic, a one-line description of the selected one), Transition and Start at as picker rows (tap = list), a big Play.
+  Values: Transition (sweep default, tiles, wind, rip, radial, dither, blinds,
   instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
   `TransitionStyle`, `StartStage`, `ScreenWidth` and the settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`) into `settings.ini` (`GameFiles.java`; in-game volumes / language carry over).
   It is plain Android so it can shrink to data import + device settings if in-engine menus replace it (#25).
@@ -447,7 +460,10 @@ both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KE
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
-- **Settings** (gear, Back key, gamepad Select): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**
+- **Settings** (gear, Back key, gamepad Select; #30: grouped cards **Game** (mode, transition, transition speed, spindash, soundtrack),
+  **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity, haptics, folded button guide), **Data** (Data.rsdk,
+  re-import, game folder, quit to front screen); segmented controls and switches instead of radio lists; **Back to game** fixed at the bottom,
+  in the top bar on short (landscape) screens; works with the system bars shown): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**
   (JP / US) (#28; applied live when you return to the game: `nativeSetGameMode` / `nativeSetTransition` / `nativeSetTransitionSpeed` /
   `nativeSetSpindash` / `nativeSetSoundtrack`, queued in atomics and applied on the engine thread at the next frame, with an on-screen notice;
   also written into settings.ini at every start), orientation (on the next start; "Restart game now"), **Full screen** (#28, default on:

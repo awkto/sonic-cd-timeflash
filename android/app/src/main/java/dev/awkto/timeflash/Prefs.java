@@ -23,12 +23,15 @@ public final class Prefs {
     // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 debug, 1 classic, 2 modern, 3 free, 4 rings)
     public static final String[] MODES = { "rings", "free", "modern", "classic" };
     public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic" };
+    /** one line each (#30: only the selected mode's line is shown) */
     public static final String[] MODE_HINTS = {
         "X one period back, B one forward, 10 rings a trip",
-        "X Past, Y Present, B Future (B again: the other Future), free",
-        "Each time post = 1 credit; X / B arm back / forward, run at top speed",
-        "Vanilla time posts: hit one and keep running at top speed",
+        "X Past, Y Present, B Future, as often as you like",
+        "Time posts give credits; X / B arm a trip, then run",
+        "Vanilla time posts: hit one, keep running at top speed",
     };
+    /** #30: the small caption on each mode card of the front screen / settings */
+    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "vanilla" };
     private static final int[] MODE_ENGINE = { 4, 3, 2, 1 };
 
     // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds
@@ -36,20 +39,49 @@ public final class Prefs {
     /** front-screen order: the default (sweep) first */
     public static final String[] TRANSITIONS = { "sweep", "tiles", "wind", "rip", "radial", "dither", "blinds", "instant" };
     public static final String[] TRANSITION_TITLES = {
-        "Sweep (default)", "Tiles", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
+        "Sweep", "Tiles", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
     };
+
+    static int transitionIndex(String style) {
+        for (int i = 0; i < TRANSITIONS.length; i++)
+            if (TRANSITIONS[i].equals(style)) return i;
+        return 0;
+    }
+
+    static int modeIndex(String mode) {
+        for (int i = 0; i < MODES.length; i++)
+            if (MODES[i].equals(mode)) return i;
+        return 0;
+    }
 
     // ---- #28: transition speed (engine 0 normal, 1 slow, 2 slower), soundtrack (0 JP, 1 US), spindash (0 Sonic 2, 1 Sega CD)
     public static final String[] SPEEDS = { "normal", "slow", "slower" };
-    public static final String[] SPEED_TITLES = { "Normal (default)", "Slow", "Slower" };
+    public static final String[] SPEED_TITLES = { "Normal", "Slow", "Slower" };
+    /** #31: slow (x2, 1.33 s) is the default */
+    public static final String DEFAULT_SPEED = "slow";
 
     public static int speedEngineId(String s) {
         for (int i = 0; i < SPEEDS.length; i++)
             if (SPEEDS[i].equals(s)) return i;
-        return 0;
+        return 1;
     }
 
-    public static String transitionSpeed(Context c) { return get(c, "transitionSpeed", "normal"); }
+    public static String transitionSpeed(Context c) {
+        // #31: up to 0.2 the settings page stored "normal" as soon as it was opened (the spinner's first callback), so a
+        // stored normal is not a choice; once, move it to the new default. A choice made from 0.3 on is kept.
+        if (!"1".equals(get(c, "speedDefault31", "0"))) {
+            set(c, "speedDefault31", "1");
+            if ("normal".equals(get(c, "transitionSpeed", DEFAULT_SPEED))) set(c, "transitionSpeed", DEFAULT_SPEED);
+        }
+        String s = get(c, "transitionSpeed", DEFAULT_SPEED);
+        return speedIndex(s) >= 0 ? s : DEFAULT_SPEED;
+    }
+
+    static int speedIndex(String s) {
+        for (int i = 0; i < SPEEDS.length; i++)
+            if (SPEEDS[i].equals(s)) return i;
+        return -1;
+    }
     /** jp | us */
     public static String soundtrack(Context c) { return "us".equals(get(c, "soundtrack", "jp")) ? "us" : "jp"; }
     /** modern (Sonic 2 style, default) | classic (Sega CD style) */
