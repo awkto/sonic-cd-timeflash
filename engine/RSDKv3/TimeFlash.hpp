@@ -90,7 +90,7 @@ extern bool tfFrameIsSwap; // set while a swap runs in the current frame
 // shown through a time-varying mask. Live mode: the old period's tile layers are drawn every frame from a copy taken at
 // the swap (TFDrawSet below) and composited slot by slot, so objects/sprites of the new period stay on top of both.
 // Frozen mode: the last pre-HUD frame is moved with the camera and composited before the HUD. SW renderer only.
-enum TFTransStyle { TF_TRANS_TILES, TF_TRANS_DITHER, TF_TRANS_RADIAL, TF_TRANS_BLINDS, TF_TRANS_RIP, TF_TRANS_COUNT };
+enum TFTransStyle { TF_TRANS_TILES, TF_TRANS_DITHER, TF_TRANS_RADIAL, TF_TRANS_BLINDS, TF_TRANS_RIP, TF_TRANS_WIND, TF_TRANS_COUNT };
 
 // Data the SW tile-layer draw functions read. Normally points at the live globals; during a ghost draw it points at the
 // old period's copy.

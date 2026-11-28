@@ -442,9 +442,10 @@ void InitUserdata()
         ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
         ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
         ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
-        ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip, length in frames, live = old period keeps rendering");
+        ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip|wind, length in frames, live = old period keeps rendering");
         ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
         ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
+        ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
         ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
         ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
         ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
@@ -926,9 +927,10 @@ void WriteSettings()
     ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
     ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
     ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
-    ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip, length in frames, live = old period keeps rendering");
+    ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip|wind, length in frames, live = old period keeps rendering");
     ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
     ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
+    ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
     ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
     ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
     ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
