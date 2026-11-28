@@ -36,6 +36,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetSpindash(int segaCd);         // #28: 0 Sonic 2 style, 1 Sega CD style
     public static native void nativeSetFullscreen(int on);           // #28: 1 immersive, 0 system bars visible
     public static native void nativeSetCameraStyle(int mania);       // #42: 0 classic, 1 mania
+    public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
+    public static native void nativeSetSkipActEnd(int on);           // #32: 1 jump / Start skips the act end
 
     /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;
@@ -45,6 +47,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private TouchControlsView controls;
     private InputManager inputManager;
     private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash, appliedCamera;
+    private int appliedFF;
+    private boolean appliedSkip;
     private boolean appliedFullscreen;
 
     @Override
@@ -75,12 +79,15 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         }
 
         GameFiles.prepare(this); // settings.ini (mode, transition, start level, width) + the mod, before the engine starts
+        harnessEnv();
         appliedMode = Prefs.mode(this);
         appliedTransition = Prefs.transition(this);
         appliedSpeed = Prefs.transitionSpeed(this);
         appliedSoundtrack = Prefs.soundtrack(this);
         appliedSpindash = Prefs.spindash(this);
         appliedCamera = Prefs.camera(this);
+        appliedFF = Prefs.ffSpeed(this);
+        appliedSkip = Prefs.skipActEnd(this);
         appliedFullscreen = Prefs.fullscreen(this); // the engine starts with [Window] FullScreen from settings.ini (GameFiles)
 
         super.onCreate(savedInstanceState);
@@ -93,6 +100,27 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         inputManager.registerInputDeviceListener(this, null);
         sRunning = true;
         updateControls();
+    }
+
+    /**
+     * Test aid for emulator checks (#32): if the game folder has a harness.env, its RSDK_*=value lines go into the engine's
+     * environment (the engine test harness, README "Test harness"; e.g. RSDK_INPUT=/sdcard/.../x.input with a teleport line).
+     * The file never exists unless a tester puts it there over adb.
+     */
+    private void harnessEnv() {
+        java.io.File f = new java.io.File(Prefs.gameDir(this), "harness.env");
+        if (!f.isFile()) return;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (!line.startsWith("RSDK_") || eq < 0) continue;
+                android.system.Os.setenv(line.substring(0, eq).trim(), line.substring(eq + 1).trim(), true);
+                Log.i(TAG, "harness.env: " + line.trim());
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "harness.env", e);
+        }
     }
 
     /** FrameLayout that is width x width*3/4 (the 4:3 game), at most 62% of the screen height (tablets, foldables) */
@@ -215,6 +243,12 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             if (!st.equals(appliedSoundtrack)) nativeSetSoundtrack("us".equals(st) ? 1 : 0);
             if (!sd.equals(appliedSpindash)) nativeSetSpindash("classic".equals(sd) ? 1 : 0);
             if (!cam.equals(appliedCamera)) nativeSetCameraStyle("mania".equals(cam) ? 1 : 0);
+            int ff = Prefs.ffSpeed(this);
+            boolean skip = Prefs.skipActEnd(this);
+            if (ff != appliedFF) nativeSetFastForwardSpeed(ff);
+            if (skip != appliedSkip) nativeSetSkipActEnd(skip ? 1 : 0);
+            appliedFF = ff;
+            appliedSkip = skip;
             appliedMode = m;
             appliedTransition = t;
             appliedSpeed = sp;

@@ -274,12 +274,31 @@ enum {
     TF_TOUCH_PAST    = 1 << 6, // TimeFlash X: Past
     TF_TOUCH_FUTURE  = 1 << 7, // TimeFlash B: Future (in the menus: button B / back)
     TF_TOUCH_PRESENT = 1 << 8, // TimeFlash Y: Present
+    TF_TOUCH_FF      = 1 << 9, // fast-forward while held (#33); not a game button
 };
+int TF_TouchHeldRaw();        // what the pad holds right now (UI thread value, not the per-step copy)
 void TF_TouchStep();          // start of ProcessInput: held + latched taps for this step
 int TF_TouchMask();
 bool TF_TouchHeld(int input); // INPUT_UP .. INPUT_START
 void TF_AndroidLogInit();     // Android: stdout / stderr -> logcat tag "TimeFlashEngine" (once, at start)
 void TF_AndroidPoll();        // once per frame: apply a mode / transition / speed / soundtrack / spindash picked on the settings page
+
+// ---- Fast-forward while held (#33) and skippable act end (#32), TFFast.cpp ----
+// [TimeFlash] FastForwardSpeed=2|3|4|6 (default 4, env RSDK_TF_FFSPEED): engine steps per displayed frame while the fast-forward
+// input is held: KeyFastForward (SDL scancode, default 43 Tab), PadFastForward (controller button, default ZR = right trigger),
+// the Android >> button (TF_TOUCH_FF), the web page's hold button (Module.tfFF). Each step is a whole engine frame (input, update,
+// draw), only the last one is shown, so the game state is exactly what normal speed gives with the same per-step input.
+// [TimeFlash] SkipActEnd=true|false (default true, env RSDK_TF_SKIPACTEND): jump / Start during the sign post spin, the boss
+// capsule run-out or the results tally adds the bonuses at once and goes on to the next act (scripts: TimeFlash.SkipEnd).
+extern int tfFFSpeed, tfFFSpeedCfg, tfFFKey, tfFFPad;
+extern int tfSkipActEnd, tfSkipActEndCfg;
+void TF_FastInitSettings();      // env overrides, after settings.ini
+int TF_FastSteps();              // once per displayed frame, after ProcessEvents: engine steps to run (1 = normal)
+void TF_FastFrameEnd(int steps); // after the steps, before FlipScreen: the >> marker
+void TF_SetFastSpeed(int speed); // live (Android settings, web)
+void TF_SetSkipActEnd(int on);   // live
+void TF_FastPushGlobals();       // from TF_PushGlobals: TimeFlash.SkipEnd
+void TF_FastPoll();              // once per frame: Android / web requests
 
 #endif
 #endif

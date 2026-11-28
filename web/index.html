@@ -45,6 +45,7 @@
   button.sec { background:var(--panel); color:var(--ink); border:1px solid var(--line); padding:7px 14px; font-weight:600; }
   button.sec:hover { border-color:var(--accent); }
   #startrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; }
+  #ffbtn { touch-action:none; user-select:none; -webkit-user-select:none; } #ffbtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   #startrow[hidden] { display:none; }
   #trpool { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
   #trpool label { display:inline-flex; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:14px;
@@ -98,6 +99,10 @@
           <option value="classic" selected>Classic (CD)</option>
           <option value="mania">Mania</option>
         </select></label>
+        <label title="Hold Tab (or the Fast-forward button under the game) to run the game this many times as fast">Fast-forward <select id="ffspeed">
+          <option value="2">2x</option><option value="3">3x</option><option value="4" selected>4x</option><option value="6">6x</option>
+        </select></label>
+        <label title="Jump or Enter at the sign post, the capsule or the results: the bonuses are added at once and the next act starts"><input type="checkbox" id="skipend" checked> Skip act end</label>
         <button id="play" hidden>Play</button>
       </div>
       <button id="forget" class="link" hidden>Forget stored Data.rsdk</button>
@@ -124,8 +129,9 @@
       <option value="integer">Integer</option>
       <option value="smooth">Smooth fit</option>
     </select></label>
+    <button id="ffbtn" class="sec" type="button" title="Fast-forward while held (or hold Tab)">&#9656;&#9656; Hold: fast-forward</button>
     <a href="map.html" class="sec" style="color:var(--mute);font-size:13px" title="Browse every zone, act and time period without playing">All level maps</a>
-    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map &middot; <kbd>R</kbd> record<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
+    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map &middot; <kbd>R</kbd> record &middot; hold <kbd>Tab</kbd> fast-forward<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
   </div>
   <div id="trpool" title="Tick one style, or several: then every time travel picks one of them at random (never the same twice in a row)">
     <small>Transitions (tick several for a random one each time):</small>
@@ -138,6 +144,7 @@
         <tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Look up / duck</td></tr>
         <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></td><td>Jump</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>Start / pause</td></tr>
+        <tr><td><kbd>Tab</kbd> (hold)</td><td>Fast-forward (the speed is next to Play; gamepad: right trigger). End of an act: jump or <kbd>Enter</kbd> skips the tally</td></tr>
         <tr><td><small>Moves</small></td><td><small>Hold &darr; + jump: Spin Dash &middot; hold &uarr; + jump: Super Peel Out</small></td></tr>
         <tr><td><small>Gamepad</small></td><td><small>works if your browser sees it: A jump, X / Y / B = Past / Present / Future (they do not jump in Rings / Free / Modern)</small></td></tr>
       </table></section>
@@ -437,6 +444,26 @@
   scSel.onchange = function () { lsSet("tfScale", scSel.value); layout(); $("canvas").focus(); };
   var resizeT = 0;
   window.addEventListener("resize", function () { clearTimeout(resizeT); resizeT = setTimeout(function () { setWidth(wantWidth()); }, 150); });
+  // #33 fast-forward while held (Tab, gamepad RT, or the button: Module.tfFF), speed remembered (Module.tfFFSpeed live);
+  // #32 skip the act end (Module.tfSkip live). Both are written into settings.ini at Play.
+  var ffSel = $("ffspeed"), skBox = $("skipend"), FFS = ["2", "3", "4", "6"];
+  (function () {
+    var v = qs.get("ff") || lsGet("tfFFSpeed"); ffSel.value = FFS.indexOf(v) >= 0 ? v : "4";
+    var k = qs.get("skipend"); if (k === null) k = lsGet("tfSkipEnd");
+    skBox.checked = k === null ? true : k === "1" || k === "true";
+    ffSel.onchange = function () { lsSet("tfFFSpeed", ffSel.value); if (window.__tfStarted) Module.tfFFSpeed = +ffSel.value; };
+    skBox.onchange = function () { lsSet("tfSkipEnd", skBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfSkip = skBox.checked ? 1 : 0; };
+    var btn = $("ffbtn");
+    function hold(on) { Module.tfFF = on ? 1 : 0; btn.classList.toggle("on", !!on); }
+    btn.addEventListener("pointerdown", function (e) { e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } hold(true); });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) {
+      btn.addEventListener(t, function () { if (Module.tfFF) { hold(false); $("canvas").focus(); } });
+    });
+    btn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    window.addEventListener("blur", function () { hold(false); });
+    // Tab is the fast-forward key (the engine reads it through SDL): keep the browser from moving the focus away from the game
+    window.addEventListener("keydown", function (e) { if (e.key === "Tab" && window.__tfStarted && e.target.tagName !== "SELECT" && e.target.tagName !== "INPUT") e.preventDefault(); }, true);
+  })();
 
   // stage lists: [name, stage folder, position in stage list 1]; Present for acts 1-2, Good Future for act 3 (it has no Present)
   var ZONES = [["Palmtree Panic", "R1", 0], ["Collision Chaos", "R3", 10], ["Tidal Tempest", "R4", 20], ["Quartz Quadrant", "R5", 30],
@@ -499,6 +526,7 @@
                .replace(/^OriginalControls=.*$/m, "OriginalControls=" + sdSel.value).replace(/^Soundtrack=.*$/m, "Soundtrack=" + ostSel.value)
                .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value).replace(/^CameraStyle=.*$/m, "CameraStyle=" + camSel.value)
                .replace(/^ScreenWidth=.*$/m, "ScreenWidth=" + curWidth);
+      ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
     overlay.hidden = true; layout(); $("canvas").focus();
