@@ -89,6 +89,8 @@ back on the very next frame. The engine work is: (a) no blank frame or hitch whi
    memcpy instead of reading Data.rsdk. Target under 1 frame (16 ms) on a low-end CPU.
 9. **Object continuity (stretch)**: carry over destroyed badniks and collected rings or
    monitors by position between periods, beyond what `StageSetup_SaveStageState` already does.
+   Done: each period keeps its live object table while you are away, and rings/monitors are linked across periods by
+   position (README "Object continuity between periods").
 
 ## Release phase: user-test builds (start once the debug swap and instant arrival are solid)
 10. **WASM build.** Emscripten port of the engine: SDL2 and GLES via emscripten ports

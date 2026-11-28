@@ -1,0 +1,10 @@
+# Object continuity (issue #9): stand on the vertical platform at (5403,482), which R11A and R11B both have, and swap
+# Present -> Past -> Present -> Past while riding it (the platforms follow the global Oscillation, so they are in phase).
+250 teleport 5403 440 0
+340 F2 down
+341 F2 up
+400 F1 down
+401 F1 up
+460 F2 down
+461 F2 up
+470 objs VertPlatform

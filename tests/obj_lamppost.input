@@ -1,0 +1,9 @@
+# Object continuity (issue #9): touch the first lamp post of R11A (2760,744), swap to the Past and back, fall out of the
+# level: the respawn is at the lamp post (the death reload is a normal load and starts the act state over).
+250 teleport 2760 730 0
+300 F2 down
+301 F2 up
+340 F1 down
+341 F1 up
+360 objs LampPost
+380 teleport 2760 2100 0

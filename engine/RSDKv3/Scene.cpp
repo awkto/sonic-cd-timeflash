@@ -118,6 +118,7 @@ static void ProcessStageLoad(void)
 {
 #if !RETRO_USE_ORIGINAL_CODE
     TF_PushGlobals();
+    TF_WorldLoadBegin();
 #endif
     TF_ProfReset();
     fadeMode = 0;
@@ -245,6 +246,7 @@ static void ProcessStageLoad(void)
     TF_LogLoad();
     TF_ProfDump(tfSwapLoading ? "swap" : "load");
     TF_PostActLoad();
+    TF_WorldLoadEnd();
 #endif
 }
 
@@ -306,6 +308,7 @@ void ProcessStage(void)
                     tfFrameIsSwap = true;
                     tfSwapLoading = true;
                     TF_SaveCarryState();
+                    TF_WorldSwapOut(); // the period being left keeps its objects as they are now
                     if (tfTransWanted)
                         TF_TransBegin(); // the live state is still the old period here
                     else
@@ -313,6 +316,7 @@ void ProcessStage(void)
                     ProcessStageLoad();
                     tfSwapLoading = false;
                     if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL) {
+                        TF_WorldSwapIn(); // objects of the target period as they were left (before the carried water level)
                         TF_RestoreCarryState();
                         if (!TF_FixSpawn() && TF_CanRevert()) {
                             // no safe landing spot in the target period: stay where we were
@@ -320,6 +324,7 @@ void ProcessStage(void)
                             tfSwapLoading = true;
                             ProcessStageLoad();
                             tfSwapLoading = false;
+                            TF_WorldSwapIn();
                             TF_RestoreCarryState();
                             TF_SetRefused();
                             TF_TransCancel();
@@ -695,6 +700,7 @@ void LoadStageFiles(void)
         TF_ProfMark("snapcapture");
     }
     TF_StateHash("preStartup");
+    TF_WorldPlacement();
 #endif
     ProcessStartupObjects();
     TF_ProfMark("startupobjs");

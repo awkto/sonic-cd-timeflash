@@ -63,6 +63,18 @@ void TF_AnimRecordEnd(const char *fileName, int fileIndex);
 bool TF_SfxOwned(void *p);                              // stage SFX buffer owned by a snapshot (do not free)
 void TF_StateHash(const char *label);                   // RSDK_SWAP_HASH=1 diagnostics
 
+// ---- Object continuity between periods (issue #9, TimeFlash.cpp "Object continuity") ----
+// ObjectContinuity=world|period|off (env RSDK_OBJ_CONT): period = each period's object table is kept while you are away
+// (destroyed badniks, collected rings, broken monitors, platform phases stay as you left them); world = the same, plus rings
+// and monitors collected in one period are gone at the same position in the other periods; off = pristine period (vanilla).
+extern int tfObjCont;           // 0 off, 1 period, 2 world
+extern char tfObjContCfg[0x20]; // settings.ini value (written back unchanged)
+void TF_WorldLoadBegin();       // top of every ProcessStageLoad (live state is still the stage being left)
+void TF_WorldPlacement();       // LoadStageFiles, just before ProcessStartupObjects: the period's pristine object placement
+void TF_WorldLoadEnd();         // end of every ProcessStageLoad
+void TF_WorldSwapOut();         // before a swap load: keep the period being left
+void TF_WorldSwapIn();          // after a swap load (and after a rollback load): put the target period's objects back
+
 void TF_ProfReset();
 void TF_ProfMark(const char *name);
 void TF_ProfDump(const char *label);

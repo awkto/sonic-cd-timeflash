@@ -1,0 +1,11 @@
+# Object continuity (issue #9): runtime edits of the foreground layout (what the loop chunk swappers Tile Trigger L/V and the
+# R6/R7 tile swappers do with SetTileLayerEntry) are kept per period. The harness `tile` line stands in for such a script edit.
+300 tile 20 4
+300 tile 20 4 7
+301 tile 20 4
+310 F2 down
+311 F2 up
+312 tile 20 4
+340 F1 down
+341 F1 up
+342 tile 20 4
