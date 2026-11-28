@@ -1,0 +1,5 @@
+// Sonic CD TimeFlash for Android (issue #24). Build with tools/build-android.sh (fetches SDL2 / ogg / vorbis / theora,
+// stages the mod into assets, then runs gradle).
+plugins {
+    id 'com.android.application' version '8.2.1' apply false
+}

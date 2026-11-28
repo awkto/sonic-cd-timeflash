@@ -357,10 +357,11 @@ void ProcessInput()
     int length           = 0;
     const byte *keyState = SDL_GetKeyboardState(&length);
     keyState             = TH_KeyState(keyState, length);
+    TF_TouchStep(); // Android on-screen pad (#24)
 
     if (inputType == 0) {
         for (int i = 0; i < INPUT_ANY; i++) {
-            if (keyState[inputDevice[i].keyMappings]) {
+            if (keyState[inputDevice[i].keyMappings] || TF_TouchHeld(i)) {
                 inputDevice[i].setHeld();
                 if (!inputDevice[INPUT_ANY].hold)
                     inputDevice[INPUT_ANY].setHeld();
@@ -371,7 +372,7 @@ void ProcessInput()
     }
     else if (inputType == 1) {
         for (int i = 0; i < INPUT_ANY; i++) {
-            if (getControllerButton(inputDevice[i].contMappings)) {
+            if (getControllerButton(inputDevice[i].contMappings) || TF_TouchHeld(i)) {
                 inputDevice[i].setHeld();
                 if (!inputDevice[INPUT_ANY].hold)
                     inputDevice[INPUT_ANY].setHeld();
@@ -381,7 +382,7 @@ void ProcessInput()
         }
     }
 
-    bool isPressed = false;
+    bool isPressed = (TF_TouchMask() & 0x3F) != 0; // Android on-screen pad counts as the keyboard (#24)
     for (int i = 0; i < INPUT_BUTTONCOUNT; i++) {
         if (keyState[inputDevice[i].keyMappings]) {
             isPressed = true;
@@ -442,6 +443,10 @@ void ProcessInput()
             int k   = tfKeyMap[b];
             held[b] = (k > 0 && k < length && keyState[k]) || (tfPadMap[b] >= 0 && getControllerButton(tfPadMap[b]));
         }
+        int touch = TF_TouchMask(); // Android on-screen pad (#24)
+        held[TF_BTN_PAST] |= (touch & TF_TOUCH_PAST) != 0;
+        held[TF_BTN_FUTURE] |= (touch & TF_TOUCH_FUTURE) != 0;
+        held[TF_BTN_TRAVEL] |= (touch & TF_TOUCH_TRAVEL) != 0;
         TF_ButtonsUpdate(held[TF_BTN_PAST], held[TF_BTN_FUTURE], held[TF_BTN_TRAVEL]);
     }
 

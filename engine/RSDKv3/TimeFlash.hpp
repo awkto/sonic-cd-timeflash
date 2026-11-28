@@ -146,6 +146,7 @@ const char *TF_TransStyleName(int style);
 int TF_TransStyleFromName(const char *name);
 void TF_TransInitSettings();   // env overrides RSDK_TRANS_STYLE / RSDK_TRANS_FRAMES / RSDK_TRANS_LIVE
 void TF_TransCycleStyle(int dir = 1); // F6 / 9: next style (dir -1 = previous)
+void TF_TransSetStyle(int style);     // Android settings page: pick one directly
 void TF_TransWebPoll();        // web: the page asked for a cycle (button)
 extern char tfStartStageCfg[0x100]; // settings.ini [TimeFlash] StartStage (R11A, ... or Title)
 void TF_RestartAt(int list, int pos); // web: restart at a stage from scratch
@@ -159,6 +160,25 @@ void TF_TransFrameBegin();     // start of DrawStageGFX: advance, build the mask
 void TF_TransPreLayer(int slot);
 void TF_TransPostLayer(int slot);
 void TF_TransPreHUD();         // before the top draw lists (HUD): frozen composite, edge effects, frozen capture
+
+// ---- Android app bridge (issue #24, TFAndroid.cpp) ----
+// Held on-screen buttons, sent by the Java TouchControlsView (the action each on-screen button triggers is chosen there,
+// android/app/src/main/assets/controls_layout.json). Keep in sync with TouchControlsView.java.
+enum {
+    TF_TOUCH_UP     = 1 << 0,
+    TF_TOUCH_DOWN   = 1 << 1,
+    TF_TOUCH_LEFT   = 1 << 2,
+    TF_TOUCH_RIGHT  = 1 << 3,
+    TF_TOUCH_JUMP   = 1 << 4, // engine button A
+    TF_TOUCH_START  = 1 << 5,
+    TF_TOUCH_PAST   = 1 << 6, // TimeFlash select Past
+    TF_TOUCH_FUTURE = 1 << 7, // TimeFlash select Future
+    TF_TOUCH_TRAVEL = 1 << 8, // TimeFlash time travel (in menus: button B / back)
+};
+void TF_TouchStep();          // start of ProcessInput: held + latched taps for this step
+int TF_TouchMask();
+bool TF_TouchHeld(int input); // INPUT_UP .. INPUT_START
+void TF_AndroidPoll();        // once per frame: apply a mode / transition picked on the settings page
 
 #endif
 #endif

@@ -1,0 +1,127 @@
+package dev.awkto.timeflash;
+
+import android.content.Context;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+
+/**
+ * App settings and the app-managed game folder.
+ *
+ * Settings are a small properties file read fresh on every access instead of SharedPreferences, because the front screen
+ * (main process) and the game + gear page (":game" process) both change them and SharedPreferences caches per process.
+ */
+public final class Prefs {
+    private Prefs() {}
+
+    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 debug, 1 classic, 2 modern, 3 free, 4 rings)
+    public static final String[] MODES = { "rings", "free", "modern", "classic" };
+    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic" };
+    public static final String[] MODE_HINTS = {
+        "Pick Past / Future, travel any time for 10 rings",
+        "Pick Past / Future, travel any time, no cost",
+        "Each time post = 1 credit; pick, arm with Travel, run at top speed",
+        "Vanilla time posts: hit one and keep running at top speed",
+    };
+    private static final int[] MODE_ENGINE = { 4, 3, 2, 1 };
+
+    // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds
+    public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds" };
+    /** front-screen order: the default (sweep) first */
+    public static final String[] TRANSITIONS = { "sweep", "tiles", "wind", "rip", "radial", "dither", "blinds", "instant" };
+    public static final String[] TRANSITION_TITLES = {
+        "Sweep (default)", "Tiles", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
+    };
+
+    public static int modeEngineId(String mode) {
+        for (int i = 0; i < MODES.length; i++)
+            if (MODES[i].equals(mode)) return MODE_ENGINE[i];
+        return 4;
+    }
+
+    public static int transitionEngineId(String style) {
+        for (int i = 0; i < TRANSITIONS_ENGINE.length; i++)
+            if (TRANSITIONS_ENGINE[i].equals(style)) return i;
+        return 2;
+    }
+
+    // ---- start level: the same list as the web page's "Start at" (web/index.html). Present for acts 1-2, Good Future for act 3.
+    public static final class Stage {
+        public final String folder, title;
+        Stage(String folder, String title) { this.folder = folder; this.title = title; }
+        @Override public String toString() { return title; }
+    }
+
+    public static List<Stage> stages() {
+        String[][] zones = { { "Palmtree Panic", "R1" }, { "Collision Chaos", "R3" }, { "Tidal Tempest", "R4" }, { "Quartz Quadrant", "R5" },
+                             { "Wacky Workbench", "R6" }, { "Stardust Speedway", "R7" }, { "Metallic Madness", "R8" } };
+        List<Stage> out = new ArrayList<>();
+        out.add(new Stage("Title", "Title screen (normal start)"));
+        for (String[] z : zones)
+            for (int act = 1; act <= 3; act++)
+                out.add(new Stage(z[1] + act + (act == 3 ? "C" : "A"), z[0] + " " + act + (act == 3 ? " (Good Future)" : "")));
+        return out;
+    }
+
+    // ---- storage
+    private static File file(Context c) { return new File(c.getFilesDir(), "timeflash.properties"); }
+
+    private static synchronized Properties load(Context c) {
+        Properties p = new Properties();
+        File f = file(c);
+        if (f.isFile()) {
+            try (InputStream in = new FileInputStream(f)) { p.load(in); } catch (Exception ignored) {}
+        }
+        return p;
+    }
+
+    public static String get(Context c, String key, String def) {
+        return load(c).getProperty(key, def);
+    }
+
+    public static synchronized void set(Context c, String key, String value) {
+        Properties p = load(c);
+        p.setProperty(key, value);
+        File f = file(c), tmp = new File(f.getPath() + ".tmp");
+        try (OutputStream out = new FileOutputStream(tmp)) {
+            p.store(out, "Sonic CD TimeFlash");
+        } catch (Exception e) {
+            return;
+        }
+        tmp.renameTo(f);
+    }
+
+    public static String mode(Context c) { return get(c, "mode", "rings"); }
+    public static String transition(Context c) { return get(c, "transition", "sweep"); }
+    public static String startStage(Context c) { return get(c, "startStage", "R11A"); }
+    public static boolean portrait(Context c) { return !"landscape".equals(get(c, "orientation", "portrait")); }
+    /** auto (hide while a gamepad is connected) | on | off */
+    public static String controls(Context c) { return get(c, "controls", "auto"); }
+    /** landscape overlay opacity, percent */
+    public static int opacity(Context c) {
+        try { return Math.max(10, Math.min(100, Integer.parseInt(get(c, "opacity", "45")))); } catch (Exception e) { return 45; }
+    }
+    public static boolean haptics(Context c) { return !"false".equals(get(c, "haptics", "true")); }
+
+    // ---- game folder: Android/data/dev.awkto.timeflash/files/game (visible over USB, no storage permission needed)
+    public static File gameDir(Context c) {
+        File base = c.getExternalFilesDir(null);
+        if (base == null) base = c.getFilesDir();
+        File dir = new File(base, "game");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    public static File dataFile(Context c) { return new File(gameDir(c), "Data.rsdk"); }
+
+    public static boolean hasData(Context c) {
+        File f = dataFile(c);
+        return f.isFile() && f.length() > 4L * 1024 * 1024;
+    }
+}

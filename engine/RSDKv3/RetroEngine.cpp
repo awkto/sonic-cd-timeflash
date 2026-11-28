@@ -465,6 +465,17 @@ void RetroEngine::Run()
             prevTicks += targetFreq;
             if (curTicks > prevTicks + targetFreq * 4)
                 prevTicks = curTicks;
+#elif RETRO_PLATFORM == RETRO_ANDROID
+            // Android app (#24): no vsync pacing (phones run at 90/120 Hz, which would speed the game up), so keep a 60 Hz
+            // schedule and sleep instead of spinning while it is more than 2 ms away
+            if (curTicks < prevTicks + targetFreq) {
+                if (prevTicks + targetFreq - curTicks > SDL_GetPerformanceFrequency() / 500)
+                    SDL_Delay(1);
+                return;
+            }
+            prevTicks += targetFreq;
+            if (curTicks > prevTicks + targetFreq * 4)
+                prevTicks = curTicks;
 #else
             if (curTicks < prevTicks + targetFreq)
                 return;
@@ -480,6 +491,9 @@ void RetroEngine::Run()
 #ifdef __EMSCRIPTEN__
         EM_ASM({ Module.tfFrames = (Module.tfFrames | 0) + 1; }); // engine frame counter for the page's fps meter
         TF_TransWebPoll();
+#endif
+#if RETRO_PLATFORM == RETRO_ANDROID && !RETRO_USE_ORIGINAL_CODE
+        TF_AndroidPoll(); // mode / transition picked on the Android settings page
 #endif
         running = ProcessEvents();
 

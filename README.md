@@ -362,3 +362,56 @@ skipped), and the Plus code is off. Output (plain static files):
 platform file `engine/platforms/MinGW.cmake`). Both have DLC off, the software renderer, `settings.ini` with `GameMode=rings` and `DebugKeys=false`,
 the mod, and no game data (users add their own `Data.rsdk`). `tools/native/verify.sh linux|container|wine` runs a package
 under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).
+
+## Android app (issue #24)
+`android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", 0.1.0, minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
+(`SDLActivity`) + this engine with the software renderer, like the web build; the Java shell is modelled on the sister app sonicmania-mobile
+(launcher + data import, gear settings, portrait panel). **No game data in the APK**: the first start asks for your own `Data.rsdk` (system file
+picker) and copies it into `Android/data/dev.awkto.timeflash/files/game/` once. That folder also holds `settings.ini`, the saves and `mods/TimeFlash`
+(copied from the APK whenever the APK changes).
+
+Build (on a droplet, not on pro): `tools/build-android.sh --setup` once (JDK 17, cmdline-tools, SDK 34, build-tools 34, NDK 26.3, cmake 3.22), then
+`TF_KEYSTORE=... TF_KEYSTORE_PASS=... tools/build-android.sh` -> `dist/timeflash-android-0.1.0.apk`. The script fetches SDL2 / ogg / vorbis / theora
+sources into `engine/dependencies/android/` and SDL's Java glue into `android/app/src/main/java/org/libsdl/app/` (both gitignored, unmodified),
+stages `settings.ini` + the mod into `android/app/src/main/assets/game/`, and refuses to build if any game data ended up there.
+**Signing**: release key `pro:~/sessions/sonid-cd-flash/keys/timeflash-release.jks` (PKCS12, alias `timeflash`); the keystore (base64) and its
+password are in OpenBao `kv/sonic-cd-timeflash-android` (`store_password`, `keystore_b64`). On a host where `bao` is logged in the script fetches
+both by itself. Never commit the keystore (`android/.gitignore`). Without `TF_KEYSTORE` the APK is signed with the debug key.
+
+- **Front screen** (`FrontActivity`): Mode (Rings / Free / Modern / Classic), Transition (sweep default, tiles, wind, rip, radial, dither, blinds,
+  instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
+  `TransitionStyle`, `StartStage` and `ScreenWidth` into `settings.ini` (`GameFiles.java`; in-game volumes / language / spindash style carry over).
+  It is plain Android so it can shrink to data import + device settings if in-engine menus replace it (#25).
+- **Screen**: portrait by default and fixed: the game is **320x240 (4:3)** on top, the controls below. 4:3 rather than 424x240 because in portrait
+  the width is the limit: 320 px across a 1080 px phone is a 3.4x scale, against 2.5x at 424, so sprites are a third bigger and the controls
+  still get more than half the screen (the same choice as the sister app). Landscape (setting) uses 424x240, pillarboxed, controls overlaid.
+  Scaling is the engine's sharp bilinear (`ScalingMode=2`). VSync is off and the engine keeps a 60 Hz schedule itself with a 1 ms sleep, so 90/120 Hz
+  phones do not run the game fast (`RetroEngine.cpp`, Android branch).
+- **Buttons** (one table, `android/app/src/main/assets/controls_layout.json` `actions`: jump | travel | past | future | start | none):
+
+  | On screen | Action | Gamepad | Keyboard |
+  |---|---|---|---|
+  | d-pad | move | d-pad / left stick | arrows |
+  | A | jump | A, B, X | Z, X, C |
+  | B | time travel (`KeyTravel`); in the menus also back (button B) | Y (`PadTravel=3`) | D |
+  | X | pick Past | LB (`PadPast=9`) | A |
+  | Y | pick Future | RB (`PadFuture=10`) | S |
+  | Start | pause | Start | Enter |
+  | gear | settings | Select (also the Back key) | Back |
+
+  Multitouch, slide between face buttons, 8-way d-pad, haptics (setting). The held actions go to the engine as a bitmask
+  (`GameActivity.nativeSetTouchPad` -> `engine/RSDKv3/TFAndroid.cpp`, `TF_TOUCH_*`), merged into `ProcessInput` with the keyboard / gamepad state
+  (so pressing anything on the pad also counts as "press any button"). Only the presentation stage list (title, menus) treats the travel button
+  as B.
+- **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
+  generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
+  controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
+- **Settings** (gear, Back key, gamepad Select): mode and transition (applied live when you return to the game: `nativeSetGameMode` /
+  `nativeSetTransition`, queued in atomics and applied on the engine thread at the next frame, with the usual on-screen notice), orientation
+  (on the next start; "Restart game now"), on-screen controls auto/on/off, haptics, landscape overlay opacity, re-import Data.rsdk, the game
+  folder path. Opening it pauses the game (the engine's focus pause). "Quit to front screen" ends the game.
+- The scripts see a **standard (PC) device** (`TF_ANDROID_STANDARD`, `RetroEngine.hpp`: `Engine.DeviceType` standard, platform id Windows,
+  `Platform=0`), so the menus are the PC ones and the game draws no touch pad of its own; this is the setup the native and web builds are tested with.
+  The game runs in its own process (`:game`) that ends when the game quits, so each Play starts a fresh engine.
+- Quick start as on PC: `DebugKeys=false`, `DevMenu=false`, `StartStage` from the front screen. Videos: theora is built in; if the data has no
+  video files the engine skips them.

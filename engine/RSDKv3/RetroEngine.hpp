@@ -128,7 +128,11 @@ typedef unsigned int uint;
 #define RETRO_USING_SDL2 (0)
 #endif
 
-#if RETRO_PLATFORM == RETRO_iOS || RETRO_PLATFORM == RETRO_ANDROID || RETRO_PLATFORM == RETRO_WP7
+#if RETRO_PLATFORM == RETRO_ANDROID && defined(TF_ANDROID_STANDARD) && TF_ANDROID_STANDARD
+// TimeFlash Android app (#24): the scripts see a PC (standard device, platform id Windows, like the Linux build), so the menus
+// are button-driven and the game draws no touch pad of its own; the Java shell draws the controls (TFAndroid.cpp)
+#define RETRO_GAMEPLATFORM (RETRO_STANDARD)
+#elif RETRO_PLATFORM == RETRO_iOS || RETRO_PLATFORM == RETRO_ANDROID || RETRO_PLATFORM == RETRO_WP7
 #define RETRO_GAMEPLATFORM (RETRO_MOBILE)
 #elif RETRO_PLATFORM == RETRO_UWP
 #define RETRO_GAMEPLATFORM (UAP_GetRetroGamePlatform())
@@ -195,7 +199,9 @@ typedef unsigned int uint;
 
 #define RETRO_USE_HAPTICS (1)
 
-#if RETRO_PLATFORM <= RETRO_WP7
+#if RETRO_PLATFORM == RETRO_ANDROID && defined(TF_ANDROID_STANDARD) && TF_ANDROID_STANDARD
+#define RETRO_GAMEPLATFORMID (RETRO_WIN)
+#elif RETRO_PLATFORM <= RETRO_WP7
 #define RETRO_GAMEPLATFORMID (RETRO_PLATFORM)
 #else
 

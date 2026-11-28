@@ -1,0 +1,135 @@
+package dev.awkto.timeflash;
+
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.util.Log;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Puts the engine's files into the game folder before each start:
+ * - mods/TimeFlash + mods/modconfig.ini from the APK assets (copied again when the APK changes)
+ * - settings.ini from the APK template (assets/game/settings.ini = tools/native/settings.native.ini with the Android
+ *   values from tools/build-android.sh), with the front-screen choices (GameMode, TransitionStyle, StartStage) and the
+ *   screen width for the orientation. Volumes / language / spindash style set in game are carried over.
+ */
+public final class GameFiles {
+    private GameFiles() {}
+    private static final String TAG = "TimeFlash";
+
+    /** portrait: 4:3 (320x240) game above the controls; landscape: 424x240, the engine's PC default */
+    public static int screenWidth(boolean portrait) { return portrait ? 320 : 424; }
+
+    public static void prepare(Context c) {
+        File dir = Prefs.gameDir(c);
+        try {
+            installMod(c, dir);
+        } catch (Exception e) {
+            Log.e(TAG, "mod install failed", e);
+        }
+        try {
+            writeSettings(c, new File(dir, "settings.ini"));
+        } catch (Exception e) {
+            Log.e(TAG, "settings.ini failed", e);
+        }
+    }
+
+    private static String stamp(Context c) {
+        try {
+            return BuildConfig.VERSION_CODE + "-" + c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
+        } catch (Exception e) {
+            return String.valueOf(BuildConfig.VERSION_CODE);
+        }
+    }
+
+    private static void installMod(Context c, File dir) throws Exception {
+        File stampFile = new File(dir, ".timeflash-mod-version");
+        String want = stamp(c);
+        if (stampFile.isFile() && want.equals(readAll(new FileInputStream(stampFile)).trim()))
+            return;
+        File mod = new File(dir, "mods/TimeFlash");
+        deleteTree(mod); // scripts removed in a newer version must not linger
+        copyAssetTree(c.getAssets(), "game/mods", new File(dir, "mods"));
+        try (OutputStream out = new FileOutputStream(stampFile)) {
+            out.write(want.getBytes(StandardCharsets.UTF_8));
+        }
+        Log.i(TAG, "installed mod files (" + want + ")");
+    }
+
+    private static void copyAssetTree(AssetManager am, String path, File dest) throws Exception {
+        String[] list = am.list(path);
+        if (list == null || list.length == 0) {
+            // a file (asset directories are never empty here)
+            dest.getParentFile().mkdirs();
+            try (InputStream in = am.open(path); OutputStream out = new FileOutputStream(dest)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return;
+        }
+        dest.mkdirs();
+        for (String name : list)
+            copyAssetTree(am, path + "/" + name, new File(dest, name));
+    }
+
+    private static void deleteTree(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null)
+            for (File k : kids) deleteTree(k);
+        f.delete();
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            char[] buf = new char[8192];
+            int n;
+            while ((n = r.read(buf)) > 0) sb.append(buf, 0, n);
+        }
+        return sb.toString();
+    }
+
+    private static String setKey(String ini, String key, String value) {
+        Matcher m = Pattern.compile("(?m)^" + Pattern.quote(key) + "=.*$").matcher(ini);
+        return m.find() ? m.replaceFirst(Matcher.quoteReplacement(key + "=" + value)) : ini;
+    }
+
+    private static String getKey(String ini, String key) {
+        Matcher m = Pattern.compile("(?m)^" + Pattern.quote(key) + "=(.*)$").matcher(ini);
+        return m.find() ? m.group(1).trim() : null;
+    }
+
+    static void writeSettings(Context c, File out) throws Exception {
+        String ini = readAll(c.getAssets().open("game/settings.ini"));
+        if (out.isFile()) {
+            String old = readAll(new FileInputStream(out));
+            for (String k : new String[] { "BGMVolume", "SFXVolume", "Language", "OriginalControls" }) {
+                String v = getKey(old, k);
+                if (v != null && !v.isEmpty()) ini = setKey(ini, k, v);
+            }
+        }
+        Map<String, String> set = new LinkedHashMap<>();
+        set.put("GameMode", Prefs.mode(c));
+        set.put("TransitionStyle", Prefs.transition(c));
+        set.put("StartStage", Prefs.startStage(c));
+        set.put("ScreenWidth", String.valueOf(screenWidth(Prefs.portrait(c))));
+        for (Map.Entry<String, String> e : set.entrySet()) ini = setKey(ini, e.getKey(), e.getValue());
+        File tmp = new File(out.getPath() + ".tmp");
+        try (OutputStream o = new FileOutputStream(tmp)) {
+            o.write(ini.getBytes(StandardCharsets.UTF_8));
+        }
+        if (!tmp.renameTo(out)) throw new Exception("rename failed");
+    }
+}
