@@ -16,31 +16,33 @@ media() { # <run dir> <name> <title> [gif scale] [sheet stride]
   echo "$n: $(ls $d/frame*.png | wc -l) frames; $(grep -E 'random transition|transition (start|end)|warpstrip:' $d/run.log | sed 's/TF: //' | tr '\n' ' ')"
   rm -rf $d
 }
-R=/root/tf43media; mkdir -p $R
+# a run that came back without its screenshots (the harness's Xvfb start sometimes fails) is retried once, as in check_modes.sh
+play() { tools/play.sh "$@" >/dev/null; [ "$(ls "$1"/frame*.png 2>/dev/null | wc -l)" -gt 1 ] || tools/play.sh "$@" >/dev/null; }
+R=$HOME/tf43media; rm -rf $R; mkdir -p $R
 # anchored vs tiles, standing still: R11A after a run, swap at 1130 (slow = 80 frames)
 for st in anchored tiles; do
-  RSDK_TRANS_STYLE=$st tools/play.sh $R/still_$st 1230 tests/r11a_trans_still.input $(seq -s, 1125 1 1218) >/dev/null
+  RSDK_TRANS_STYLE=$st play $R/still_$st 1230 tests/r11a_trans_still.input $(seq -s, 1125 1 1218)
   media $R/still_$st ${st}_standing_still "R11A standing still, $st (live, slow), swap at 1130"
 done
 # anchored vs tiles, running fast: R12A running right (swap at 540) and R11A running right (swap at 860)
 for st in anchored tiles; do
-  STAGE_POS=4 RSDK_TRANS_STYLE=$st tools/play.sh $R/run12_$st 640 tests/r12a_trans.input $(seq -s, 530 1 630) >/dev/null
+  STAGE_POS=4 RSDK_TRANS_STYLE=$st play $R/run12_$st 640 tests/r12a_trans.input $(seq -s, 530 1 630)
   media $R/run12_$st ${st}_running_R12A "R12A running right fast, $st (live, slow), swap at 540"
 done
-RSDK_TRANS_STYLE=anchored tools/play.sh $R/run11 960 tests/r11a_trans.input $(seq -s, 850 1 950) >/dev/null
+RSDK_TRANS_STYLE=anchored play $R/run11 960 tests/r11a_trans.input $(seq -s, 850 1 950)
 media $R/run11 anchored_running_R11A "R11A running right, anchored (live, slow), swap at 860"
 # warpstrip: running right (strip right to left) and left (left to right), live and frozen
 for lv in 1 0; do mode=$([ $lv = 1 ] && echo live || echo frozen)
   for d in right left; do
     if [ $d = right ]; then S=540; inp=tests/r12a_trans.input; else S=620; inp=tests/r12a_trans_left.input; fi
-    STAGE_POS=4 RSDK_TRANS_STYLE=warpstrip RSDK_TRANS_LIVE=$lv tools/play.sh $R/ws_${d}_$mode $((S + 100)) $inp $(seq -s, $((S - 10)) 1 $((S + 90))) >/dev/null
+    STAGE_POS=4 RSDK_TRANS_STYLE=warpstrip RSDK_TRANS_LIVE=$lv play $R/ws_${d}_$mode $((S + 100)) $inp $(seq -s, $((S - 10)) 1 $((S + 90)))
     media $R/ws_${d}_$mode warpstrip_running_${d}_$mode "R12A running $d, warpstrip ($mode, slow), swap at $S"
   done
 done
 # warpstrip at the slower speed (wider strip)
-STAGE_POS=4 RSDK_TRANS_STYLE=warpstrip RSDK_TRANS_SPEED=slower tools/play.sh $R/ws_slower 680 tests/r12a_trans.input $(seq -s, 530 1 670) >/dev/null
+STAGE_POS=4 RSDK_TRANS_STYLE=warpstrip RSDK_TRANS_SPEED=slower play $R/ws_slower 680 tests/r12a_trans.input $(seq -s, 530 1 670)
 media $R/ws_slower warpstrip_running_right_slower "R12A running right, warpstrip (live, slower: 72 px strip, 120 frames), swap at 540"
 # random pool: six travels in R11A (pool_swaps.input), slow speed
-RSDK_TRANS_STYLE=tiles,anchored,sweep,wind,rip,warpstrip tools/play.sh $R/pool 1400 tests/pool_swaps.input $(seq -s, 850 1 1395) >/dev/null
+RSDK_TRANS_STYLE=tiles,anchored,sweep,wind,rip,warpstrip play $R/pool 1400 tests/pool_swaps.input $(seq -s, 850 1 1395)
 media $R/pool random_pool_sequence "R11A, six travels, TransitionStyle=tiles,anchored,sweep,wind,rip,warpstrip (live, slow)" 1 12
 ls -la $O/*
