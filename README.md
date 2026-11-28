@@ -29,7 +29,7 @@ Code: `engine/RSDKv3/TestHarness.cpp`. The screenshot hook needs the software re
 | `RSDK_EXIT_FRAME=N` | exit cleanly after N engine frames (frame 0 is the first) |
 | `RSDK_INPUT=file` | scripted input, lines `<frame> <button> down\|up`; `#` comments. Buttons: `up down left right A B C start`, or any SDL scancode name (`F1`, `Return`, ...), which is also delivered as a real SDL key event so hotkeys work. While a script is loaded the physical keyboard is ignored. Events for frame N are applied before frame N runs. |
 | `RSDK_SHOT_FRAMES=a,b,c` + `RSDK_SHOT_DIR=dir` | write `dir/frameNNNNN.png` of the rendered frame (424x240, before the dim overlay) |
-| `RSDK_TRACE=1\|file` | one line per frame: `frame list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state` (px/py are `>>16`; `1` prints to stdout with a `TRACE ` prefix) |
+| `RSDK_TRACE=1\|file` | one line per frame: `frame list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state` (px/py are `>>16`; `1` prints to stdout with a `TRACE ` prefix); more columns below (play modes 24-29, continuity 30-35) |
 | `RSDK_SEED=N` | `rand()` seed, default 1 when any harness variable is set (vanilla seeds from the clock) |
 
 Wrapper: `tools/play.sh <outdir> <exit-frame> [input-file] [shot-frames]` boots a stage
@@ -110,7 +110,7 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   every load and mode switch), `Buttons`, `Select`, `Armed`, `Cost`, `Credits`, `Spend`, `Flash`, `FlashDir`, `Controls`.
 - Harness: input lines `<frame> tfpast|tfpresent|tffuture down|up` press X / Y / B through their configured keys, `<frame> tfset
   soundtrack|spindash|tspeed <n>` makes the live settings change the Android / web pages make; trace columns 24-29
-  `tfsel tfarmed tfcredits tfflash soundtrack origctl`; `RSDK_SFX_LOG=1` logs every sound effect (`TF: sfx frame=N id=25 Tired` = refused). `tools/play.sh` takes `TF_MODE=ini`
+  `tfsel tfarmed tfcredits tfflash soundtrack origctl`, then (#41) 30-35 `angle cmode grav plane clock ptimer` (Player angle, collision mode, gravity, collision plane, control lock, timer); `RSDK_SFX_LOG=1` logs every sound effect (`TF: sfx frame=N id=25 Tired` = refused). `tools/play.sh` takes `TF_MODE=ini`
   / `DEBUG_SWAP=ini` to let settings.ini decide. Tests: `tests/check_modes.sh` (inputs `tests/md_*.input`), media: `tests/issue27_sheets.sh` -> `shots/issue27/` (Modern TIME posts vs Classic, HUD per mode; the older `tests/issue20_sheets.sh` shows the 0.1 selector), web: `DATAFILE=... MODE=rings DEBUGKEYS=1 node tools/wasm-test.js <url> <outdir> modes`.
 
 ### Game settings (issue #28): spindash style, soundtrack, transition speed
@@ -179,8 +179,9 @@ A swap restores that with memcpy and still runs `ProcessStartupObjects` live (it
 - `tests/check_swap_snapshot.sh` runs R11A, R31A, R13C (act 3) and a 110-swap stress run in both modes and compares trace, screenshots
   and state hashes. `tests/swap_perf.sh <r11a|r31a> [runs]` prints per-swap load time and swap-frame wall time.
 - The run log has `TF: prof ...` (per-phase ms of every load) and, at exit, `TF: frametime ...` (swap frame vs neighbours).
-Limits: snapshots are of the freshly loaded state, so runtime edits made by scripts (tiles, palette, layouts) in the period you left
-are not carried over (objects are, see "Object continuity" below, issue #9); they are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
+Limits: snapshots are of the freshly loaded state. Runtime edits of the foreground layout and of the chunk definitions are kept per period by object
+continuity (see "Object continuity" below, issues #9 and #40); edits of the tileset pixels and palettes (animations, redone by their scripts every frame)
+are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
 runs on every swap (not measured on the droplet, which has no GPU). Music continuity: see "Music continuity across swaps" (issue #7).
 
 ### Music continuity across swaps (issue #7)
@@ -239,6 +240,15 @@ against the new layout, using the real collision masks of the player's collision
   so X/Y are kept as they are, then clamped into the target layout/boundaries (R11A start y=1898 becomes the bottom row of R11B).
 - If the spot is not safe: search vertically (up first, then down, 4 px steps, +-400 px), then sideways (+-16..64 px) with the same vertical search.
   If he lands on ground the Y velocity is zeroed (angle and collision mode reset to floor); momentum is otherwise kept.
+- **Grounded stays grounded** (#41): when he was on the ground, the first search is straight up / down (up first, 48 px) for a free spot with a
+  floor right under the feet; only then the general search. Before, a run whose spot in the new period overlapped a jump-through ledge was moved
+  below it into the air, and in the air the Classic controls cap the speed at the top speed, so a red spring run (16 px/frame) arriving in the
+  air dropped to 6 px/frame. Where the new period really has no floor he still arrives in the air; then `TimeFlash.AirKeep` (set by
+  `TimeFlash_Arrive` when he is faster than the top speed, `Players/PlayerObject.txt`) switches the Classic air cap off until he has been back
+  on the ground for 3 frames, so the speed he brought is not cut. Air drag (vanilla, both control styles, only while rising slowly) still
+  applies. The control lock (16 frames after a horizontal spring, 30 on steep slopes) is carried too.
+- **Standing on a platform** (#37): when he stood on an object (grounded, no tile under the feet) and a platform of the new period was linked to
+  it (see "Period links"), the spot needs no floor tile (the platform is under him).
 - If nothing is found the swap is rolled back: the script globals are restored, the previous period is loaded again in the same frame and
   `TimeFlash.Refused` makes the player script play a sound (`SFX_G_TIRED`). Cost of a refused swap is two loads (about 5 ms).
 - Script-side refusals (`TimeFlash_Swap`, `Global/StageSetup.txt`) also set `TimeFlash.Refused`: death, drowning, hit/hurt, outta-here, tube, spinning top,
@@ -251,8 +261,8 @@ against the new layout, using the real collision masks of the player's collision
   `RSDK_SWAP_FAIL=1` pretends no safe spot exists (tests the rollback).
 - Tests: `tests/check_spawn_safety.sh` (inputs `tests/spawn_*.input`, `r13c_boss_swap.input`, `swap_sweep.input`).
 Known gaps: the vertical search can move him up to 400 px (the camera snaps to follow); in-level boundary and water triggers of the target period are
-not replayed (boundaries are the target period's start values, clamped to contain the player); a player standing on a moving platform or inside a
-loop/corkscrew is treated like any other position; Tails / 2P follower not handled; with `RSDK_SWAP_RELOAD=1` behaviour is the same (the check runs on the live layout).
+not replayed (boundaries are the target period's start values, clamped to contain the player); a player inside a corkscrew is treated like any
+other position; Tails / 2P follower not handled; with `RSDK_SWAP_RELOAD=1` behaviour is the same (the check runs on the live layout).
 
 ### Gameplay mode: time posts warp in place (issue #5)
 Now the `classic` play mode (see "Play modes" above); the rest of the modes reuse this machinery. The old key `[TimeFlash] Mode=debug|gameplay|both`
@@ -375,15 +385,39 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   (`RSDK_SWAP_RELOAD=1` gives the identical trace).
 - The foreground layout (layer 0, the only layer the scripts edit: loop chunk swappers `Tile Trigger L/V`, R6/R7 tile swappers, ...) is kept per period
   the same way, so the objects and the chunks they swapped stay consistent (rows 0..ysize-1, 4-8 KB per period in R11).
-- Harness additions: `<frame> objs <name|*> [x1 x2]` lists live entities whose type name contains `<name>`, `<frame> gprint <global>` prints a script
+- **Chunk definitions** (#40): `Set16x16TileInfo` edits the 128x128 chunk definitions themselves. Collision Chaos glass bumpers (`R3/GlassBumper.txt`)
+  blank their four 16x16 tiles that way when they break (the R8 boss curtain is the only other user). The snapshot put the pristine definitions back on
+  every arrival, so a broken bumper (object gone, kept by object continuity) was drawn again but had nothing to bounce off. Leaving a period now stores
+  its difference to its snapshot (32-bit words of `tiles128x128`, 36 words for a few broken bumpers; a memcmp of 320 KB when nothing changed) and
+  arriving puts it back. About 0.05-0.15 ms per swap. Snapshot path only (`RSDK_SWAP_RELOAD=1` has no pristine copy to compare with).
+- **Period links** (#37, #38, `TF_LinkSwapOut` / `TF_LinkSwapIn`): state that has to line up at the same place in the other period.
+  - Loops: Sonic CD loops are not collision planes (`Player.CollisionPlane` is carried, it was never the problem). R1's `Tile Trigger L/V/H` swap a 2x2
+    block of layout chunks between the startup set and the "next" set (startup + 4) when he passes, which opens the loop's exit. In the target period
+    the block had its own (pre-loop) state, so after a travel just behind a loop he ran into it again. Each Tile Trigger of the new period now takes the
+    state of the same trigger (same type within 8 px) of the period you left. Stardust Speedway does the same in its setup scripts with fixed chunk ids
+    (16-19 / 20-23 loops, 24-27 / 28-31 waves, 2x2 aligned); those blocks take the old period's block of the same kind. R7 path swappers use a global
+    (`PathSwap_Flag`), already continuous.
+  - Platforms: platforms driven by the global `Oscillation` (R1/R3 horizontal and vertical ones) were already in phase. Swinging and rotating ones
+    (R12 Swing Platform, R7 RPlatform, the R5 platforms with their own counters, rise / fall / small platforms) keep their own timers, which start at
+    0 in a fresh period or stand still in one you are not in. Every platform (type name contains `platform`, plus moving blocks) of the new period
+    whose placement matches one of the old period (same type name and property value, within 8 px) now takes that platform's whole state (position,
+    values, state, timers), shifted by the placement difference. Placements differing in the property value (R12 1897,427: a different start direction)
+    stay as they are. Needs the placements, i.e. `ObjectContinuity=world|period`.
+  - Cost: 0.03-0.06 ms per swap.
+- Harness additions: `<frame> tinfo <x> <y>` prints the 16x16 tile index at a layer 0 pixel (#40), `RSDK_OBJ_VALUES=1` adds a `TH: ovals` line with
+  values 0-7 to every `objs` listing (#37); `<frame> objs <name|*> [x1 x2]` lists live entities whose type name contains `<name>`, `<frame> gprint <global>` prints a script
   global, `<frame> tile <cx> <cy> [chunk]` prints (and sets, like `SetTileLayerEntry`) a foreground layout entry.
   `RSDK_OBJ_LIST=` (empty string) lists every object at each load; `tests/obj_dump.input` swaps through the four R11 periods for that.
 - Tests: `tests/check_object_continuity.sh` (inputs `tests/obj_continuity.input`, `obj_platform.input`, `obj_generator.input`, `obj_lamppost.input`, `obj_loop.input`): rings, a
   badnik, the sneakers monitor at 2128,728 (in both periods), ring lives, riding the R11A/B vertical platform through three swaps, the generator and the Good
   Future, the lamp post respawn, a layout edit, determinism and the reload path. The same input with `RSDK_OBJ_CONT=off` is the baseline that shows the old farming.
   Contact sheets: `tests/obj_sheets.sh` writes `shots/issue9/`.
+- Tests for #37 #38 #40 #41: `tests/check_continuity.sh` (inputs `tests/ct_*.input`: R12A loop, R12A swing platform, R71A rotating platform, R32A glass
+  bumpers, R11A red spring), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
+  (before/after contact sheets and GIFs).
 Known gaps: badniks are not linked across periods; objects of a period you are not in do not move (a badnik mid-patrol is where you left it, as in a paused
-game); special rings, springs and other non-collectibles at the same position are not linked; Tails / 2P follower not special-cased; the act state is lost on
+game; linked platforms are the exception); special rings, springs and other non-collectibles at the same position are not linked; loops whose position
+differs between periods (R11B at y 556, R11C/D at y 336) are not linked (the terrain differs there anyway); Tails / 2P follower not special-cased; the act state is lost on
 death (vanilla rule).
 
 ### Quick start into a level (issue #19)

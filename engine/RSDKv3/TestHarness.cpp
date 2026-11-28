@@ -35,6 +35,7 @@ struct THEvent {
     bool isObjs;   // `<frame> objs <name> [x1 x2]`: lists the live entities whose type name contains <name> (x in x1..x2 px; * = all)
     bool isGPrint; // `<frame> gprint <name>`: prints a script global
     bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed <n>`: the live setting change the Android / web settings make (#28)
+    bool isTInfo;  // `<frame> tinfo <x> <y>`: prints the 16x16 tile index (chunk definition) at pixel x,y of layer 0 (#40)
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
 };
 static std::vector<THEvent> thEvents;
@@ -171,6 +172,15 @@ void TH_Init()
                     }
                 }
                 {
+                    int px, py;
+                    if (line[0] != '#' && sscanf(line, "%d tinfo %d %d", &frame, &px, &py) == 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isTInfo = true; t.tx = px; t.ty = py;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
                     int cx, cy, cv = -1;
                     if (line[0] != '#' && sscanf(line, "%d tile %d %d %d", &frame, &cx, &cy, &cv) >= 3) {
                         THEvent t = {};
@@ -241,7 +251,7 @@ void TH_Init()
 
     if (thTraceStdout || thTraceFile) {
         FILE *o = thTraceFile ? thTraceFile : stdout;
-        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top tfsel tfarmed tfcredits tfflash soundtrack origctl\n", thTraceFile ? "" : "TRACE ");
+        fprintf(o, "%sframe list pos stage gameMode stageMode px py xvel yvel gvel ent0type ent0state xscroll yscroll period rings pstate wtimer wdest ssh inv top tfsel tfarmed tfcredits tfflash soundtrack origctl angle cmode grav plane clock ptimer\n", thTraceFile ? "" : "TRACE ");
     }
     printf("TH: active fps=%d turbo=%d exit=%d events=%d shots=%d\n", thFixedFps, (int)thTurbo, thExitFrame, (int)thEvents.size(),
            (int)thShotFrames.size());
@@ -281,10 +291,20 @@ void TH_BeginFrame()
                 if (en.type && (!strcmp(e.gname, "*") || strstr(typeNames[en.type], e.gname)) && x >= e.tx && x <= e.ty) {
                     printf("TH: objs frame=%d %s %s ent=%d x=%d y=%d state=%d prop=%d\n", thFrame, currentStageFolder, typeNames[en.type], i, x,
                            en.YPos >> 16, en.state, en.propertyValue);
+                    if (getenv("RSDK_OBJ_VALUES")) // and its values (phase / timer checks, #37)
+                        printf("TH: ovals frame=%d %s %s ent=%d %d %d %d %d %d %d %d %d\n", thFrame, currentStageFolder, typeNames[en.type], i, en.values[0],
+                               en.values[1], en.values[2], en.values[3], en.values[4], en.values[5], en.values[6], en.values[7]);
                     ++n;
                 }
             }
             printf("TH: objs frame=%d %s count %s %d\n", thFrame, currentStageFolder, e.gname, n);
+        }
+        else if (e.isTInfo) {
+            int x = e.tx, y = e.ty;
+            if (x >= 0 && y >= 0 && x < (stageLayouts[0].xsize << 7) && y < (stageLayouts[0].ysize << 7)) {
+                int t = (stageLayouts[0].tiles[(x >> 7) + ((y >> 7) << 8)] << 6) + ((x & 0x7F) >> 4) + (((y & 0x7F) >> 4) << 3);
+                printf("TH: tinfo frame=%d %s %d,%d=%d\n", thFrame, currentStageFolder, x, y, tiles128x128.tileIndex[t]);
+            }
         }
         else if (e.isTile) {
             if (e.tx >= 0 && e.tx < TILELAYER_CHUNK_W && e.ty >= 0 && e.ty < TILELAYER_CHUNK_H) {
@@ -474,13 +494,14 @@ void TH_EndFrame()
         FILE *o = thTraceFile ? thTraceFile : stdout;
         Player &p = playerList[0];
         Entity &e0 = objectEntityList[0];
-        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
+        fprintf(o, "%s%d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", thTraceFile ? "" : "TRACE ", thFrame, activeStageList, stageListPosition,
                 currentStageFolder, Engine.gameMode, stageMode, p.XPos >> 16, p.YPos >> 16, p.XVelocity, p.YVelocity, p.speed, e0.type,
                 e0.state, xScrollOffset, yScrollOffset, objectEntityList[24].propertyValue, p.boundEntity ? p.boundEntity->values[0] : 0,
                 (e0.state >= 0 && e0.state < scriptFunctionCount) ? scriptFunctionList[e0.state].name : "-",
                 TF_GetGlobal("Warp.Timer"), TF_GetGlobal("Warp.Destination"), p.boundEntity ? p.boundEntity->values[3] : 0, p.boundEntity ? p.boundEntity->values[4] : 0, playerList[0].topSpeed,
                 TF_GetGlobal("TimeFlash.Select"), TF_GetGlobal("TimeFlash.Armed"), TF_GetGlobal("TimeFlash.Credits"),
-                TF_GetGlobal("TimeFlash.Flash"), TF_GetGlobal("Options.Soundtrack"), TF_GetGlobal("Options.OriginalControls"));
+                TF_GetGlobal("TimeFlash.Flash"), TF_GetGlobal("Options.Soundtrack"), TF_GetGlobal("Options.OriginalControls"),
+                p.angle, p.collisionMode, p.gravity, p.collisionPlane, p.controlLock, p.timer);
     }
     if (const char *w = getenv("RSDK_WATCH_ENT")) { // test aid: print one entity (and the player's collision plane) every frame
         int we = atoi(w);
