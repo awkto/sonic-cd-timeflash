@@ -172,7 +172,7 @@ loop/corkscrew is treated like any other position; Tails / 2P follower not handl
 ### Visual transition swap (issue #14)
 **Shift+F1-F4** (web: **5-8**) swap like F1-F4, but the old period stays visible for `TransitionFrames` frames (default 40)
 and the new one spreads through it. F1-F4 / 1-4 are still instant. **F6** (web **9**) cycles the effect, **F7** (web **0**) toggles live/frozen;
-the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds|rip|wind`,
+the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds|rip|wind|sweep`,
 `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
@@ -197,7 +197,10 @@ the choice is printed, put in the window title and shown as a toast on the web p
     hole. Pale streaks of dust ride the gust. In live mode the flying tile keeps reading the old period live from its original position;
     in frozen mode it is cut out of the frozen frame. All tiles have let go (and finished flying) before `TransitionFrames` is up.
     Detach times are fixed per world tile relative to the camera at the swap, so tiles never come back while the camera scrolls.
-  - **Direction of `rip` and `wind`** (`TransitionRipDir`, env `RSDK_TRANS_RIPDIR`): the way the tear/gust travels on screen.
+  - `sweep` (#18): the `tiles` flip (same 16x16 in-place flip and flash, tiles do not move) but ordered by a horizontal sweep in the rip direction
+    instead of by distance from Sonic: a ragged column of flipping tiles (per-tile jitter, a gentle wave down the rows) crosses the screen. The order is
+    anchored to the world from the camera at the swap, so scrolling never flips a tile back. Live and frozen; same cost as `tiles`.
+  - **Direction of `rip`, `wind` and `sweep`** (`TransitionRipDir`, env `RSDK_TRANS_RIPDIR`): the way the tear/gust travels on screen.
     `motion` (default) = **against Sonic's travel** (his X velocity, or his facing when he is almost still): running left sweeps
     left to right, running right sweeps right to left, so the new period comes from in front of him. `reverse` = with his travel
     (running right sweeps left to right), `ltr` / `rtl` = fixed left-to-right / right-to-left. (Before #17 `motion` was the opposite.)
