@@ -64,5 +64,6 @@
     <variable name="TimeFlash.RingsFuture" value="0" />
     <!-- 1 = the spindash style was changed live: the player script re-binds its actions (engine, #28) -->
     <variable name="TimeFlash.Controls" value="0" />
+    <variable name="TimeFlash.AirKeep" value="0" />
   </variables>
 </game>

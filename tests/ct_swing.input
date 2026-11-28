@@ -1,0 +1,7 @@
+# Issue #37: ride the R12A Swing Platform (pivot 6816,392, chain 3; the Past has it at 6808,392) and time travel
+# Present -> Past -> Present while standing on it. He must stay on it (no jump, no fall) and it must keep swinging in phase.
+230 teleport 6816 410 0
+330 F2 down
+331 F2 up
+400 F1 down
+401 F1 up

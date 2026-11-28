@@ -810,6 +810,24 @@ function TimeFlash_Arrive
 		end if
 		TimeFlash.Select = 0
 		TimeFlash.Armed = 0
+		// #41: above the top speed (a spring, a dash) the Classic air cap must not eat the carried speed if he lands in the air
+		TimeFlash.AirKeep = 0
+		if Stage.ListPos != TimeFlash.From
+			TempValue0 = Player.Speed
+			if TempValue0 < 0
+				FlipSign(TempValue0)
+			end if
+			TempValue1 = Player.XVelocity
+			if TempValue1 < 0
+				FlipSign(TempValue1)
+			end if
+			if TempValue1 > TempValue0
+				TempValue0 = TempValue1
+			end if
+			if TempValue0 > Player.TopSpeed
+				TimeFlash.AirKeep = 1
+			end if
+		end if
 		Player.MinRollSpeed  = Warp.MinRollSpeed
 		Player.Direction	 = TimeFlash.Direction
 		Player.Left			 = false

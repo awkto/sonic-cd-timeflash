@@ -113,6 +113,10 @@ void TF_WorldPlacement();       // LoadStageFiles, just before ProcessStartupObj
 void TF_WorldLoadEnd();         // end of every ProcessStageLoad
 void TF_WorldSwapOut();         // before a swap load: keep the period being left
 void TF_WorldSwapIn();          // after a swap load (and after a rollback load): put the target period's objects back
+// Period links (#37, #38): loop chunk swapper state and platform phases follow the period you left
+void TF_LinkSwapOut();          // before a swap load, after TF_WorldSwapOut
+void TF_LinkSwapIn();           // after TF_WorldSwapIn
+extern bool tfLinkPlatformUnder; // the player stood on a platform that is linked into the new period (TF_FixSpawn)
 
 void TF_ProfReset();
 void TF_ProfMark(const char *name);

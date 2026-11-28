@@ -1,0 +1,16 @@
+# Issue #40: break a Collision Chaos glass bumper (R32A, 1296,976: its script blanks its four 16x16 tiles with Set16x16TileInfo),
+# time travel to the Past and back. The bumper object stays broken (object continuity) and its tiles must stay blank too
+# (before the fix the snapshot put the pristine chunk definitions back: glass drawn again, but no bumper to hit).
+229 tinfo 1290 970
+230 teleport 1296 940 0
+260 tinfo 1290 970
+260 objs GlassBumper 1280 1312
+280 teleport 1700 940 0
+290 F2 down
+291 F2 up
+300 tinfo 1290 970
+320 F1 down
+321 F1 up
+322 teleport 1296 900 0
+330 tinfo 1290 970
+330 objs GlassBumper 1280 1312

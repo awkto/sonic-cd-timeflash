@@ -1,0 +1,11 @@
+# Issue #37: Stardust Speedway rotating platform (R7 RPlatform, pivot 7712,816, prop 115, in all four R71 periods) keeps its own
+# SwingAngle. Swap Present -> Past -> Present near it and compare its phase (value 5) with the period it came from.
+230 teleport 7712 700 0
+300 objs RPlatform 7700 7720
+301 F2 down
+302 F2 up
+302 objs RPlatform 7700 7720
+340 objs RPlatform 7700 7720
+341 F1 down
+342 F1 up
+342 objs RPlatform 7700 7720

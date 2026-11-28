@@ -1,0 +1,13 @@
+# Issue #41: red spring launch (16 px/frame, above the 6 px/frame top speed), then a time travel while still that fast.
+# Red spring facing right at 6969,944 (R11A ent 193); walk into it from the right, then hold right. Classic spindash/controls
+# (OriginalControls=1), which cap the air speed at the top speed. Travel at 256: the Past has no floor under him there, so he
+# arrives in the air. tests/check_continuity.sh also runs it with the travel moved to 262 (a jump-through ledge 30 px up).
+200 tfset spindash 1
+230 teleport 7000 940 -131072
+230 left down
+244 left up
+244 right down
+256 F2 down
+257 F2 up
+330 right up
+340 tfset spindash 0
