@@ -29,6 +29,7 @@ static int tfTouchStep = 0; // what this engine step sees
 
 void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0); }
 int TF_TouchMask() { return tfTouchStep; }
+int TF_TouchHeldRaw() { return tfTouchMask.load(); }
 
 bool TF_TouchHeld(int input)
 {

@@ -184,6 +184,7 @@ void TF_InitSettings()
     TF_TransInitSettings();
     TF_MusicInitSettings();
     TF_CameraInitSettings();
+    TF_FastInitSettings(); // #32 / #33
 }
 
 // Script globals the player/post scripts read. Written at the start of every stage load (the globals are initialised from
@@ -222,6 +223,7 @@ void TF_PushGlobals()
         if (id >= 0)
             globalVariables[id] = e.v;
     }
+    TF_FastPushGlobals(); // #32: TimeFlash.SkipEnd
     // a normal stage load (death, restart, next act) drops the play mode selection and the Modern credits; a swap keeps them
     if (!tfSwapLoading) {
         TF_SetGlobal("TimeFlash.Select", 0);

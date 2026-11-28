@@ -510,6 +510,9 @@ void RetroEngine::Run()
 #if RETRO_PLATFORM == RETRO_ANDROID && !RETRO_USE_ORIGINAL_CODE
         TF_AndroidPoll(); // mode / transition picked on the Android settings page
 #endif
+#if !RETRO_USE_ORIGINAL_CODE
+        TF_FastPoll(); // fast-forward speed / skip act end from the Android settings page or the web page (#32, #33)
+#endif
         running = ProcessEvents();
 
         // Focus Checks
@@ -525,8 +528,36 @@ void RetroEngine::Run()
             }
         }
 
+        int steps = 1;
+#if !RETRO_USE_ORIGINAL_CODE
+        bool thExited = false;
+#endif
         if (!(Engine.focusState & 1)) {
-            for (int s = 0; s < gameSpeed; ++s) {
+#if !RETRO_USE_ORIGINAL_CODE
+            // fast-forward while held (#33): N whole engine steps per displayed frame, only the last one is shown. Every extra
+            // step gets its own harness frame (trace line, scripted input, screenshot) and its own event poll, exactly like a
+            // normal frame, so the game state does not depend on the speed. The dev menu's Backspace (gameSpeed) works the same way.
+            steps = TF_FastSteps();
+            if (gameSpeed > steps)
+                steps = gameSpeed;
+#else
+            steps = gameSpeed;
+#endif
+            for (int s = 0; s < steps; ++s) {
+#if !RETRO_USE_ORIGINAL_CODE
+                if (s > 0) {
+                    TH_EndFrame();
+                    if (TH_ShouldExit()) {
+                        thExited = true;
+                        break;
+                    }
+                    TH_BeginFrame();
+                    if (!ProcessEvents()) {
+                        running = false;
+                        break;
+                    }
+                }
+#endif
                 ProcessInput();
 
                 if (!masterPaused || frameStep) {
@@ -631,7 +662,9 @@ void RetroEngine::Run()
         }
 
 #if !RETRO_USE_ORIGINAL_CODE
-        TH_EndFrame();
+        if (!thExited)
+            TH_EndFrame();
+        TF_FastFrameEnd(steps); // the >> marker (after the harness screenshot)
 #endif
         FlipScreen();
 #ifdef __EMSCRIPTEN__
@@ -643,7 +676,7 @@ void RetroEngine::Run()
         SDL_GL_SwapWindow(Engine.window);
 #endif
 #if !RETRO_USE_ORIGINAL_CODE
-        if (TH_ShouldExit())
+        if (thExited || TH_ShouldExit())
             running = false;
 #endif
 #if !RETRO_USE_ORIGINAL_CODE

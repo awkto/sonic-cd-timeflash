@@ -279,6 +279,8 @@ bool WriteSaveRAMData()
 }
 
 #if !RETRO_USE_ORIGINAL_CODE
+static bool tfDevFFInIni = false; // settings.ini has [Dev] FastForwardSpeed (written back only then)
+
 // [TimeFlash] play mode keys (#20-#22), written back as read
 static void TF_WriteModeSettings(IniParser &ini)
 {
@@ -305,6 +307,12 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetString("TimeFlash", "CameraStyle", tfCameraStyleCfg);
     ini.SetComment("TimeFlash", "TFCameraOffsetComment", "CameraStyle=mania only: px Sonic sits below Mania's focus row (0 = as in Mania; 16 = screen centre)");
     ini.SetInteger("TimeFlash", "CameraOffsetY", tfCameraOffsetYCfg);
+    ini.SetComment("TimeFlash", "TFFastComment", "Fast-forward while held (#33): engine frames per shown frame 2 | 3 | 4 (default) | 6. KeyFastForward = SDL scancode (43 Tab), PadFastForward = -2 right trigger (RT / R2) | -3 left trigger | -1 none | an SDL controller button");
+    ini.SetInteger("TimeFlash", "FastForwardSpeed", tfFFSpeedCfg);
+    ini.SetInteger("TimeFlash", "KeyFastForward", tfFFKey);
+    ini.SetInteger("TimeFlash", "PadFastForward", tfFFPad);
+    ini.SetComment("TimeFlash", "TFSkipComment", "Skip the act end (#32): jump or Start during the sign post spin, the capsule run-out or the results adds the bonuses at once and goes to the next act");
+    ini.SetBool("TimeFlash", "SkipActEnd", tfSkipActEndCfg != 0);
 }
 #endif
 
@@ -374,7 +382,7 @@ void InitUserdata()
         forceUseScripts_Config = forceUseScripts;
         ini.SetInteger("Dev", "StartingCategory", Engine.startList = 0);
         ini.SetInteger("Dev", "StartingScene", Engine.startStage = 0);
-        ini.SetInteger("Dev", "FastForwardSpeed", Engine.fastForwardSpeed = 8);
+        Engine.fastForwardSpeed = 8; // #33: the dev key's [Dev] FastForwardSpeed is only kept when the file has it ([TimeFlash] has the player one)
 #if RETRO_PLATFORM == RETRO_WINDOWS
         ini.SetBool("Dev", "UseSteamDir", Engine.useSteamDir = false);
 #endif
@@ -563,6 +571,17 @@ void InitUserdata()
             StrCopy(tfCameraStyleCfg, "classic"); // #42
         if (!ini.GetInteger("TimeFlash", "CameraOffsetY", &tfCameraOffsetYCfg))
             tfCameraOffsetYCfg = 0;
+        // #33 fast-forward while held, #32 skippable act end
+        if (!ini.GetInteger("TimeFlash", "FastForwardSpeed", &tfFFSpeedCfg))
+            tfFFSpeedCfg = 4;
+        if (!ini.GetInteger("TimeFlash", "KeyFastForward", &tfFFKey))
+            tfFFKey = 43; // Tab
+        if (!ini.GetInteger("TimeFlash", "PadFastForward", &tfFFPad))
+            tfFFPad = -2; // right trigger
+        {
+            bool sk = true;
+            tfSkipActEndCfg = ini.GetBool("TimeFlash", "SkipActEnd", &sk) ? (int)sk : 1;
+        }
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
@@ -572,7 +591,7 @@ void InitUserdata()
             Engine.startList = 0;
         if (!ini.GetInteger("Dev", "StartingScene", &Engine.startStage))
             Engine.startStage = 0;
-        if (!ini.GetInteger("Dev", "FastForwardSpeed", &Engine.fastForwardSpeed))
+        if (!(tfDevFFInIni = ini.GetInteger("Dev", "FastForwardSpeed", &Engine.fastForwardSpeed)))
             Engine.fastForwardSpeed = 8;
 #if RETRO_PLATFORM == RETRO_WINDOWS
         if (!ini.GetBool("Dev", "UseSteamDir", &Engine.useSteamDir))
@@ -891,8 +910,10 @@ void WriteSettings()
     ini.SetInteger("Dev", "StartingCategory", Engine.startList);
     ini.SetComment("Dev", "SSComment", "Sets the starting scene ID");
     ini.SetInteger("Dev", "StartingScene", Engine.startStage);
-    ini.SetComment("Dev", "FFComment", "Determines how fast the game will be when fastforwarding is active");
-    ini.SetInteger("Dev", "FastForwardSpeed", Engine.fastForwardSpeed);
+    if (tfDevFFInIni) { // the dev menu's Backspace speed, only if the file has it (#33: the player setting is [TimeFlash] FastForwardSpeed)
+        ini.SetComment("Dev", "FFComment", "Determines how fast the game will be when fastforwarding is active");
+        ini.SetInteger("Dev", "FastForwardSpeed", Engine.fastForwardSpeed);
+    }
 #if RETRO_PLATFORM == RETRO_WINDOWS
     ini.SetComment("Dev", "SDComment", "Determines if the game will try to use the steam directory for the game if it can locate it");
     ini.SetBool("Dev", "UseSteamDir", Engine.useSteamDir);

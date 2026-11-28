@@ -38,6 +38,8 @@ struct THEvent {
     bool isTInfo;  // `<frame> tinfo <x> <y>`: prints the 16x16 tile index (chunk definition) at pixel x,y of layer 0 (#40)
     bool isMap;    // `<frame> map`: level map self test (#26): open, every period, capture, render, close; timings + state hash
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
+    bool isOValue; // `<frame> ovalue <entity> <index> <value>`: sets Object[entity].ValueN (#32: the special stage HUD timer / rings)
+    int oent;
 };
 static std::vector<THEvent> thEvents;
 static size_t thNextEvent = 0;
@@ -168,6 +170,15 @@ void TH_Init()
                     if (line[0] != '#' && sscanf(line, "%d pvalue %d %d", &frame, &pi, &pv) == 3) {
                         THEvent t = {};
                         t.frame = frame; t.button = -1; t.isPValue = true; t.tx = pi; t.gval = pv;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    int oe, oi, ov;
+                    if (line[0] != '#' && sscanf(line, "%d ovalue %d %d %d", &frame, &oe, &oi, &ov) == 4) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isOValue = true; t.oent = oe; t.tx = oi; t.gval = ov;
                         thEvents.push_back(t);
                         continue;
                     }
@@ -342,6 +353,10 @@ void TH_BeginFrame()
                 TF_TransSetPool((unsigned)e.gval); // #44: the Android / web choice (style bits)
             else if (!strcmp(e.gname, "tcycle"))
                 TF_TransCycleStyle(e.gval); // F6 / 9 (1 = next, -1 = previous)
+            else if (!strcmp(e.gname, "ffspeed"))
+                TF_SetFastSpeed(e.gval); // #33
+            else if (!strcmp(e.gname, "skipactend"))
+                TF_SetSkipActEnd(e.gval); // #32
         }
         else if (e.isGPrint) {
             printf("TH: gprint frame=%d %s %s=%d\n", thFrame, currentStageFolder, e.gname, TF_GetGlobal(e.gname));
@@ -361,6 +376,12 @@ void TH_BeginFrame()
             printf("TH: PlaySfx(%d, %d)\n", e.tx, e.gval);
             if (e.tx >= 0 && e.tx < SFX_COUNT)
                 PlaySfx(e.tx, e.gval != 0);
+        }
+        else if (e.isOValue) {
+            if (e.oent >= 0 && e.oent < ENTITY_COUNT && e.tx >= 0 && e.tx < 8) {
+                objectEntityList[e.oent].values[e.tx] = e.gval;
+                printf("TH: ovalue frame=%d ent=%d value%d=%d (%s)\n", thFrame, e.oent, e.tx, e.gval, typeNames[objectEntityList[e.oent].type]);
+            }
         }
         else if (e.isPValue) {
             if (e.tx >= 0 && e.tx < 8)

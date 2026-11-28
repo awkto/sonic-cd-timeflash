@@ -80,6 +80,59 @@
 
 
 sub ObjectMain
+	// TimeFlash #32 (SkipActEnd): jump / Start during the slide-in, the jingle wait, the tally or the final wait (or a skip
+	// started by the sign post / capsule, TimeFlash.Skipping) adds both bonuses at once (the same total the tally adds, 100 at a
+	// time; StageSetup gives the 1-ups for it over the next frames, as during a tally) and goes straight to a short fade out.
+	// Everything the fade out does (Good Future count, next act, special stage, save) is unchanged.
+	if Object.State > ACTFINISH_INIT
+		if Object.State < ACTFINISH_FADEOUT
+			if TimeFlash.Skipping == false
+				CallFunction(TimeFlash_SkipCheck)
+				if CheckResult == true
+					TimeFlash.Skipping = true
+				end if
+			end if
+
+			if TimeFlash.Skipping == true
+				// the Paradise Found check at the end of the jingle wait, if it has not run yet
+				if Object.State < ACTFINISH_TALLYUP
+					if Stage.PlayerListPos == PLAYER_SONIC_A
+						if HUD.CurrentTimePeriod == TIME_GOOD_FUTURE
+							if Stage.DebugMode == false
+								SetAchievement(2, 100)
+							end if
+						end if
+					end if
+				end if
+
+				Player.Score	+= Object.RingBonus
+				Player.Score	+= Object.TimeBonus
+				Object.RingBonus = 0
+				Object.TimeBonus = 0
+
+				// every line in its final place (the ACTFINISH_SLIDEIN targets)
+				TempValue0  = Screen.CenterX
+				TempValue0 -= 68
+				Object.LineXPos0 = TempValue0
+				TempValue0 -= 32
+				Object.LineXPos1 = TempValue0
+				TempValue0 += 9
+				Object.LineXPos2 = TempValue0
+				Object.LineXPos3 = TempValue0
+				Object.LineXPos4 = TempValue0
+
+				if Object.State < ACTFINISH_DISPLAYFINAL
+					PlaySfx(SFX_G_SCORETOTAL, false)
+				end if
+				if Player.Type == TypeName[Blank Object]
+					PlaySfx(SFX_G_SPECIALWARP, false)
+				end if
+				Object.State = ACTFINISH_FADEOUT
+				Object.Timer = 0
+			end if
+		end if
+	end if
+
 	switch Object.State
 	case ACTFINISH_INIT
 		// Setup initial values such as text positions
@@ -427,6 +480,14 @@ sub ObjectMain
 		if Player.Type == TypeName[Blank Object]
 			// Special Stage!
 			Object.Timer += 8
+			if TimeFlash.Skipping == true
+				// #32: 4x faster (32 frames instead of 128), the music fades with it
+				Object.Timer += 24
+				if Object.Timer > 1024
+					Object.Timer = 1024
+				end if
+				Music.Volume -= 4
+			end if
 			// Use kinda-white to fade out, rather than black
 			SetScreenFade(208, 255, 224, Object.Timer)
 
@@ -567,6 +628,14 @@ sub ObjectMain
 		else
 			// We didn't enter a Special Ring, we're staying in normal stages
 			Object.Timer += 4
+			if TimeFlash.Skipping == true
+				// #32: 4x faster (24 frames instead of 96), the music fades with it
+				Object.Timer += 12
+				if Object.Timer > 384
+					Object.Timer = 384
+				end if
+				Music.Volume -= 5
+			end if
 			SetScreenFade(0, 0, 0, Object.Timer)
 			
 			if Engine.TrialMode == true
