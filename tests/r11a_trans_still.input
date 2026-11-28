@@ -1,0 +1,6 @@
+# Transition while standing still (#43: anchored must look exactly like tiles): R11A, run right, let go at 1000 and come to rest
+# on flat ground, F2 (Present -> Past) at 1130 (the Past has ground at the same height there: the spawn is not moved).
+200 right down
+1000 right up
+1130 F2 down
+1131 F2 up

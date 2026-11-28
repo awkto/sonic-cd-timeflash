@@ -34,17 +34,47 @@ public final class Prefs {
     public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "vanilla" };
     private static final int[] MODE_ENGINE = { 4, 3, 2, 1 };
 
-    // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds
-    public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds" };
+    // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds anchored warpstrip
+    public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "anchored", "warpstrip" };
     /**
-     * picker order: the default (tiles, #43) first. One flat list of ids + titles; the picker shows TRANSITION_TITLES and stores
-     * TRANSITIONS[i], so a later multi-select pool (#44) can store a comma list of the same ids.
+     * picker order: the default (tiles, #43) first. One flat list of ids + titles. The stored "transition" pref is one id or a
+     * comma list of ids (#44): one = that style, several = a random one of them on every time travel (the engine's
+     * TransitionStyle value, written as is into settings.ini).
      */
-    public static final String[] TRANSITIONS = { "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "instant" };
+    public static final String[] TRANSITIONS = { "tiles", "anchored", "sweep", "wind", "rip", "warpstrip", "radial", "dither", "blinds", "instant" };
     public static final String DEFAULT_TRANSITION = "tiles";
     public static final String[] TRANSITION_TITLES = {
-        "Tiles", "Sweep", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
+        "Tiles", "Anchored tiles", "Sweep", "Wind", "Rip", "Warp strip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
     };
+    /** one line per style for the settings page (same order as TRANSITIONS) */
+    public static final String[] TRANSITION_HINTS = {
+        "Tiles flip, nearest Sonic first", "Like tiles, but fixed to the map: they stay behind when you run",
+        "A ragged column of tiles sweeps across", "Tiles blown away by a gust", "A torn-paper edge sweeps across",
+        "A strip of the original time warp slides across", "A bubble grows from Sonic", "A dissolve spreading from Sonic",
+        "Blinds open, near Sonic first", "The old hard cut",
+    };
+
+    /** the stored choice as ids in picker order (never empty) */
+    static java.util.List<String> transitionList(String v) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        java.util.Set<String> want = new java.util.HashSet<>(java.util.Arrays.asList(v == null ? new String[0] : v.split("[,+| ]+")));
+        for (String s : TRANSITIONS) if (want.contains(s)) out.add(s);
+        if (out.isEmpty()) out.add(DEFAULT_TRANSITION);
+        return out;
+    }
+
+    /** "Tiles" for one style, "Random (3)" for a pool (#44) */
+    static String transitionLabel(String v) {
+        java.util.List<String> l = transitionList(v);
+        return l.size() > 1 ? "Random (" + l.size() + ")" : TRANSITION_TITLES[transitionIndex(l.get(0))];
+    }
+
+    /** bit per engine style id (TFAndroid.cpp nativeSetTransitionPool) */
+    public static int transitionMask(String v) {
+        int m = 0;
+        for (String s : transitionList(v)) m |= 1 << transitionEngineId(s);
+        return m;
+    }
 
     static int transitionIndex(String style) {
         for (int i = 0; i < TRANSITIONS.length; i++)
@@ -161,9 +191,7 @@ public final class Prefs {
             set(c, "styleDefault43", "1");
             if ("sweep".equals(get(c, "transition", DEFAULT_TRANSITION))) set(c, "transition", DEFAULT_TRANSITION);
         }
-        String t = get(c, "transition", DEFAULT_TRANSITION);
-        for (String s : TRANSITIONS_ENGINE) if (s.equals(t)) return t;
-        return DEFAULT_TRANSITION;
+        return android.text.TextUtils.join(",", transitionList(get(c, "transition", DEFAULT_TRANSITION)));
     }
     public static String startStage(Context c) { return get(c, "startStage", "R11A"); }
     public static boolean portrait(Context c) { return !"landscape".equals(get(c, "orientation", "portrait")); }

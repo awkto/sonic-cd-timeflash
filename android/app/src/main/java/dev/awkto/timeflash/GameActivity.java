@@ -30,6 +30,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetTouchPad(int mask);
     public static native void nativeSetGameMode(int engineMode);
     public static native void nativeSetTransition(int engineStyle);
+    public static native void nativeSetTransitionPool(int styleBits); // #44: 1 bit = that style, 2+ = random from them
     public static native void nativeSetTransitionSpeed(int speed);   // #28: 0 normal, 1 slow, 2 slower
     public static native void nativeSetSoundtrack(int soundtrack);   // #28: 0 JP, 1 US
     public static native void nativeSetSpindash(int segaCd);         // #28: 0 Sonic 2 style, 1 Sega CD style
@@ -209,7 +210,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         String st = Prefs.soundtrack(this), sd = Prefs.spindash(this), cam = Prefs.camera(this);
         try {
             if (!m.equals(appliedMode)) nativeSetGameMode(Prefs.modeEngineId(m));
-            if (!t.equals(appliedTransition)) nativeSetTransition(Prefs.transitionEngineId(t));
+            if (!t.equals(appliedTransition)) nativeSetTransitionPool(Prefs.transitionMask(t));
             if (!sp.equals(appliedSpeed)) nativeSetTransitionSpeed(Prefs.speedEngineId(sp));
             if (!st.equals(appliedSoundtrack)) nativeSetSoundtrack("us".equals(st) ? 1 : 0);
             if (!sd.equals(appliedSpindash)) nativeSetSpindash("classic".equals(sd) ? 1 : 0);

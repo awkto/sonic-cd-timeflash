@@ -80,7 +80,7 @@ fs.mkdirSync(out, { recursive: true });
     for (let n = 0; n < 7; n++) { await key("9", 60); await sleep(200); console.log("after 9:", await label(), "|", await toast()); }
     await page.keyboard.down("Shift"); await key("9", 60); await page.keyboard.up("Shift"); await sleep(200);
     console.log("after Shift+9:", await label());
-    for (let n = 0; n < 8 && !/instant/.test(await label()); n++) { await page.click("#trbtn"); await sleep(250); }
+    for (let n = 0; n < 12 && !/instant/.test(await label()); n++) { await page.click("#trbtn"); await sleep(250); }
     console.log("selected:", await label());
     n0 = starts();
     await key("3", 60); await sleep(150); await shot("t-key3-instant-0"); await sleep(1000);
@@ -92,6 +92,12 @@ fs.mkdirSync(out, { recursive: true });
     console.log("key 4 with", await label(), "-> new transitions:", starts() - n0, logs.filter((l) => /transition start/.test(l)).slice(-1)[0]);
     for (let n = 0; n < 2; n++) await page.click("#trbtn");
     await sleep(300); await key("1", 60); await sleep(150); await shot("t-key1-sweep-0"); await sleep(150); await shot("t-key1-sweep-1"); await sleep(900);
+    // #44: tick a pool of three on the page: the button says Random (3), and the next travels each pick one of them
+    for (const st of ["anchored", "warpstrip"]) await page.click(`#trpool input[value="${st}"]`);
+    await sleep(300);
+    console.log("pool ticked:", await label(), "|", await toast());
+    for (const k of ["2", "1", "2"]) { await key(k, 60); await sleep(1600); }
+    console.log("pool picks:", logs.filter((l) => /random transition/.test(l)).join(" / "));
     console.log("localStorage tfStyle:", await page.evaluate(() => { try { return localStorage.getItem("tfStyle"); } catch (e) { return "n/a"; } }));
     await page.keyboard.up("ArrowRight");
     console.log("TF log:", logs.filter((l) => /TF: (trans|swap frame|TimeFlash|quick)/.test(l)).join("\n"));

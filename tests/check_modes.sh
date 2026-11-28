@@ -222,7 +222,7 @@ grep -q "^Soundtrack=jp" tools/native/settings.native.ini && grep -q "^Soundtrac
 echo "== Transition speed (#28): slow / slower for every style finish cleanly, gameplay unchanged"
 T0=shots/md_ts_base; RSDK_TF_GAMEMODE=free RSDK_TRANS_STYLE=sweep RSDK_TRANS_SPEED=normal play $T0 440 tests/md_tspeed.input
 grep -q "transition end style=sweep .*frames=40 " $T0/run.log && ok "normal speed: 40 frames" || bad "normal: $(grep 'transition end' $T0/run.log)"
-for st in tiles sweep wind rip radial dither blinds; do
+for st in tiles anchored sweep wind rip warpstrip radial dither blinds; do
   for sp in slow slower; do
     want=$([ $sp = slow ] && echo 80 || echo 120)
     T=shots/md_ts_${st}_$sp; RSDK_TF_GAMEMODE=free RSDK_TRANS_STYLE=$st RSDK_TRANS_SPEED=$sp play $T 440 tests/md_tspeed.input
@@ -244,7 +244,20 @@ grep -q "transition end style=tiles .*frames=80 " $T/run.log && ok "default (no 
 # #43: no TransitionStyle key at all = tiles (engine default)
 setini TransitionStyle=DEL; T=shots/md_style_def; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
 grep -q "transition end style=tiles " $T/run.log && ok "default (no TransitionStyle in settings.ini): tiles" || bad "default style: $(grep 'transition end' $T/run.log)"
+# #44: a comma list in settings.ini = random pool; the Android / web pool (style bits) and F6 cycling (singles, then "random")
+setini TransitionStyle=anchored,warpstrip; T=shots/md_pool_ini; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
+grep -q "transition style=anchored,warpstrip " $T/run.log && grep -Eq "random transition: (anchored|warpstrip) \(pool anchored,warpstrip\)" $T/run.log \
+  && ok "settings.ini TransitionStyle=anchored,warpstrip: random pool" || bad "ini pool: $(grep -E 'transition style=|random transition' $T/run.log | head -2)"
 cp tools/settings.dev.ini game/settings.ini
+# bits: tiles 2, wind 8, anchored 256 -> 266; then one bit (rip 16) = that single style
+printf '200 right down\n250 tfset tpool 266\n300 teleport 4806 236 398893\n310 tfpast down\n311 tfpast up\n400 tfset tpool 16\n' > tests/md_tpool.input
+T=shots/md_pool_live; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tpool.input
+grep -q "TimeFlash transition: random (tiles,anchored,wind)" $T/run.log && grep -Eq "random transition: (tiles|anchored|wind) " $T/run.log \
+  && grep -q "TimeFlash transition: rip " $T/run.log && ok "live pool (Android / web path): random (tiles,anchored,wind), then a single style" || bad "live pool: $(grep -E 'TimeFlash transition|random transition' $T/run.log | tr '\n' ' ')"
+printf '200 right down\n208 tfset tcycle -1\n210 tfset tcycle -1\n212 tfset tcycle 1\n214 tfset tcycle 1\n216 tfset tcycle 1\n' > tests/md_tcycle.input
+T=shots/md_cycle; RSDK_TF_GAMEMODE=free play $T 230 tests/md_tcycle.input
+cyc=$(grep -o "TimeFlash transition: [a-z]*" $T/run.log | awk '{print $3}' | tr '\n' ' ')
+[ "$cyc" = "instant random instant tiles anchored " ] && ok "cycle: tiles -> back: instant, random (all); forward: instant, tiles, anchored" || bad "cycle: $cyc"
 
 [ $fail = 0 ] && echo "ALL OK" || echo "SOME FAILED"
 exit $fail
