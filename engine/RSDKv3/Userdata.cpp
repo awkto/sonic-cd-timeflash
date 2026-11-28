@@ -442,8 +442,10 @@ void InitUserdata()
         ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
         ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
         ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
-        ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip|wind|sweep, length in frames, live = old period keeps rendering");
+        ini.SetComment("TimeFlash", "TFTransComment", "Transition used by F1-F4 / 1-4 time travel and warps (F6 / 9 cycles it): instant|tiles|sweep|wind|rip|radial|dither|blinds, length in frames, live = old period keeps rendering");
         ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
+        ini.SetComment("TimeFlash", "TFStartStageComment", "Quick start: stage folder to boot straight into as Sonic, skipping title/menu/character select (e.g. R11A = Palmtree Panic 1 Present), or Title");
+        ini.SetString("TimeFlash", "StartStage", tfStartStageCfg);
         ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
         ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind/sweep direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
         ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
@@ -471,6 +473,8 @@ void InitUserdata()
             tfDashOnlyCfg = false;
         if (!ini.GetBool("TimeFlash", "WarpTransition", &tfWarpTransCfg))
             tfWarpTransCfg = true;
+        if (!ini.GetString("TimeFlash", "StartStage", tfStartStageCfg))
+            StrCopy(tfStartStageCfg, "Title");
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
             StrCopy(tfTransStyleCfg, "tiles");
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
@@ -927,8 +931,9 @@ void WriteSettings()
     ini.SetInteger("TimeFlash", "RunFrames", tfRunFramesCfg);
     ini.SetBool("TimeFlash", "DashOnly", tfDashOnlyCfg);
     ini.SetBool("TimeFlash", "WarpTransition", tfWarpTransCfg);
-    ini.SetComment("TimeFlash", "TFTransComment", "Transition swap (Shift+F1-F4, web 5-8): style tiles|dither|radial|blinds|rip|wind|sweep, length in frames, live = old period keeps rendering");
+    ini.SetComment("TimeFlash", "TFTransComment", "Transition used by F1-F4 / 1-4 time travel and warps (F6 / 9 cycles it): instant|tiles|sweep|wind|rip|radial|dither|blinds, length in frames, live = old period keeps rendering");
     ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
+    ini.SetString("TimeFlash", "StartStage", tfStartStageCfg);
     ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
     ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind/sweep direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
     ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);

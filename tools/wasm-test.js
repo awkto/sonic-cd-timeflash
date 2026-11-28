@@ -1,7 +1,8 @@
 // Headless-browser check of the web build (run on the build droplet).
 // usage: node tools/wasm-test.js <url> <outdir> [mode]
 //   mode "bundled" (default): load, Play, run right, F2/F1/3/4 swaps with screenshots
-//   mode "trans": transition swaps (#14): 5-8 keys, 9 cycles the effect (toast), Shift+F2 while running, screenshots during each
+//   mode "trans": the transition button / 9 / Shift+9, 1-4 time travel with the current transition, instant = hard cut (#14, #19)
+//   mode "quick": Start at dropdown (env START=R31A) boots into a stage with no menu; Restart at level (#19)
 //   mode "byo": no data on the page; pick <dataFile> in the file input, play, reload and check it is remembered
 // env: CHROME=/path/to/chrome  PUPPETEER=/path/to/node_modules/puppeteer  DATAFILE=path (byo)
 const puppeteer = require(process.env.PUPPETEER || "puppeteer");
@@ -40,6 +41,7 @@ fs.mkdirSync(out, { recursive: true });
     console.log("after reload picker shown:", pickerShown);
     await shot("byo-1-after-reload");
   }
+  if (process.env.START) { await page.select("#startat", process.env.START); await page.evaluate(() => document.getElementById("startat").onchange()); }
   await page.click("#play");
   await sleep(1500);
   await page.focus("#canvas");
@@ -50,30 +52,50 @@ fs.mkdirSync(out, { recursive: true });
     await shot("3-after-enter");
   }
   if (mode === "trans") {
+    // #19: one current transition (button / 9 / Shift+9), 1-4 time travel with it, instant = hard cut, localStorage, focus
     const toast = () => page.$eval("#toast", (e) => (e.classList.contains("on") ? e.textContent : ""));
+    const label = () => page.$eval("#trbtn", (e) => e.textContent);
+    const starts = () => logs.filter((l) => /TF: transition start/.test(l)).length;
+    const focused = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+    console.log("legend:", JSON.stringify(await page.$$eval(".legend table td", (t) => t.map((x) => x.textContent.trim()).filter(Boolean).slice(0, 40))));
+    console.log("button at start:", await label());
     await page.keyboard.down("ArrowRight"); await sleep(2500);
-    for (const [k, name] of [["6", "past"], ["8", "bad-future"]]) {
-      await key(k, 60);
-      for (let i = 0; i < 3; i++) { await sleep(150); await shot(`t-${name}-${i}`); }
-      await sleep(900);
-    }
-    for (let n = 0; n < 2; n++) { await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); }
-    await key("5", 60); await sleep(150); await shot("t-present-radial-0"); await sleep(150); await shot("t-present-radial-1");
-    await sleep(900);
-    for (let n = 0; n < 2; n++) { await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); } // blinds, rip
-    await key("6", 60); await sleep(150); await shot("t-past-rip-0"); await sleep(150); await shot("t-past-rip-1"); await sleep(150); await shot("t-past-rip-2");
-    await sleep(900);
-    await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); // wind
-    await key("6", 60); await sleep(150); await shot("t-past-wind-0"); await sleep(150); await shot("t-past-wind-1"); await sleep(150); await shot("t-past-wind-2");
-    await sleep(900);
-    await key("9", 60); await sleep(200); console.log("toast after 9:", await toast()); // sweep
-    await key("6", 60); await sleep(150); await shot("t-past-sweep-0"); await sleep(150); await shot("t-past-sweep-1"); await sleep(150); await shot("t-past-sweep-2");
-    await sleep(900);
-    await page.keyboard.down("Shift"); await key("F3", 60); await page.keyboard.up("Shift");
-    await sleep(150); await shot("t-shiftF3-good-future-0"); await sleep(150); await shot("t-shiftF3-good-future-1");
+    let n0 = starts();
+    await key("2", 60); await sleep(150); await shot("t-key2-tiles-0"); await sleep(150); await shot("t-key2-tiles-1"); await sleep(900);
+    console.log("key 2 with", await label(), "-> new transitions:", starts() - n0, logs.filter((l) => /transition start/.test(l)).slice(-1)[0]);
+    await page.click("#trbtn"); await sleep(250);
+    console.log("after button click:", await label(), "| canvas focused:", await focused(), "| toast:", await toast());
+    for (let n = 0; n < 7; n++) { await key("9", 60); await sleep(200); console.log("after 9:", await label(), "|", await toast()); }
+    await page.keyboard.down("Shift"); await key("9", 60); await page.keyboard.up("Shift"); await sleep(200);
+    console.log("after Shift+9:", await label());
+    for (let n = 0; n < 8 && !/instant/.test(await label()); n++) { await page.click("#trbtn"); await sleep(250); }
+    console.log("selected:", await label());
+    n0 = starts();
+    await key("3", 60); await sleep(150); await shot("t-key3-instant-0"); await sleep(1000);
+    console.log("key 3 with instant -> new transitions:", starts() - n0, "(0 = hard cut)");
+    await page.click("#trbtn"); await sleep(250);
+    console.log("after click:", await label());
+    n0 = starts();
+    await key("4", 60); await sleep(150); await shot("t-key4-tiles-0"); await sleep(150); await shot("t-key4-tiles-1"); await sleep(900);
+    console.log("key 4 with", await label(), "-> new transitions:", starts() - n0, logs.filter((l) => /transition start/.test(l)).slice(-1)[0]);
+    for (let n = 0; n < 2; n++) await page.click("#trbtn");
+    await sleep(300); await key("1", 60); await sleep(150); await shot("t-key1-sweep-0"); await sleep(150); await shot("t-key1-sweep-1"); await sleep(900);
+    console.log("localStorage tfStyle:", await page.evaluate(() => { try { return localStorage.getItem("tfStyle"); } catch (e) { return "n/a"; } }));
     await page.keyboard.up("ArrowRight");
-    console.log("fps (engine frames/s, swiftshader headless):", await page.evaluate(() => window.__tfFps));
-    console.log("TF log:", logs.filter((l) => /TF: (trans|swap frame|TimeFlash)/.test(l)).join("\n"));
+    console.log("TF log:", logs.filter((l) => /TF: (trans|swap frame|TimeFlash|quick)/.test(l)).join("\n"));
+    console.log("ERRORS:", JSON.stringify(errors, null, 1));
+    fs.writeFileSync(`${out}/console.log`, logs.join("\n"));
+    await browser.close();
+    return;
+  }
+  if (mode === "quick") {
+    // #19: Start at dropdown (START env = stage folder, e.g. R31A) boots straight into the stage; Restart at level
+    console.log("quick start log:", logs.filter((l) => /quick start|StartStage/.test(l)).join(" | "));
+    await shot("q-0-booted");
+    await page.keyboard.down("ArrowRight"); await sleep(2500); await shot("q-1-running"); await page.keyboard.up("ArrowRight");
+    await page.select("#startat", "R12A"); await page.click("#restart"); await sleep(3000); await shot("q-2-restart-R12A");
+    console.log("restart log:", logs.filter((l) => /restart at/.test(l)).join(" | "), "| canvas focused:", await page.evaluate(() => document.activeElement.id));
+    console.log("localStorage tfStart:", await page.evaluate(() => { try { return localStorage.getItem("tfStart"); } catch (e) { return "n/a"; } }));
     console.log("ERRORS:", JSON.stringify(errors, null, 1));
     fs.writeFileSync(`${out}/console.log`, logs.join("\n"));
     await browser.close();

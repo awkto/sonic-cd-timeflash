@@ -149,7 +149,7 @@ bool ProcessEvents()
 
                     case SDLK_F1:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(1, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
+                            TF_HotkeyRequest(1, true);
                             break;
                         }
                         if (Engine.devMenu) {
@@ -164,7 +164,7 @@ bool ProcessEvents()
 
                     case SDLK_F2:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(2, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
+                            TF_HotkeyRequest(2, true);
                             break;
                         }
                         if (Engine.devMenu) {
@@ -188,7 +188,7 @@ bool ProcessEvents()
 
                     case SDLK_F3:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(3, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
+                            TF_HotkeyRequest(3, true);
                             break;
                         }
                         if (Engine.devMenu) {
@@ -213,7 +213,7 @@ bool ProcessEvents()
 
                     case SDLK_F4:
                         if (tfDebugSwap) {
-                            TF_HotkeyRequest(4, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
+                            TF_HotkeyRequest(4, true);
                             break;
                         }
                         Engine.isFullScreen ^= 1;
@@ -221,25 +221,18 @@ bool ProcessEvents()
                         break;
 
 #ifdef __EMSCRIPTEN__
-                    // browsers grab some F-keys: number keys 1-4 are alternatives for F1-F4 (Present/Past/Good Future/Bad Future)
+                    // browsers grab some F-keys: number keys 1-4 are alternatives for F1-F4 (Present/Past/Good Future/Bad Future),
+                    // 9 = next transition (Shift+9 = previous), 0 = live/frozen
                     case SDLK_1:
                     case SDLK_2:
                     case SDLK_3:
                     case SDLK_4:
                         if (tfDebugSwap)
-                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_1 + 1, (Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) != 0);
-                        break;
-                    // 5-8: the same swaps with a visual transition (#14), 9 = next transition style, 0 = live/frozen
-                    case SDLK_5:
-                    case SDLK_6:
-                    case SDLK_7:
-                    case SDLK_8:
-                        if (tfDebugSwap)
-                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_5 + 1, true);
+                            TF_HotkeyRequest(Engine.sdlEvents.key.keysym.sym - SDLK_1 + 1, true);
                         break;
                     case SDLK_9:
                         if (tfDebugSwap)
-                            TF_TransCycleStyle();
+                            TF_TransCycleStyle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                         break;
                     case SDLK_0:
                         if (tfDebugSwap)
@@ -277,7 +270,7 @@ bool ProcessEvents()
 #if RETRO_PLATFORM == RETRO_OSX
                     case SDLK_F6:
                         if (tfDebugSwap) {
-                            TF_TransCycleStyle();
+                            TF_TransCycleStyle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                             break;
                         }
                         if (Engine.masterPaused)
@@ -293,10 +286,10 @@ bool ProcessEvents()
                             Engine.masterPaused ^= 1;
                         break;
 #else
-                    // TimeFlash transitions (#14): F6 = next transition style, F7 = live / frozen
+                    // TimeFlash transitions (#14): F6 = next transition (Shift = previous), F7 = live / frozen
                     case SDLK_F6:
                         if (tfDebugSwap)
-                            TF_TransCycleStyle();
+                            TF_TransCycleStyle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
                         break;
                     case SDLK_F7:
                         if (tfDebugSwap)
@@ -471,6 +464,7 @@ void RetroEngine::Run()
 #endif
 #ifdef __EMSCRIPTEN__
         EM_ASM({ Module.tfFrames = (Module.tfFrames | 0) + 1; }); // engine frame counter for the page's fps meter
+        TF_TransWebPoll();
 #endif
         running = ProcessEvents();
 
@@ -1266,6 +1260,7 @@ bool RetroEngine::LoadGameConfig(const char *filePath)
             for (int v = 0; v < globalVariablesCount; ++v) printf("GVAR %d %s = %d\n", v, globalVariableNames[v], globalVariables[v]);
             fflush(stdout);
         }
+        TF_ResolveStartStage();
 #endif
 
 #if RETRO_USE_MOD_LOADER

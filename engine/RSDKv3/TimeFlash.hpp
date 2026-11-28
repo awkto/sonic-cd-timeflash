@@ -90,7 +90,8 @@ extern bool tfFrameIsSwap; // set while a swap runs in the current frame
 // shown through a time-varying mask. Live mode: the old period's tile layers are drawn every frame from a copy taken at
 // the swap (TFDrawSet below) and composited slot by slot, so objects/sprites of the new period stay on top of both.
 // Frozen mode: the last pre-HUD frame is moved with the camera and composited before the HUD. SW renderer only.
-enum TFTransStyle { TF_TRANS_TILES, TF_TRANS_DITHER, TF_TRANS_RADIAL, TF_TRANS_BLINDS, TF_TRANS_RIP, TF_TRANS_WIND, TF_TRANS_SWEEP, TF_TRANS_COUNT };
+// in cycle order (9 / F6); instant = the old hard cut
+enum TFTransStyle { TF_TRANS_INSTANT, TF_TRANS_TILES, TF_TRANS_SWEEP, TF_TRANS_WIND, TF_TRANS_RIP, TF_TRANS_RADIAL, TF_TRANS_DITHER, TF_TRANS_BLINDS, TF_TRANS_COUNT };
 
 // Data the SW tile-layer draw functions read. Normally points at the live globals; during a ghost draw it points at the
 // old period's copy.
@@ -118,7 +119,11 @@ extern bool tfTransWanted;     // the pending swap request came from a transitio
 const char *TF_TransStyleName(int style);
 int TF_TransStyleFromName(const char *name);
 void TF_TransInitSettings();   // env overrides RSDK_TRANS_STYLE / RSDK_TRANS_FRAMES / RSDK_TRANS_LIVE
-void TF_TransCycleStyle();     // F6: next style
+void TF_TransCycleStyle(int dir = 1); // F6 / 9: next style (dir -1 = previous)
+void TF_TransWebPoll();        // web: the page asked for a cycle (button)
+extern char tfStartStageCfg[0x100]; // settings.ini [TimeFlash] StartStage (R11A, ... or Title)
+void TF_RestartAt(int list, int pos); // web: restart at a stage from scratch
+void TF_ResolveStartStage();   // StartStage -> starting stage list / position, with a clean new-game state
 void TF_TransToggleLive();     // F7: live / frozen
 void TF_TransBegin();          // at a swap, before the new period is loaded (live state is still the old period)
 void TF_TransCancel();         // swap refused/rolled back, normal stage load, instant swap

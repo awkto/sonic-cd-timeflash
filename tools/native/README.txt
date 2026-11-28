@@ -14,10 +14,21 @@ CONTROLS
   Z / X / C         A / B / C buttons (jump)
   Enter             Start / pause
   Esc               dev menu (stage select)
-  F1 F2 F3 F4       swap instantly to Present / Past / Good Future / Bad Future
-                    (works any time you are in a stage)
+  F1 F2 F3 F4       time travel to Present / Past / Good Future / Bad Future with the
+                    current transition (works any time you are in a stage)
+  F6                next transition: instant, tiles, sweep, wind, rip, radial, dither,
+                    blinds (Shift+F6 = previous). The name is shown in the window title.
+  F7                old period live / frozen during the transition
   Edit settings.ini to change window size, fullscreen, key bindings, etc.
   ("[TimeFlash] DebugSwap=true" is what enables the F1-F4 swap keys.)
+
+QUICK START
+  The game starts straight in Palmtree Panic 1 as Sonic (no title, menu or character
+  select): "[TimeFlash] StartStage=R11A" in settings.ini. Use another stage folder
+  (R12A = Palmtree Panic 2, R31A = Collision Chaos 1, R41A, R51A, R61A, R71A, R81A, ...)
+  or "StartStage=Title" for the normal title screen and menus.
+  "[TimeFlash] TransitionStyle=" sets the starting transition (instant, tiles, sweep,
+  wind, rip, radial, dither, blinds; default tiles).
 
 KNOWN ISSUES
   - Swapping very close to the start of Palmtree Panic act 1 can kill Sonic.

@@ -169,11 +169,15 @@ loop/corkscrew is treated like any other position; Tails / 2P follower not handl
   arrives inside terrain and bounces); Tails flying / drop dash charge rules are the vanilla ones; the TubeSwitch object still starts the charge
   without the DashOnly gate; in gameplay mode the dev-menu hotkeys F1-F4 keep their vanilla meaning.
 
-### Visual transition swap (issue #14)
-**Shift+F1-F4** (web: **5-8**) swap like F1-F4, but the old period stays visible for `TransitionFrames` frames (default 40)
-and the new one spreads through it. F1-F4 / 1-4 are still instant. **F6** (web **9**) cycles the effect, **F7** (web **0**) toggles live/frozen;
-the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds|rip|wind|sweep`,
-`TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
+### Visual transition swap (issues #14, #19)
+There is one **current transition**. **F1-F4** (web: **1-4**) time travel to Present / Past / Good Future / Bad Future with it, and the old period
+stays visible for `TransitionFrames` frames (default 40) while the new one takes over. **F6** (web **9**, or the button under the web canvas)
+cycles to the next one, **Shift+F6** / **Shift+9** to the previous. Cycle order: `instant` (the old hard cut), `tiles`, `sweep`, `wind`, `rip`,
+`radial`, `dither`, `blinds`. The choice is printed, put in the window title and shown as a toast on the web page (the button label follows it and
+the web page remembers it in localStorage). Gameplay-mode time-post warps use the current transition too (`instant` = hard cut).
+**F7** (web **0**) toggles live / frozen (old period keeps rendering, or a frozen frame of it). Settings: `[TimeFlash] TransitionStyle=instant|tiles|sweep|wind|rip|radial|dither|blinds`
+(starting value, default `tiles`), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
+(The older Shift+F1-F4 / web 5-8 "swap with a transition" keys are gone: F1-F4 / 1-4 always use the current transition.)
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
   drawing data is copied (layouts of the active layers, parallax, chunk visuals, tileset pixels, palettes: about 0.8 MB, 0.15-0.65 ms).
@@ -210,8 +214,8 @@ the choice is printed, put in the window title and shown as a toast on the web p
 - SW renderer only (the web build uses it); under the HW renderer or in HQ 3D modes the swap is instant.
 - Tests: `tests/r11a_trans.input`, `tests/r12a_trans.input`, `tests/trans_sheets.sh [styles] [live]` (contact sheet + GIF per style in `shots/issue14/`, via `tools/trans_sheet.py`).
   `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's).
-  `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (5-8, 9 + toast, Shift+F3).
-  The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events.
+  `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (1-4, 9 + toast and button, quick start dropdown).
+  The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events. `tools/play.sh` defaults `RSDK_TRANS_STYLE=instant` for debug-mode runs, so the F1-F4 swap tests keep their hard cut.
 
 ### Object continuity between periods (issue #9)
 `[TimeFlash] ObjectContinuity=world|period|off` (default `world`, shipped in all three ini files; env `RSDK_OBJ_CONT`). Code: `engine/RSDKv3/TimeFlash.cpp`, "Object continuity".
@@ -259,6 +263,14 @@ Known gaps: badniks are not linked across periods; objects of a period you are n
 game); special rings, springs and other non-collectibles at the same position are not linked; Tails / 2P follower not special-cased; the act state is lost on
 death (vanilla rule).
 
+### Quick start into a level (issue #19)
+`[TimeFlash] StartStage=R11A` (a stage folder from the stage lists: R11A Palmtree Panic 1, R12A PP2, R13C PP3 Good Future, R31A Collision Chaos 1, R41A, R51A, R61A,
+R71A, R81A, ...; `Title` = normal start) boots straight into that stage as Sonic with no title, menu or character select. It only applies while
+`[Dev] StartingCategory` / `StartingScene` are 0. It sets what the save-slot menu would: 3 lives, score 0, score bonus 50000, no lamp post, no time stones, Good/Bad
+future flags clear, character 0 (Sonic), and `Options.GameMode=0` / `SaveSlot=0`, which is the no-save mode of the dev stage select (act clears and deaths do not
+write a save slot). Shipped native, dev and web ini files use `R11A`. On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still
+works and wins over it.
+
 ## Web build (WebAssembly, issue #10)
 `tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:
 `tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'`). SDL2, ogg and vorbis come from Emscripten ports, the
@@ -271,7 +283,7 @@ skipped), and the Plus code is off. Output (plain static files):
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, DebugSwap on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 swap period, 5-8 swap with a transition, 9 next effect, 0 live/frozen (F-keys are `preventDefault`ed by the page).
+- Controls: arrows, Z/X/C jump, Enter start. F1-F4 or 1-4 time travel with the current transition, 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has a "Start at" dropdown (stage to boot into) next to Play and a "Restart at level" button.
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
