@@ -43,7 +43,7 @@ static TFDrawSet tfLiveSet = { stageLayouts,   activeTileLayers, &tLayerMidPoint
                                tilesetGFXData, fullPalette,      fullPalette32,   &lastXSize, &lastYSize };
 TFDrawSet *tfDraw          = &tfLiveSet;
 
-static const char *tfStyleNames[TF_TRANS_COUNT] = { "tiles", "dither", "radial", "blinds", "rip" };
+static const char *tfStyleNames[TF_TRANS_COUNT] = { "tiles", "dither", "radial", "blinds", "rip", "wind" };
 
 const char *TF_TransStyleName(int style) { return style >= 0 && style < TF_TRANS_COUNT ? tfStyleNames[style] : "?"; }
 
@@ -119,7 +119,9 @@ static struct {
     bool active;
     bool live;
     int style, frame, frames;
-    int ripDir;  // rip style: +1 = the tear travels left to right on screen, -1 = right to left
+    int xs0;     // camera X at the swap (wind detach times are anchored to the world from here)
+    bool gInit, anyFly;
+    int ripDir;  // rip and wind styles: +1 = the tear travels left to right on screen, -1 = right to left
     bool anyShade;
     int x0, y0;  // Sonic's world position at the swap
     float rmax;  // distance (px) that counts as "far from Sonic"
@@ -213,7 +215,9 @@ void TF_TransBegin()
     tr.ms = tr.msMax = 0;
     tr.costFrames    = 0;
     {
-        // rip: travel direction on screen. motion = the way Sonic moves (X velocity, or his facing when almost still)
+        // rip / wind: direction the tear or gust travels on screen. motion (default) = AGAINST Sonic's travel (X velocity, or his
+        // facing when almost still), so running left sweeps left to right and the new period comes from in front of him;
+        // reverse = with his travel; ltr / rtl = fixed.
         int dir = 1;
         if (tfRipMode == RIP_LTR)
             dir = 1;
@@ -227,11 +231,12 @@ void TF_TransBegin()
                 dir = -1;
             else if (pl.boundEntity)
                 dir = (pl.boundEntity->direction & FLIP_X) ? -1 : 1;
-            if (tfRipMode == RIP_REVERSE)
+            if (tfRipMode != RIP_REVERSE)
                 dir = -dir;
         }
         tr.ripDir = dir;
     }
+    tr.xs0           = xScrollOffset;
     tr.x0            = playerList[0].XPos >> 16;
     tr.y0            = playerList[0].YPos >> 16;
     {
@@ -282,8 +287,18 @@ void TF_TransBegin()
         tr.active  = true;
     }
     printf("TF: transition start style=%s %s frames=%d begin=%.3f ms%s\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen", tr.frames,
-           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : "");
+           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : "");
 }
+
+// ---- wind: detached tiles in flight ----
+struct FlyTile {
+    float x0, y0;     // the tile's source position on screen (its old picture is read from there)
+    float cx, cy;     // where its centre is drawn now
+    float cs, sn, sc; // rotation and scale
+    float dens;       // fraction of its pixels still alive (it thins out)
+};
+static FlyTile tfFly[640];
+static int tfFlyCount = 0;
 
 // ---- masks ----
 static inline unsigned Hash2(int x, int y, unsigned seed = 0)
@@ -337,7 +352,7 @@ static void TF_BuildMask()
     float l2 = sg.dx * sg.dx + sg.dy * sg.dy;
     sg.inv   = l2 > 0.5f ? 1.0f / l2 : 0.0f;
     const float invR = 1.0f / tr.rmax;
-    int nOld = 0, nFx = 0, nShade = 0;
+    int nOld = 0, nFx = 0, nShade = 0, nFly = 0;
 
     switch (tr.style) {
         default:
@@ -497,6 +512,88 @@ static void TF_BuildMask()
             break;
         }
 
+        case TF_TRANS_WIND: {
+            // A gust sweeps across the screen in tr.ripDir and blows the old period's 16x16 tiles off. Tiles on the side the gust
+            // comes from go first (with per-tile jitter in timing). Detach times are fixed per world tile (relative to the camera at
+            // the swap), so a tile never "un-detaches" while the camera scrolls. The hole shows the new period; the tile itself is
+            // drawn by TF_DrawFly: displaced downwind, accelerating, fluttering and tumbling, shrinking and thinning out.
+            const int S = SCREEN_XSIZE, dir = tr.ripDir, F = tr.frames;
+            int L       = (int)(F * 0.36f);
+            if (L < 2) L = 2;
+            float tdMax = (float)(F - L - 1);
+            if (tdMax < 1) tdMax = 1;
+            const float G = tdMax > 6 ? tdMax - 5 : tdMax * 0.5f;
+            int tx0 = xs >> 4, ty0 = ys >> 4, tx1 = (xs + W - 1) >> 4, ty1 = (ys + H - 1) >> 4;
+            for (int y = 0; y < H; ++y) memset(&tfFx[y * W], 0, W);
+            for (int ty = ty0; ty <= ty1; ++ty) {
+                int y0 = (ty << 4) - ys, y1 = y0 + 16;
+                int sy0 = y0;
+                if (y0 < 0) y0 = 0;
+                if (y1 > H) y1 = H;
+                float rowGust = 2.0f * Hash01(ty, 0, 32);
+                for (int tx = tx0; tx <= tx1; ++tx) {
+                    int x0 = (tx << 4) - xs, x1 = x0 + 16;
+                    int sx0 = x0;
+                    if (x0 < 0) x0 = 0;
+                    if (x1 > W) x1 = W;
+                    float u = dir > 0 ? (float)((tx << 4) + 8 - tr.xs0) : (float)(tr.xs0 + S - ((tx << 4) + 8));
+                    float f = u / S;
+                    f       = f < 0 ? 0 : (f > 1 ? 1 : f);
+                    f       = 0.7f * f + 0.3f * f * f; // the gust picks up speed
+                    float td = G * f + 3.0f * Hash01(tx, ty, 31) + rowGust;
+                    td       = td < 0 ? 0 : (td > tdMax ? tdMax : td);
+                    float t  = tr.frame - (float)(int)td; // frames since this tile let go
+                    ushort m = t >= 0 ? 0 : 0xFFFF;
+                    if (m) nOld++;
+                    for (int y = y0; y < y1; ++y) {
+                        ushort *mr = &tfMask[y * W];
+                        for (int x = x0; x < x1; ++x) mr[x] = m;
+                    }
+                    if (t >= 0 && t < L && nFly < 640) {
+                        float n   = t / L;
+                        float h1 = Hash01(tx, ty, 41), h2 = Hash01(tx, ty, 42), h3 = Hash01(tx, ty, 43), h4 = Hash01(tx, ty, 44);
+                        float sf  = 0.8f + 0.5f * h3;
+                        float D   = dir * sf * (2.6f * t + 0.42f * t * t);
+                        float Y   = (h2 - 0.5f) * 3.4f * t + (3.0f + 4.0f * h4) * sinf(t * 0.85f + h1 * 6.28f);
+                        float th  = (h1 - 0.5f) * 0.8f * t * (1.0f + n);
+                        FlyTile &ft = tfFly[nFly++];
+                        ft.x0   = (float)sx0;
+                        ft.y0   = (float)sy0;
+                        ft.cx   = sx0 + 8.0f + D;
+                        ft.cy   = sy0 + 8.0f + Y;
+                        ft.cs   = cosf(th);
+                        ft.sn   = sinf(th);
+                        ft.sc   = 1.0f - 0.55f * n;
+                        ft.dens = 1.0f - powf(n, 1.6f);
+                    }
+                }
+            }
+            // streaks of dust in the wind direction, riding the gust front
+            {
+                const int NP = 70;
+                for (int i = 0; i < NP; ++i) {
+                    unsigned h  = Hash2(i, 7, 500);
+                    int b       = (int)(h % (unsigned)(tdMax + 5));
+                    int age     = tr.frame - b;
+                    if (age < 0 || age > 9) continue;
+                    float r1 = ((h >> 8) & 255) / 255.0f, r2 = ((h >> 16) & 255) / 255.0f;
+                    int y    = (int)((h >> 3) % (unsigned)H);
+                    float front = ((float)b / G) * S; // where the gust front is when the streak is born
+                    float uh    = front - 24.0f * r1 + (7.0f + 8.0f * r2) * age;
+                    int len     = 5 + (int)(r1 * 9);
+                    byte *fr    = &tfFx[y * W];
+                    for (int k = 0; k < len; ++k) {
+                        int uu = (int)uh - k;
+                        if (uu < 0 || uu >= S) continue;
+                        int x = dir > 0 ? uu : S - 1 - uu;
+                        int a = 235 - k * (200 / len) - age * 12;
+                        if (a > fr[x] && a > 0) { if (!fr[x]) nFx++; fr[x] = (byte)a; }
+                    }
+                }
+            }
+            break;
+        }
+
         case TF_TRANS_BLINDS: {
             // venetian blinds: 16 px world-aligned slats open from their middle; slats near Sonic open first
             float pe = p * 1.0f;
@@ -526,6 +623,8 @@ static void TF_BuildMask()
             break;
         }
     }
+    tfFlyCount  = nFly;
+    tr.anyFly   = nFly > 0;
     tr.anyShade = tr.style == TF_TRANS_RIP && nShade > 0;
     tr.anyOld = nOld > 0;
     tr.anyFx  = nFx > 0;
@@ -550,12 +649,13 @@ void TF_TransFrameBegin()
     gLastX = gLastY = -1;
     TF_BuildMask();
     for (int s = 0; s < 4; ++s) tr.ghostDrawn[s] = false;
+    tr.gInit = false;
     tr.msFrame = NowMs() - t0;
 }
 
 void TF_TransPreLayer(int slot)
 {
-    if (!tr.active || !tr.live || !tr.anyOld)
+    if (!tr.active || !tr.live || !(tr.anyOld || tr.anyFly))
         return;
     double t0 = NowMs();
     byte g    = gActive[slot];
@@ -565,7 +665,16 @@ void TF_TransPreLayer(int slot)
     }
     if (g >= LAYER_COUNT && activeTileLayers[slot] >= LAYER_COUNT)
         return; // neither period draws this slot
-    memcpy(tfGhostFB, Engine.frameBuffer, tfBufSize * sizeof(ushort));
+    if (tr.style == TF_TRANS_WIND && tr.gInit) {
+        // wind: the ghost buffer keeps the old period's layers drawn so far where the tiles have detached (they are blown
+        // away from there); where the old period is still shown it follows the frame so far, as in the other styles
+        ushort *gp = tfGhostFB;
+        const ushort *fp = Engine.frameBuffer, *mp = tfMask;
+        for (int i = 0, n = tfBufSize; i < n; ++i) gp[i] ^= (gp[i] ^ fp[i]) & mp[i];
+    }
+    else
+        memcpy(tfGhostFB, Engine.frameBuffer, tfBufSize * sizeof(ushort));
+    tr.gInit = true;
     if (g < LAYER_COUNT) {
         ushort *fb             = Engine.frameBuffer;
         ushort *ap             = activePalette;
@@ -593,13 +702,49 @@ void TF_TransPreLayer(int slot)
 
 void TF_TransPostLayer(int slot)
 {
-    if (!tr.active || !tr.live || !tr.ghostDrawn[slot])
+    if (!tr.active || !tr.live || !tr.ghostDrawn[slot] || !tr.anyOld)
         return;
     double t0 = NowMs();
     ushort *fb = Engine.frameBuffer;
     const ushort *g = tfGhostFB, *m = tfMask;
     for (int i = 0, n = tfBufSize; i < n; ++i) fb[i] ^= (fb[i] ^ g[i]) & m[i];
     tr.msFrame += NowMs() - t0;
+}
+
+// draw the tiles that were blown off: old picture, rotated / scaled / thinned, from the source buffer (live: the ghost buffer,
+// frozen: the old frame, shifted by the camera movement)
+static void TF_DrawFly(ushort *fb, const ushort *src, int offx, int offy)
+{
+    const int W = GFX_LINESIZE, H = SCREEN_YSIZE, S = SCREEN_XSIZE;
+    for (int i = 0; i < tfFlyCount; ++i) {
+        const FlyTile &t = tfFly[i];
+        float half       = 8.0f * 1.4143f * t.sc + 1.0f;
+        int xa = (int)floorf(t.cx - half), xb = (int)ceilf(t.cx + half), ya = (int)floorf(t.cy - half), yb = (int)ceilf(t.cy + half);
+        if (xa < 0) xa = 0;
+        if (ya < 0) ya = 0;
+        if (xb > S) xb = S;
+        if (yb > H) yb = H;
+        float inv = 1.0f / t.sc;
+        int sxo = (int)t.x0, syo = (int)t.y0;
+        int dd  = (int)(t.dens * 64.0f);
+        for (int y = ya; y < yb; ++y) {
+            float vy = y + 0.5f - t.cy;
+            ushort *row = &fb[y * W];
+            for (int x = xa; x < xb; ++x) {
+                if (bayer8[y & 7][x & 7] >= dd)
+                    continue;
+                float vx = x + 0.5f - t.cx;
+                int lx   = (int)floorf((vx * t.cs + vy * t.sn) * inv + 8.0f);
+                int ly   = (int)floorf((vy * t.cs - vx * t.sn) * inv + 8.0f);
+                if ((unsigned)lx >= 16u || (unsigned)ly >= 16u)
+                    continue;
+                int px = sxo + lx + offx, py = syo + ly + offy;
+                if ((unsigned)px >= (unsigned)S || (unsigned)py >= (unsigned)H)
+                    continue;
+                row[x] = src[py * W + px];
+            }
+        }
+    }
 }
 
 void TF_TransPreHUD()
@@ -631,6 +776,14 @@ void TF_TransPreHUD()
             int xa = dx < 0 ? -dx : 0, xb = dx > 0 ? SCREEN_XSIZE - dx : SCREEN_XSIZE;
             for (int x = xa; x < xb; ++x) row[x] ^= (row[x] ^ src[x + dx]) & m[x];
         }
+    }
+    if (tr.anyFly) {
+        if (tr.live) {
+            if (tr.gInit)
+                TF_DrawFly(fb, tfGhostFB, 0, 0);
+        }
+        else
+            TF_DrawFly(fb, tfFrozen, xScrollOffset - tfFrozenX, yScrollOffset - tfFrozenY);
     }
     if (tr.anyFx) {
         // brighten towards a pale cyan-white (time-warp sparkle colour)
