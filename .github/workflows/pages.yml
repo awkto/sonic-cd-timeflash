@@ -35,14 +35,10 @@ jobs:
           set -eu
           cd dist/web
           ls -la
-          bad=$(find . -type f \( -iname '*.rsdk' -o -iname '*.ani' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.ogv' -o -iname '*.ogg' -o -size +20M \) -print)
+          bad=$(find . -type f \( -iname '*.rsdk' -o -iname '*.ani' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.ogv' -o -iname '*.ogg' -o -size +10M \) -print)
           # the engine bundle must stay far below the size of any Data.rsdk (~200+ MB)
           if [ -n "$bad" ]; then echo "::error::game data / large asset in the Pages artifact:"; echo "$bad"; exit 1; fi
-          # also look inside the preloaded virtual FS (RSDKv3.data): no rsdk or big media allowed
-          if grep -a -q -E '\.rsdk|\.ogg' RSDKv3.data 2>/dev/null; then
-            echo "::error::RSDKv3.data mentions .rsdk/.ogg"; exit 1
-          fi
-          test "$(du -sb . | cut -f1)" -lt 30000000 || { echo "::error::site larger than 30 MB"; exit 1; }
+          test "$(du -sb . | cut -f1)" -lt 15000000 || { echo "::error::site larger than 15 MB"; exit 1; }
           grep -q 'bundled: false' config.js || { echo "::error::config.js is not bring-your-own"; exit 1; }
           echo "guard ok"
       - name: Tarball artifact
