@@ -1,0 +1,356 @@
+package dev.awkto.timeflash;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.util.Log;
+import android.util.SparseArray;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * On-screen gamepad: d-pad, A B X Y, Start and the settings gear, multitouch, slide between buttons, haptics.
+ * Layout and the action of each face button come from assets/controls_layout.json. Held actions go to the engine as a
+ * bitmask (GameActivity.nativeSetTouchPad -> TFAndroid.cpp, merged into ProcessInput).
+ *
+ * Adapted from the sister app sonicmania-mobile (TouchControlsView there); the engine side is our own RSDKv3 bridge.
+ */
+public class TouchControlsView extends View {
+    // engine action bits, must match TF_TOUCH_* in engine/RSDKv3/TimeFlash.hpp
+    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, JUMP = 16, START = 32, PAST = 64, FUTURE = 128, TRAVEL = 256;
+    private static final int GEAR = 1 << 30; // UI only, never sent to the engine
+
+    private static final int CTRL_NONE = 0, CTRL_DPAD = 1, CTRL_BUTTONS = 2;
+    private static final String[] FACE = { "A", "B", "X", "Y" };
+
+    private final boolean overlay;
+    private final Runnable openSettings;
+    private JSONObject cfg = new JSONObject();
+    private final int[] faceAction = { JUMP, TRAVEL, PAST, FUTURE }; // A B X Y, from "actions"
+    private final String[] faceLabel = { "JUMP", "TRAVEL", "PAST", "FUTURE" };
+    private boolean haptics = true;
+    private boolean gamepadMode = false; // only the gear (a gamepad is connected or the controls are off)
+    private String hint = "";
+
+    // geometry in px
+    private float dpadX, dpadY, dpadR, dpadDead;
+    private float abxyX, abxyY, abxySpread, btnR;
+    private float gearX, gearY, gearR;
+    private final RectF startRect = new RectF();
+    private float opacity = 1f;
+
+    private final SparseArray<int[]> pointers = new SparseArray<>(); // pointer id -> {control, mask}
+    private int mask = 0;
+
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+
+    public TouchControlsView(Context ctx, boolean overlay, Runnable openSettings) {
+        super(ctx);
+        this.overlay = overlay;
+        this.openSettings = openSettings;
+        try (InputStream in = ctx.getAssets().open("controls_layout.json")) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            JSONObject root = new JSONObject(new String(bo.toByteArray(), StandardCharsets.UTF_8));
+            cfg = root.getJSONObject(overlay ? "landscape" : "portrait");
+            JSONObject actions = root.optJSONObject("actions");
+            JSONObject labels = root.optJSONObject("labels");
+            for (int i = 0; i < 4 && actions != null; i++) {
+                String a = actions.optString(FACE[i], "");
+                if (a.isEmpty()) continue;
+                faceAction[i] = actionBit(a);
+                faceLabel[i] = labels != null ? labels.optString(a, a.toUpperCase()) : a.toUpperCase();
+            }
+        } catch (Exception e) {
+            Log.e("TimeFlash", "controls layout load failed", e);
+        }
+        stroke.setStyle(Paint.Style.STROKE);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        setHapticFeedbackEnabled(true);
+        reloadPrefs();
+        if (!overlay)
+            setBackgroundColor(Color.rgb(18, 19, 28));
+    }
+
+    static int actionBit(String a) {
+        switch (a) {
+            case "jump": return JUMP;
+            case "travel": return TRAVEL;
+            case "past": return PAST;
+            case "future": return FUTURE;
+            case "start": return START;
+            default: return 0;
+        }
+    }
+
+    private float f(String obj, String key, float def) {
+        JSONObject o = cfg.optJSONObject(obj);
+        return o == null ? def : (float) o.optDouble(key, def);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        float u = Math.min(w, h);
+        dpadX = f("dpad", "x", 0.25f) * w;
+        dpadY = f("dpad", "y", 0.6f) * h;
+        dpadR = f("dpad", "r", 0.2f) * u;
+        dpadDead = f("dpad", "deadzone", 0.22f) * dpadR;
+        abxyX = f("abxy", "x", 0.75f) * w;
+        abxyY = f("abxy", "y", 0.6f) * h;
+        abxySpread = f("abxy", "spread", 0.12f) * u;
+        btnR = f("abxy", "r", 0.075f) * u;
+        float cx = f("start", "x", 0.5f) * w, cy = f("start", "y", 0.1f) * h;
+        float hw = f("start", "w", 0.18f) * u / 2, hh = f("start", "h", 0.06f) * u / 2;
+        startRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        gearX = f("settings", "x", 0.08f) * w;
+        gearY = f("settings", "y", 0.1f) * h;
+        gearR = f("settings", "r", 0.05f) * u;
+        opacity = overlay ? Prefs.opacity(getContext()) / 100f : (float) cfg.optDouble("opacity", 1.0);
+        stroke.setStrokeWidth(Math.max(2f, u * 0.006f));
+    }
+
+    public void reloadPrefs() {
+        haptics = Prefs.haptics(getContext());
+        if (getWidth() > 0) onSizeChanged(getWidth(), getHeight(), 0, 0);
+        invalidate();
+    }
+
+    /** true: draw and handle only the gear (gamepad connected / controls switched off) */
+    public void setGamepadMode(boolean on, String hintText) {
+        if (on == gamepadMode && hintText.equals(hint)) return;
+        gamepadMode = on;
+        hint = hintText;
+        release();
+    }
+
+    // ---- hit testing
+    private int dpadMask(float x, float y) {
+        float dx = x - dpadX, dy = y - dpadY;
+        if (dx * dx + dy * dy < dpadDead * dpadDead) return 0;
+        double ang = Math.toDegrees(Math.atan2(-dy, dx)); // 0 = right, 90 = up
+        if (ang < 0) ang += 360;
+        int sector = (int) Math.floor(((ang + 22.5) % 360) / 45); // 8-way
+        switch (sector) {
+            case 0: return RIGHT;
+            case 1: return RIGHT | UP;
+            case 2: return UP;
+            case 3: return UP | LEFT;
+            case 4: return LEFT;
+            case 5: return LEFT | DOWN;
+            case 6: return DOWN;
+            default: return DOWN | RIGHT;
+        }
+    }
+
+    /** Xbox layout: A bottom, B right, X left, Y top */
+    private float[] facePos(int i) {
+        switch (i) {
+            case 0: return new float[] { abxyX, abxyY + abxySpread };
+            case 1: return new float[] { abxyX + abxySpread, abxyY };
+            case 2: return new float[] { abxyX - abxySpread, abxyY };
+            default: return new float[] { abxyX, abxyY - abxySpread };
+        }
+    }
+
+    private int faceMask(float x, float y) {
+        int best = -1;
+        float bestD = btnR * 1.45f; // generous, a thumb between two buttons still hits one
+        for (int i = 0; i < 4; i++) {
+            float[] p = facePos(i);
+            float d = (float) Math.hypot(x - p[0], y - p[1]);
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        return best < 0 ? 0 : faceAction[best];
+    }
+
+    private boolean inStart(float x, float y) {
+        float pad = startRect.height() * 0.6f;
+        return x >= startRect.left - pad && x <= startRect.right + pad && y >= startRect.top - pad && y <= startRect.bottom + pad;
+    }
+
+    private int[] capture(float x, float y) {
+        if (Math.hypot(x - gearX, y - gearY) < gearR * 1.7f) return new int[] { CTRL_NONE, GEAR };
+        if (gamepadMode) return new int[] { CTRL_NONE, 0 };
+        if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f) return new int[] { CTRL_DPAD, dpadMask(x, y) };
+        if (inStart(x, y)) return new int[] { CTRL_NONE, START };
+        if (Math.hypot(x - abxyX, y - abxyY) < abxySpread + btnR * 1.6f) return new int[] { CTRL_BUTTONS, faceMask(x, y) };
+        // loose fallback in the portrait panel: left half steers, right half jumps
+        if (!overlay && x < getWidth() / 2f) return new int[] { CTRL_DPAD, dpadMask(x, y) };
+        if (!overlay) return new int[] { CTRL_BUTTONS, JUMP };
+        return new int[] { CTRL_NONE, 0 };
+    }
+
+    private void update(int[] p, float x, float y) {
+        if (p[0] == CTRL_DPAD) p[1] = dpadMask(x, y);
+        else if (p[0] == CTRL_BUTTONS) {
+            int m = faceMask(x, y);
+            if (m != 0) p[1] = m; // slide between face buttons, keep the last one when drifting off
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int action = e.getActionMasked();
+        int idx = e.getActionIndex();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                int[] p = capture(e.getX(idx), e.getY(idx));
+                if (overlay && p[1] == 0 && p[0] == CTRL_NONE && pointers.size() == 0 && action == MotionEvent.ACTION_DOWN)
+                    return false; // landscape: touches that hit nothing are not ours
+                pointers.put(e.getPointerId(idx), p);
+                break;
+            }
+            case MotionEvent.ACTION_MOVE:
+                for (int i = 0; i < e.getPointerCount(); i++) {
+                    int[] p = pointers.get(e.getPointerId(i));
+                    if (p != null) update(p, e.getX(i), e.getY(i));
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP: {
+                int[] p = pointers.get(e.getPointerId(idx));
+                pointers.remove(e.getPointerId(idx));
+                if (p != null && p[1] == GEAR && openSettings != null) openSettings.run();
+                break;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                pointers.clear();
+                break;
+        }
+        int newMask = 0;
+        for (int i = 0; i < pointers.size(); i++) newMask |= pointers.valueAt(i)[1];
+        if (newMask != mask) {
+            if (haptics && (newMask & ~mask) != 0)
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            mask = newMask;
+            send();
+            invalidate();
+        }
+        return true;
+    }
+
+    private void send() {
+        try {
+            GameActivity.nativeSetTouchPad(mask & ~GEAR);
+        } catch (UnsatisfiedLinkError ignored) {
+            // layout preview without the engine
+        }
+    }
+
+    public void release() {
+        pointers.clear();
+        mask = 0;
+        send();
+        invalidate();
+    }
+
+    // ---- drawing
+    private int col(int rgb, float a) {
+        return Color.argb((int) (255 * a * opacity), Color.red(rgb), Color.green(rgb), Color.blue(rgb));
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int base = Color.rgb(62, 64, 84), lit = Color.rgb(140, 150, 230), edge = Color.rgb(205, 205, 225);
+        drawGear(c, (mask & GEAR) != 0, base, lit, edge);
+        if (gamepadMode) {
+            if (!overlay && !hint.isEmpty()) {
+                text.setTextSize(Math.min(getWidth(), getHeight()) * 0.042f);
+                text.setColor(Color.rgb(150, 150, 175));
+                c.drawText(hint, getWidth() / 2f, getHeight() * 0.5f, text);
+            }
+            return;
+        }
+
+        // d-pad: rounded cross, each arm lit separately
+        float arm = dpadR * 0.36f;
+        fill.setColor(col(Color.rgb(36, 38, 52), 0.9f));
+        c.drawCircle(dpadX, dpadY, dpadR * 1.08f, fill);
+        int[][] arms = { { UP, 0, -1 }, { DOWN, 0, 1 }, { LEFT, -1, 0 }, { RIGHT, 1, 0 } };
+        for (int[] a : arms) {
+            boolean on = (mask & a[0]) != 0;
+            fill.setColor(col(on ? lit : base, 1f));
+            float cx = dpadX + a[1] * dpadR * 0.55f, cy = dpadY + a[2] * dpadR * 0.55f;
+            float hw = a[1] != 0 ? dpadR * 0.47f : arm, hh = a[2] != 0 ? dpadR * 0.47f : arm;
+            c.drawRoundRect(cx - hw, cy - hh, cx + hw, cy + hh, arm * 0.35f, arm * 0.35f, fill);
+            fill.setColor(col(edge, 0.8f));
+            float tx = dpadX + a[1] * dpadR * 0.72f, ty = dpadY + a[2] * dpadR * 0.72f, s = arm * 0.45f;
+            path.reset();
+            path.moveTo(tx + a[1] * s, ty + a[2] * s);
+            path.lineTo(tx - a[1] * s * 0.6f + a[2] * s, ty - a[2] * s * 0.6f + a[1] * s);
+            path.lineTo(tx - a[1] * s * 0.6f - a[2] * s, ty - a[2] * s * 0.6f - a[1] * s);
+            path.close();
+            c.drawPath(path, fill);
+        }
+        fill.setColor(col(base, 1f));
+        c.drawRect(dpadX - arm, dpadY - arm, dpadX + arm, dpadY + arm, fill);
+
+        // face buttons with the action under the letter
+        int[] tints = { Color.rgb(90, 190, 110), Color.rgb(225, 95, 95), Color.rgb(95, 145, 235), Color.rgb(232, 200, 80) };
+        for (int i = 0; i < 4; i++) {
+            float[] p = facePos(i);
+            boolean on = faceAction[i] != 0 && (mask & faceAction[i]) != 0 && pressedFace(i);
+            fill.setColor(col(on ? tints[i] : base, 1f));
+            c.drawCircle(p[0], p[1], btnR, fill);
+            stroke.setColor(col(tints[i], 0.95f));
+            c.drawCircle(p[0], p[1], btnR, stroke);
+            text.setColor(col(on ? Color.WHITE : tints[i], 1f));
+            text.setTextSize(btnR * 0.78f);
+            c.drawText(FACE[i], p[0], p[1] - btnR * 0.05f, text);
+            text.setTextSize(btnR * 0.3f);
+            text.setColor(col(on ? Color.WHITE : edge, 0.9f));
+            c.drawText(faceLabel[i], p[0], p[1] + btnR * 0.55f, text);
+        }
+
+        // start pill
+        boolean on = (mask & START) != 0;
+        fill.setColor(col(on ? lit : base, 1f));
+        float rad = startRect.height() / 2;
+        c.drawRoundRect(startRect, rad, rad, fill);
+        text.setTextSize(startRect.height() * 0.5f);
+        text.setColor(col(edge, 1f));
+        c.drawText("START", startRect.centerX(), startRect.centerY() - (text.descent() + text.ascent()) / 2, text);
+    }
+
+    /** a face button is drawn lit when one of the pointers holds exactly its action */
+    private boolean pressedFace(int i) {
+        for (int k = 0; k < pointers.size(); k++)
+            if (pointers.valueAt(k)[1] == faceAction[i]) return true;
+        return false;
+    }
+
+    private void drawGear(Canvas c, boolean on, int base, int lit, int edge) {
+        float op = opacity;
+        opacity = Math.max(opacity, 0.6f); // the gear stays findable at low overlay opacity
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(gearX, gearY, gearR, fill);
+        fill.setColor(col(edge, 0.9f));
+        float rIn = gearR * 0.42f, rOut = gearR * 0.68f, tooth = gearR * 0.16f;
+        for (int i = 0; i < 8; i++) {
+            double a = Math.PI * 2 * i / 8;
+            c.drawCircle(gearX + (float) Math.cos(a) * rOut, gearY + (float) Math.sin(a) * rOut, tooth, fill);
+        }
+        c.drawCircle(gearX, gearY, rOut * 0.95f, fill);
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(gearX, gearY, rIn * 0.7f, fill);
+        opacity = op;
+    }
+}
