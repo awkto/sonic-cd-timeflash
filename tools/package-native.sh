@@ -25,6 +25,8 @@ if [ "$WHAT" = all ] || [ "$WHAT" = linux ]; then
   S="$DIST/stage/timeflash-linux-x86_64"; rm -rf "$S"; mkdir -p "$S"
   docker run --rm -v "$ROOT:/src:ro" -v "$DIST/stage:/out" ubuntu:22.04 \
     bash /src/tools/native/linux-build-in-container.sh /src /out/timeflash-linux-x86_64
+  # the container runs as root: hand the staged files back to the invoking user (non-root CI runners)
+  docker run --rm -v "$DIST/stage:/out" ubuntu:22.04 chown -R "$(id -u):$(id -g)" /out
   cat > "$S/run.sh" <<'EOS'
 #!/bin/sh
 # Starts the game from this folder (so Data.rsdk, settings.ini and mods/ are found) using the bundled libs in lib/.
