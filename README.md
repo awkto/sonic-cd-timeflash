@@ -214,6 +214,7 @@ runs on every swap (not measured on the droplet, which has no GPU). Music contin
   (`Options.Soundtrack`: 0 JP/EU, 1 US, normally the options menu), harness line `<frame> music <track>` calls `PlayMusic`. `tests/music_verify.py` decodes the same oggs
   with ffmpeg and compares: output == expected mix (error 0.01 %), start sample exact (lag 0), jingle untouched, plus waveform PNGs. `tests/check_music_sync.sh` runs it
   for a debug swap (JP and US), seek, a longer fade, restart, a transition swap, a gameplay warp, the act 3 C/D swap and swaps during the invincibility jingle.
+  Its timing limit (whole music swap < 5 ms) is noisy on the shared 2 vCPU droplet: one swap at 5-16 ms now and then fails it on main as well (#29); the audio checks are the real result.
 Known gaps: swaps closer together than the fade length cut the older fade-out abruptly; the position is time-exact but not beat-aligned; Tails/2P is
 not special-cased; SDL1 builds do seek but not crossfade; browser audio output was not listened to (headless).
 
