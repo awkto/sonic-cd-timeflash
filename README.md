@@ -186,8 +186,10 @@ moves faster than 24 px a frame for a while (teleport, the spawn fix moving him 
   camera takes its time. For a permanently lower Sonic there is an ini-only knob, `CameraOffsetY=0` (mania only, -64..64 px, env
   `RSDK_TF_CAMERA_OFFSETY`): 16 puts his centre on the screen centre, 32 a bit below.
 - **Time travel**: the Mania camera state (position, window, the unclamped part) is engine-private and survives the swap's stage load (a
-  normal load, death or next act starts it afresh), so the picture continues across a swap, also mid-air; when `TF_FixSpawn` moves him, the
-  camera follows at 24 px a frame (the safety net if he moved more than ~100 px).
+  normal load, death or next act starts it afresh), so the picture continues across a swap, also mid-air. When `TF_FixSpawn` moves him,
+  the camera follows at 24 px a frame (the safety net takes over if he would leave the inner 32 px of the picture). Unlike Mania, a swap
+  switches the boundaries at once (R11A is twice as tall as R11B-D), so the picture moves at most 24 px a frame unless the camera itself
+  moved more; a boundary that shrinks still applies at once, as in classic.
 - **Live switch**: the camera starts from the current picture (no jump); back to classic, CD's own landing ease takes it from there.
 - **Default: classic.** It is the game's own camera and what every build so far shipped, the user asked for Mania as an option, and the
   difference is a matter of taste (Mania lets Sonic wander 32 px up and down; on a small phone screen that is more of the picture used by
