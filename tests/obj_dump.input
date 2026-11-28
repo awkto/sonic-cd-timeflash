@@ -1,0 +1,9 @@
+# Swap through all four R11 periods (used with RSDK_OBJ_LIST to dump each period's objects)
+300 F2 down
+301 F2 up
+320 F3 down
+321 F3 up
+340 F4 down
+341 F4 up
+360 F1 down
+361 F1 up
