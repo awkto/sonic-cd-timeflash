@@ -44,6 +44,11 @@ bool ProcessEvents()
             case SDL_WINDOWEVENT:
                 switch (Engine.sdlEvents.window.event) {
                     case SDL_WINDOWEVENT_MAXIMIZED: {
+#if RETRO_PLATFORM == RETRO_ANDROID && !RETRO_USE_ORIGINAL_CODE
+                        // TimeFlash app (#28): full screen is the app's "Full screen" setting ([Window] FullScreen, TF_AndroidPoll),
+                        // an Android window that fills its surface must not switch it on by itself
+                        break;
+#endif
                         SDL_RestoreWindow(Engine.window);
                         SDL_SetWindowFullscreen(Engine.window, SDL_WINDOW_FULLSCREEN_DESKTOP);
                         Engine.isFullScreen = true;
@@ -1319,6 +1324,14 @@ bool RetroEngine::LoadGameConfig(const char *filePath)
                     WriteSaveRAMData();
                 }
                 SetGlobalVariableByName("Options.OriginalControls", controlMode);
+            }
+            if (tfSoundtrack >= 0) { // TimeFlash [Game] Soundtrack (#28), the same way as OriginalControls
+                if (ReadSaveRAMData()) {
+                    TF_ApplySoundtrackAtStart();
+                    WriteSaveRAMData();
+                }
+                else
+                    TF_ApplySoundtrackAtStart();
             }
 #if RETRO_USE_MOD_LOADER
         }

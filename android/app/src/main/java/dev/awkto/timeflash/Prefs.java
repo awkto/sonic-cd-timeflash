@@ -24,9 +24,9 @@ public final class Prefs {
     public static final String[] MODES = { "rings", "free", "modern", "classic" };
     public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic" };
     public static final String[] MODE_HINTS = {
-        "Pick Past / Future, travel any time for 10 rings",
-        "Pick Past / Future, travel any time, no cost",
-        "Each time post = 1 credit; pick, arm with Travel, run at top speed",
+        "X one period back, B one forward, 10 rings a trip",
+        "X Past, Y Present, B Future (B again: the other Future), free",
+        "Each time post = 1 credit; X / B arm back / forward, run at top speed",
         "Vanilla time posts: hit one and keep running at top speed",
     };
     private static final int[] MODE_ENGINE = { 4, 3, 2, 1 };
@@ -38,6 +38,24 @@ public final class Prefs {
     public static final String[] TRANSITION_TITLES = {
         "Sweep (default)", "Tiles", "Wind", "Rip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
     };
+
+    // ---- #28: transition speed (engine 0 normal, 1 slow, 2 slower), soundtrack (0 JP, 1 US), spindash (0 Sonic 2, 1 Sega CD)
+    public static final String[] SPEEDS = { "normal", "slow", "slower" };
+    public static final String[] SPEED_TITLES = { "Normal (default)", "Slow", "Slower" };
+
+    public static int speedEngineId(String s) {
+        for (int i = 0; i < SPEEDS.length; i++)
+            if (SPEEDS[i].equals(s)) return i;
+        return 0;
+    }
+
+    public static String transitionSpeed(Context c) { return get(c, "transitionSpeed", "normal"); }
+    /** jp | us */
+    public static String soundtrack(Context c) { return "us".equals(get(c, "soundtrack", "jp")) ? "us" : "jp"; }
+    /** modern (Sonic 2 style, default) | classic (Sega CD style) */
+    public static String spindash(Context c) { return "classic".equals(get(c, "spindash", "modern")) ? "classic" : "modern"; }
+    /** immersive full screen (system bars hidden), default on */
+    public static boolean fullscreen(Context c) { return !"false".equals(get(c, "fullscreen", "true")); }
 
     public static int modeEngineId(String mode) {
         for (int i = 0; i < MODES.length; i++)

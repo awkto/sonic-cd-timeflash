@@ -1,0 +1,5 @@
+# #28 transition speed: Free mode, one travel to the Past at 310, then keep running (the slow transitions take up to 120 frames)
+200 right down
+300 teleport 4806 236 398893
+310 tfpast down
+311 tfpast up

@@ -45,9 +45,9 @@
     <variable name="TimeFlash.PostRun" value="204" />
     <variable name="TimeFlash.PostMin" value="99" />
     <variable name="TimeFlash.PostLate" value="220" />
-    <!-- TimeFlash buttons pressed this frame (engine, every step): 1 select Past, 2 select Future, 4 time travel -->
+    <!-- TimeFlash buttons pressed this frame (engine, every step, #27): 1 X Past, 2 Y Present, 4 B Future -->
     <variable name="TimeFlash.Buttons" value="0" />
-    <!-- Player's Past/Future selection: 0 none, 1 Past, 2 Future (same values as Warp.Destination) -->
+    <!-- Modern: direction of the armed warp: 0 none, 1 Past, 2 Future (same values as Warp.Destination) -->
     <variable name="TimeFlash.Select" value="0" />
     <!-- Modern: 1 while a button-armed warp is pending (Warp.Destination holds the target) -->
     <variable name="TimeFlash.Armed" value="0" />
@@ -57,5 +57,12 @@
     <variable name="TimeFlash.Credits" value="0" />
     <!-- Modern: 1 while the swap in flight spends a credit (taken on arrival in the new period, like Cost) -->
     <variable name="TimeFlash.Spend" value="0" />
+    <!-- Free / Rings (#27): HUD sign flash after a travel: frames left, and the sign (1 Past, 2 Future = the way you went) -->
+    <variable name="TimeFlash.Flash" value="0" />
+    <variable name="TimeFlash.FlashDir" value="0" />
+    <!-- Rings, Present -> Future (engine RingsFutureChoice): 0 vanilla Good/Bad rule, 1 always Good, 2 toggle -->
+    <variable name="TimeFlash.RingsFuture" value="0" />
+    <!-- 1 = the spindash style was changed live: the player script re-binds its actions (engine, #28) -->
+    <variable name="TimeFlash.Controls" value="0" />
   </variables>
 </game>

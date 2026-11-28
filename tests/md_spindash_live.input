@@ -1,0 +1,10 @@
+# #28: the same spindash, with the style switched to Sega CD live at frame 230 (the Android / web settings path)
+230 tfset spindash 1
+250 down down
+256 a down
+258 a up
+262 a down
+264 a up
+268 a down
+270 a up
+290 down up

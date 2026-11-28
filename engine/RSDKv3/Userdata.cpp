@@ -282,7 +282,7 @@ bool WriteSaveRAMData()
 // [TimeFlash] play mode keys (#20-#22), written back as read
 static void TF_WriteModeSettings(IniParser &ini)
 {
-    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles it): rings = pick Past/Future, travel at once for RingCost rings | free = same, no cost | modern = posts are credits, arm, run | classic = vanilla posts | debug");
+    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles it): rings = X one period back / B one forward for RingCost rings | free = X Past, Y Present, B Future, no cost | modern = posts are credits, X / B arm, run | classic = vanilla posts | debug");
     if (tfGameModeCfg[0])
         ini.SetString("TimeFlash", "GameMode", tfGameModeCfg);
     ini.SetComment("TimeFlash", "TFDebugKeysComment", "F1-F4 (web 1-4) jump to Present/Past/Good Future/Bad Future in any mode (test keys)");
@@ -290,13 +290,17 @@ static void TF_WriteModeSettings(IniParser &ini)
         ini.SetBool("TimeFlash", "DebugKeys", tfDebugKeysCfg != 0);
     ini.SetInteger("TimeFlash", "RingCost", tfRingCostCfg);
     ini.SetInteger("TimeFlash", "ModernRunFrames", tfModernRunCfg);
-    ini.SetComment("TimeFlash", "TFKeysComment", "TimeFlash buttons Past / Future / travel: Key* = SDL scancodes (4 A, 22 S, 7 D), Pad* = controller buttons (9 LB, 10 RB, 3 Y)");
+    ini.SetComment("TimeFlash", "TFKeysComment", "TimeFlash buttons X Past / Y Present / B Future (#27): Key* = SDL scancodes (4 A, 22 S, 7 D), Pad* = controller buttons (2 X, 3 Y, 1 B; -1 none). In Modern/Free/Rings they do not jump (A does)");
     ini.SetInteger("TimeFlash", "KeyPast", tfKeyMap[TF_BTN_PAST]);
+    ini.SetInteger("TimeFlash", "KeyPresent", tfKeyMap[TF_BTN_PRESENT]);
     ini.SetInteger("TimeFlash", "KeyFuture", tfKeyMap[TF_BTN_FUTURE]);
-    ini.SetInteger("TimeFlash", "KeyTravel", tfKeyMap[TF_BTN_TRAVEL]);
     ini.SetInteger("TimeFlash", "PadPast", tfPadMap[TF_BTN_PAST]);
+    ini.SetInteger("TimeFlash", "PadPresent", tfPadMap[TF_BTN_PRESENT]);
     ini.SetInteger("TimeFlash", "PadFuture", tfPadMap[TF_BTN_FUTURE]);
-    ini.SetInteger("TimeFlash", "PadTravel", tfPadMap[TF_BTN_TRAVEL]);
+    ini.SetComment("TimeFlash", "TFRingsFutureComment", "Rings mode, Present -> Future: vanilla = Good Future only if the Past machine was destroyed | good | toggle (B in a Future = the other one)");
+    ini.SetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg);
+    ini.SetComment("TimeFlash", "TFTransSpeedComment", "Transition speed, any style: normal (TransitionFrames) | slow (x2) | slower (x3)");
+    ini.SetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg);
 }
 #endif
 
@@ -380,6 +384,8 @@ void InitUserdata()
         ini.SetInteger("Game", "Language", Engine.language = RETRO_EN);
         ini.SetInteger("Game", "GameType", Engine.gameTypeID = 0);
         ini.SetInteger("Game", "OriginalControls", controlMode = -1);
+        ini.SetString("Game", "Soundtrack", (char *)"jp");
+        tfSoundtrackCfg = 0;
         ini.SetBool("Game", "DisableTouchControls", disableTouchControls = false);
         ini.SetInteger("Game", "DisableFocusPause", disableFocusPause = 0);
         disableFocusPause_Config = disableFocusPause;
@@ -523,16 +529,31 @@ void InitUserdata()
         if (!ini.GetInteger("TimeFlash", "ModernRunFrames", &tfModernRunCfg))
             tfModernRunCfg = 90;
         {
-            static const char *kn[TF_BTN_COUNT] = { "KeyPast", "KeyFuture", "KeyTravel" };
-            static const char *pn[TF_BTN_COUNT] = { "PadPast", "PadFuture", "PadTravel" };
+            // #27: Past / Present / Future. The 0.1 keys were Past-pick / Future-pick / Travel (KeyPast KeyFuture KeyTravel,
+            // PadPast PadFuture PadTravel): a file with a *Travel key is migrated by position (A / S / D stay A / S / D), and the
+            // old default pad buttons LB / RB / Y become the new defaults X / Y / B. The new names are written on exit.
+            static const char *kn[TF_BTN_COUNT] = { "KeyPast", "KeyPresent", "KeyFuture" };
+            static const char *pn[TF_BTN_COUNT] = { "PadPast", "PadPresent", "PadFuture" };
+            static const char *okn[TF_BTN_COUNT] = { "KeyPast", "KeyFuture", "KeyTravel" };
+            static const char *opn[TF_BTN_COUNT] = { "PadPast", "PadFuture", "PadTravel" };
+            static const int oldPad[TF_BTN_COUNT] = { 9, 10, 3 }, newPad[TF_BTN_COUNT] = { 2, 3, 1 };
+            int v;
+            bool oldKeys = ini.GetInteger("TimeFlash", "KeyTravel", &v) && !ini.GetInteger("TimeFlash", "KeyPresent", &v);
+            bool oldPads = ini.GetInteger("TimeFlash", "PadTravel", &v) && !ini.GetInteger("TimeFlash", "PadPresent", &v);
             for (int b = 0; b < TF_BTN_COUNT; ++b) {
-                int v;
-                if (ini.GetInteger("TimeFlash", kn[b], &v))
+                if (ini.GetInteger("TimeFlash", oldKeys ? okn[b] : kn[b], &v))
                     tfKeyMap[b] = v;
-                if (ini.GetInteger("TimeFlash", pn[b], &v))
-                    tfPadMap[b] = v;
+                if (ini.GetInteger("TimeFlash", oldPads ? opn[b] : pn[b], &v))
+                    tfPadMap[b] = oldPads && v == oldPad[b] ? newPad[b] : v;
             }
+            if (oldKeys || oldPads)
+                printf("TF: migrated the 0.1 TimeFlash buttons (Past/Future/Travel) to Past/Present/Future: keys %d %d %d, pad %d %d %d\n",
+                       tfKeyMap[0], tfKeyMap[1], tfKeyMap[2], tfPadMap[0], tfPadMap[1], tfPadMap[2]);
         }
+        if (!ini.GetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg))
+            StrCopy(tfRingsFutureCfg, "vanilla");
+        if (!ini.GetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg))
+            StrCopy(tfTransSpeedCfg, "normal");
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
@@ -565,6 +586,12 @@ void InitUserdata()
 
         if (!ini.GetInteger("Game", "OriginalControls", &controlMode))
             controlMode = -1;
+        {
+            // TimeFlash (#28): jp | us | save (missing = jp)
+            char st[0x20] = "jp";
+            ini.GetString("Game", "Soundtrack", st);
+            tfSoundtrackCfg = !strcasecmp(st, "us") || !strcmp(st, "1") ? 1 : !strcasecmp(st, "save") || !strcmp(st, "-1") ? -1 : 0;
+        }
         if (!ini.GetBool("Game", "DisableTouchControls", &disableTouchControls))
             disableTouchControls = false;
         if (!ini.GetInteger("Game", "DisableFocusPause", &disableFocusPause))
@@ -875,6 +902,8 @@ void WriteSettings()
     ini.SetInteger("Game", "GameType", Engine.gameTypeID);
     ini.SetComment("Game", "OGCtrlComment", "Sets the game's spindash style (-1 = let save file decide, 0 = S2, 1 = CD)");
     ini.SetInteger("Game", "OriginalControls", controlMode);
+    ini.SetComment("Game", "TFSoundtrackComment", "TimeFlash: music soundtrack, jp (JP/EU, default) | us | save (the save file / in-game menu decides)");
+    ini.SetString("Game", "Soundtrack", (char *)(tfSoundtrackCfg == 1 ? "us" : tfSoundtrackCfg < 0 ? "save" : "jp"));
     ini.SetComment("Game", "DTCtrlComment", "Determines if the game should hide the touch controls UI");
     ini.SetBool("Game", "DisableTouchControls", disableTouchControls);
     ini.SetComment("Game", "DFPMenuComment",

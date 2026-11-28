@@ -1,9 +1,8 @@
-# Modern mode (#22), R11A flat stretch (use RSDK_TF_MODERNRUN=25): one time post credit (test aid), pick Past, arm with D, keep running -> warp to R11B
+# Modern mode (#22, #27), R11A flat stretch (use RSDK_TF_MODERNRUN=25): one time post credit (test aid), X arms a warp to the
+# Past, keep running -> warp to R11B
 200 right down
 300 teleport 4806 236 398893
 302 pvalue 0 25
 302 global TimeFlash.Credits 1
-303 tfpast down
-304 tfpast up
-306 tftravel down
-307 tftravel up
+306 tfpast down
+307 tfpast up

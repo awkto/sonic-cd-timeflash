@@ -28,7 +28,7 @@ import java.nio.charset.StandardCharsets;
  */
 public class TouchControlsView extends View {
     // engine action bits, must match TF_TOUCH_* in engine/RSDKv3/TimeFlash.hpp
-    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, JUMP = 16, START = 32, PAST = 64, FUTURE = 128, TRAVEL = 256;
+    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, JUMP = 16, START = 32, PAST = 64, FUTURE = 128, PRESENT = 256;
     private static final int GEAR = 1 << 30; // UI only, never sent to the engine
 
     private static final int CTRL_NONE = 0, CTRL_DPAD = 1, CTRL_BUTTONS = 2;
@@ -37,8 +37,8 @@ public class TouchControlsView extends View {
     private final boolean overlay;
     private final Runnable openSettings;
     private JSONObject cfg = new JSONObject();
-    private final int[] faceAction = { JUMP, TRAVEL, PAST, FUTURE }; // A B X Y, from "actions"
-    private final String[] faceLabel = { "JUMP", "TRAVEL", "PAST", "FUTURE" };
+    private final int[] faceAction = { JUMP, FUTURE, PAST, PRESENT }; // A B X Y, from "actions" (#27)
+    private final String[] faceLabel = { "JUMP", "FUTURE", "PAST", "PRESENT" };
     private boolean haptics = true;
     private boolean gamepadMode = false; // only the gear (a gamepad is connected or the controls are off)
     private String hint = "";
@@ -92,8 +92,8 @@ public class TouchControlsView extends View {
     static int actionBit(String a) {
         switch (a) {
             case "jump": return JUMP;
-            case "travel": return TRAVEL;
             case "past": return PAST;
+            case "present": return PRESENT;
             case "future": return FUTURE;
             case "start": return START;
             default: return 0;

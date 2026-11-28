@@ -49,9 +49,13 @@ char tfGameModeCfg[0x20]   = "";
 int tfDebugKeysCfg         = -1;
 int tfRingCost = 10, tfRingCostCfg = 10;
 int tfModernRun = 90, tfModernRunCfg = 90;
-// defaults: keyboard A / S / D (SDL scancodes 4, 22, 7), gamepad LB / RB / Y (SDL_GameControllerButton 9, 10, 3)
+// defaults (#27): keyboard A / S / D (SDL scancodes 4, 22, 7), gamepad X / Y / B (SDL_GameControllerButton 2, 3, 1) =
+// Past / Present / Future, the same face buttons as the Android on-screen pad
 int tfKeyMap[TF_BTN_COUNT] = { 4, 22, 7 };
-int tfPadMap[TF_BTN_COUNT] = { 9, 10, 3 };
+int tfPadMap[TF_BTN_COUNT] = { 2, 3, 1 };
+int tfRingsFuture          = 0;
+char tfRingsFutureCfg[0x20] = "vanilla";
+int tfSoundtrack = 0, tfSoundtrackCfg = 0;
 
 const char *TF_GameModeName(int mode) { return mode >= 0 && mode < TF_GM_COUNT ? tfGameModeNames[mode] : "?"; }
 
@@ -153,6 +157,15 @@ void TF_InitSettings()
         tfRingCost = 0;
     if (tfRingCost > 999)
         tfRingCost = 999;
+    {
+        const char *rf = getenv("RSDK_TF_RINGSFUTURE");
+        if (!rf || !*rf)
+            rf = tfRingsFutureCfg;
+        tfRingsFuture = !strcasecmp(rf, "good") || !strcmp(rf, "1") ? 1 : !strcasecmp(rf, "toggle") || !strcmp(rf, "2") ? 2 : 0;
+    }
+    tfSoundtrack = tfSoundtrackCfg;
+    if ((e = getenv("RSDK_SOUNDTRACK")) && *e) // test aid (also used before #28): jp|us|save
+        tfSoundtrack = !strcasecmp(e, "us") || !strcmp(e, "1") ? 1 : !strcasecmp(e, "save") || !strcmp(e, "-1") ? -1 : 0;
     TF_ApplyGameMode(mode);
     tfSwapOn = tfDebugSwap || tfGameplay;
     printf("TF: game mode %s (debug keys %s)\n", TF_GameModeName(tfGameMode), tfDebugSwap ? "on" : "off");
@@ -199,6 +212,7 @@ void TF_PushGlobals()
         { "TimeFlash.MinFrames", tfGameplay ? tfRunFrames * 99 / 204 : 99 },
         { "TimeFlash.LateFrames", (tfGameplay ? tfRunFrames : 204) + 16 },
         { "TimeFlash.DashOnly", tfGameplay && tfDashOnly },
+        { "TimeFlash.RingsFuture", tfRingsFuture },
         { "TimeFlash.WarpTrans", tfWarpTrans },
     };
     for (auto &e : g) {
@@ -213,13 +227,50 @@ void TF_PushGlobals()
         TF_SetGlobal("TimeFlash.Cost", 0);
         TF_SetGlobal("TimeFlash.Spend", 0);
         TF_SetGlobal("TimeFlash.Credits", 0); // Modern credits belong to the act (death reloads the act, the posts come back)
+        TF_SetGlobal("TimeFlash.Flash", 0);
+        TF_SetGlobal("TimeFlash.FlashDir", 0);
     }
-    // test aid: RSDK_SOUNDTRACK=jp|us picks the JP/EU (0) or US (1) soundtrack (normally the options menu / save file decides)
-    if (const char *st = getenv("RSDK_SOUNDTRACK")) {
-        int id = FindGlobal("Options.Soundtrack");
-        if (id >= 0)
-            globalVariables[id] = !strcasecmp(st, "us") || !strcmp(st, "1");
-    }
+    // soundtrack setting (#28): the setting wins on every load (the title screen re-reads it from the save RAM, see
+    // TF_ApplySoundtrackAtStart), Soundtrack=save leaves it to the game
+    if (tfSoundtrack >= 0)
+        TF_SetGlobal("Options.Soundtrack", tfSoundtrack);
+}
+
+// ---- soundtrack / spindash style (#28) ----
+void TF_ApplySoundtrackAtStart()
+{
+    if (tfSoundtrack < 0)
+        return;
+    saveRAM[38] = tfSoundtrack; // Title/Sega.txt and the save menus copy Options.Soundtrack from here
+    TF_SetGlobal("Options.Soundtrack", tfSoundtrack);
+    printf("TF: soundtrack %s\n", tfSoundtrack ? "US" : "JP/EU");
+}
+
+void TF_MusicSoundtrackSwap(int st); // Audio.cpp
+
+void TF_SetSoundtrack(int st)
+{
+    if (st < -1 || st > 1)
+        return;
+    tfSoundtrack = tfSoundtrackCfg = st;
+    if (st < 0)
+        return;
+    saveRAM[38] = st; // in memory only: the game writes its save file at its own save points
+    TF_SetGlobal("Options.Soundtrack", st);
+    TF_MusicSoundtrackSwap(st);
+    TF_Notice(st ? "SOUNDTRACK: US" : "SOUNDTRACK: JP");
+}
+
+void TF_SetSpindash(int cd)
+{
+    if (cd < 0 || cd > 1)
+        return;
+    controlMode = cd;
+    saveRAM[35] = cd;
+    TF_SetGlobal("Options.OriginalControls", cd);
+    TF_SetGlobal("TimeFlash.Controls", 1); // the player script re-binds its spindash / peel out actions at once
+    printf("TF: spindash style %s\n", cd ? "Sega CD" : "Sonic 2");
+    TF_Notice(cd ? "SPINDASH: CLASSIC (SEGA CD)" : "SPINDASH: MODERN (SONIC 2)");
 }
 
 
@@ -334,10 +385,10 @@ void TF_KeyLatch(int scancode)
             tfKeyLatch |= 1 << b;
 }
 
-void TF_ButtonsUpdate(bool past, bool future, bool travel)
+void TF_ButtonsUpdate(bool past, bool present, bool future)
 {
     static bool held[TF_BTN_COUNT];
-    bool now[TF_BTN_COUNT] = { past, future, travel };
+    bool now[TF_BTN_COUNT] = { past, present, future };
     int press = 0;
     for (int b = 0; b < TF_BTN_COUNT; ++b) {
         if ((now[b] && !held[b]) || (tfKeyLatch & (1 << b)))
@@ -348,13 +399,42 @@ void TF_ButtonsUpdate(bool past, bool future, bool travel)
     if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
         press = 0;
     // written every engine step (not OR-ed): the player script reads and clears it in ObjectMain, a press nobody reads
-    // (pause, menus) is dropped
+    // (pause, menus) is dropped. Bits: 1 Past (X), 2 Present (Y), 4 Future (B)
     TF_SetGlobal("TimeFlash.Buttons", press);
-    if (press & 4) {
+    if (press) { // every press can travel now (#27)
         int bid = FindGlobal("TimeFlash.Boss");
         if (bid >= 0)
             globalVariables[bid] = TF_BossNear() != NULL;
     }
+}
+
+// #27: in Modern / Free / Rings, inside a zone stage that is running, the TimeFlash buttons are only TimeFlash buttons. RSDK
+// maps A, B and C to jump and the default pad has B = button B and X = button C, so without this X and B would jump as well.
+// Menus, the pause menu, special stages and the other modes keep the normal mapping (B = back etc.).
+bool TF_ButtonsOwnFace()
+{
+    return tfGameMode >= TF_GM_MODERN && Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL
+           && activeStageList == STAGELIST_REGULAR;
+}
+
+bool TF_PadOwned(int button)
+{
+    if (button < 0 || !TF_ButtonsOwnFace())
+        return false;
+    for (int b = 0; b < TF_BTN_COUNT; ++b)
+        if (tfPadMap[b] == button)
+            return true;
+    return false;
+}
+
+bool TF_KeyOwned(int scancode)
+{
+    if (scancode <= 0 || !TF_ButtonsOwnFace())
+        return false;
+    for (int b = 0; b < TF_BTN_COUNT; ++b)
+        if (tfKeyMap[b] == scancode)
+            return true;
+    return false;
 }
 
 // ---- on-screen notice: a few words in a built-in 5x7 pixel font (no game assets), SW renderer only ----

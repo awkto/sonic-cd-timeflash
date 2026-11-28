@@ -5,7 +5,8 @@
 //   mode "quick": Start at dropdown (env START=R31A) boots into a stage with no menu; Restart at level (#19)
 //   mode "byo": no data on the page; pick <dataFile> in the file input, play, reload and check it is remembered
 //   mode "modes": play modes (#20-#23) on the normal (bring-your-own) build with DATAFILE: Mode dropdown + Debug keys checkbox
-//                 (env MODE=rings, DEBUGKEYS=0|1), A/S/D selector + travel, key 5 / Mode button cycle, toast, localStorage
+//                 (env MODE=rings, DEBUGKEYS=0|1, SPINDASH=0|1, OST=jp|us, TSPEED=normal|slow|slower), A/S/D = Past/Present/Future
+//                 (#27), key 5 / Mode button cycle, toast, localStorage
 // env: CHROME=/path/to/chrome  PUPPETEER=/path/to/node_modules/puppeteer  DATAFILE=path (byo)
 const puppeteer = require(process.env.PUPPETEER || "puppeteer");
 const fs = require("fs");
@@ -46,6 +47,9 @@ fs.mkdirSync(out, { recursive: true });
   if (mode === "modes") {
     if (process.env.MODE) await page.select("#mode", process.env.MODE);
     if (process.env.DEBUGKEYS) await page.evaluate((v) => { const b = document.getElementById("debugkeys"); b.checked = v === "1"; b.onchange(); }, process.env.DEBUGKEYS);
+    if (process.env.SPINDASH) await page.select("#spindash", process.env.SPINDASH);
+    if (process.env.OST) await page.select("#ost", process.env.OST);
+    if (process.env.TSPEED) await page.select("#tspeed", process.env.TSPEED);
     console.log("start row:", await page.$eval("#startrow", (e) => e.innerText.replace(/\s+/g, " ")));
   }
   if (process.env.START) { await page.select("#startat", process.env.START); await page.evaluate(() => document.getElementById("startat").onchange()); }
@@ -99,25 +103,31 @@ fs.mkdirSync(out, { recursive: true });
     const toast = () => page.$eval("#toast", (e) => (e.classList.contains("on") ? e.textContent : ""));
     const mlabel = () => page.$eval("#modebtn", (e) => e.textContent);
     const swaps = () => logs.filter((l) => /TF: swap frame=/.test(l)).length;
-    const tfl = () => logs.filter((l) => /TF: (game mode|swap frame|transition start)/.test(l));
+    const tfl = () => logs.filter((l) => /TF: (game mode|swap frame|transition (start|end|style)|soundtrack|music load)/.test(l));
     console.log("engine:", tfl().join(" | "), "| button:", await mlabel());
     await page.keyboard.down("ArrowRight"); await sleep(2000);
     let n0 = swaps();
-    await key("a", 80); await sleep(300); await shot("m-1-past-picked");
-    await key("d", 80); await sleep(1200); await shot("m-2-after-travel");
-    console.log("A then D in", await mlabel(), "-> swaps:", swaps() - n0, "(rings mode starts with 0 rings: expect 0)");
+    await key("a", 80); await sleep(1200); await shot("m-1-after-a");
+    console.log("A (Past) in", await mlabel(), "-> swaps:", swaps() - n0, "(free: 1; rings: 0, it starts with 0 rings)");
     await key("5", 80); await sleep(300);
     console.log("after 5:", await mlabel(), "| toast:", await toast()); await shot("m-3-after-5");
     for (let n = 0; n < 4 && !/free/.test(await mlabel()); n++) { await page.click("#modebtn"); await sleep(300); }
     console.log("selected:", await mlabel(), "| focus:", await page.evaluate(() => document.activeElement.id));
     n0 = swaps();
-    await key("a", 80); await sleep(200); await key("d", 80); await sleep(1500); await shot("m-4-free-travel");
-    console.log("free A then D -> swaps:", swaps() - n0);
+    await key("a", 80); await sleep(250); await shot("m-4-free-past-flash"); await sleep(1300);
+    console.log("free A (Past) -> swaps:", swaps() - n0);
     n0 = swaps();
-    await key("1", 80); await sleep(1200); // he is in the Past now: 1 = back to the Present
+    await key("d", 80); await sleep(1500); await shot("m-5-free-future");
+    console.log("free D (Future: Good first) -> swaps:", swaps() - n0, "|", logs.filter((l) => /TF: swap frame=/.test(l)).slice(-1)[0]);
+    n0 = swaps();
+    await key("d", 80); await sleep(1500);
+    console.log("free D again (the other Future) -> swaps:", swaps() - n0, "|", logs.filter((l) => /TF: swap frame=/.test(l)).slice(-1)[0]);
+    n0 = swaps();
+    await key("1", 80); await sleep(1200); // he is in a Future now: 1 = back to the Present
     console.log("debug key 1 -> swaps:", swaps() - n0, "(debug keys", process.env.DEBUGKEYS === "0" ? "off" : "on", ")");
     await page.keyboard.up("ArrowRight");
-    console.log("localStorage tfMode:", await page.evaluate(() => { try { return localStorage.getItem("tfMode") + " / dk " + localStorage.getItem("tfDebugKeys"); } catch (e) { return "n/a"; } }));
+    console.log("localStorage tfMode:", await page.evaluate(() => { try { return ["tfMode", "tfDebugKeys", "tfSpindash", "tfOst", "tfTSpeed"].map((k) => k + "=" + localStorage.getItem(k)).join(" "); } catch (e) { return "n/a"; } }));
+    console.log("legend:", JSON.stringify(await page.$$eval(".legend table td", (t) => t.map((x) => x.textContent.trim()).filter(Boolean).slice(10, 24))));
     console.log("TF log:", tfl().join("\n"));
     console.log("ERRORS:", JSON.stringify(errors, null, 1));
     fs.writeFileSync(`${out}/console.log`, logs.join("\n"));

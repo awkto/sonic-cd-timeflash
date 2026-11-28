@@ -1,0 +1,11 @@
+# Act 3 (R13C, only the Good / Bad Future exist; start with STAGE_POS=8): X / Y have no period to go to (tired), B swaps the Future
+# in Free, nothing in Rings / Modern.
+200 right down
+260 tffuture down
+261 tffuture up
+290 tfpast down
+291 tfpast up
+300 tfpresent down
+301 tfpresent up
+330 tffuture down
+331 tffuture up
