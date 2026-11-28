@@ -299,7 +299,7 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetInteger("TimeFlash", "PadFuture", tfPadMap[TF_BTN_FUTURE]);
     ini.SetComment("TimeFlash", "TFRingsFutureComment", "Rings mode, Present -> Future: vanilla = Good Future only if the Past machine was destroyed | good | toggle (B in a Future = the other one)");
     ini.SetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg);
-    ini.SetComment("TimeFlash", "TFTransSpeedComment", "Transition speed, any style: normal (TransitionFrames) | slow (x2) | slower (x3)");
+    ini.SetComment("TimeFlash", "TFTransSpeedComment", "Transition speed, any style: normal (TransitionFrames) | slow (x2, default) | slower (x3)");
     ini.SetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg);
 }
 #endif
@@ -504,7 +504,7 @@ void InitUserdata()
         if (!ini.GetString("TimeFlash", "StartStage", tfStartStageCfg))
             StrCopy(tfStartStageCfg, "Title");
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
-            StrCopy(tfTransStyleCfg, "sweep");
+            StrCopy(tfTransStyleCfg, "tiles"); // #43
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
             tfTransFramesCfg = 40;
         if (!ini.GetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg))
@@ -553,7 +553,7 @@ void InitUserdata()
         if (!ini.GetString("TimeFlash", "RingsFutureChoice", tfRingsFutureCfg))
             StrCopy(tfRingsFutureCfg, "vanilla");
         if (!ini.GetString("TimeFlash", "TransitionSpeed", tfTransSpeedCfg))
-            StrCopy(tfTransSpeedCfg, "normal");
+            StrCopy(tfTransSpeedCfg, "slow"); // #31
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))

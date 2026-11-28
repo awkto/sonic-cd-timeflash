@@ -29,7 +29,7 @@ T=shots/md_rings; RSDK_TF_GAMEMODE=rings play $T 400 tests/md_rings.input
 [ "$(tired $T 318)" = 1 ] && [ "$(col $T/trace.txt 318 3)" = 1 ] && ok "rings: X in the Past (nothing before it) = tired sound, no travel" || bad "rings: X in the Past not refused"
 [ "$(tired $T 344)" = 1 ] && [ "$(swaps $T)" = 2 ] && [ "$(col $T/trace.txt 399 17)" = 5 ] && ok "rings: 5 rings < 10: tired sound, no travel, nothing paid" || bad "rings: low-ring travel not refused (swaps $(swaps $T), rings $(col $T/trace.txt 399 17))"
 [ "$(grep -c 'transition start' $T/run.log)" = 2 ] && ok "rings: both travels played the transition" || bad "rings: transitions $(grep -c 'transition start' $T/run.log)"
-grep -q "transition start style=sweep\|style=sweep" $T/run.log && ok "rings: default transition is sweep" || bad "rings: default style not sweep ($(grep -o 'style=[a-z]*' $T/run.log | head -1))"
+grep -q "transition start style=tiles" $T/run.log && ok "rings: default transition is tiles (#43)" || bad "rings: default style not tiles ($(grep -o 'style=[a-z]*' $T/run.log | head -1))"
 [ "$(col $T/trace.txt 312 27)" -gt 60 ] && [ "$(col $T/trace.txt 399 27)" = 0 ] && [ "$(awk 'NR>1 && $1<310 && $24!=0' $T/trace.txt | wc -l)" = 0 ] && ok "rings: no selector; the HUD sign flashes after a travel ($(col $T/trace.txt 312 27) frames left at 312)" || bad "rings: flash $(col $T/trace.txt 312 27) / $(col $T/trace.txt 399 27)"
 
 echo "== Rings: B from the Present = vanilla Good/Bad rule; B in a Future refused; X back from the Future"
@@ -220,7 +220,8 @@ grep -q "soundtrack table: [1-9][0-9]* tracks" $T3/run.log && ok "live: loop poi
 grep -q "^Soundtrack=jp" tools/native/settings.native.ini && grep -q "^Soundtrack=jp" web/settings.web.ini && ok "shipped: JP soundtrack" || bad "shipped soundtrack"
 
 echo "== Transition speed (#28): slow / slower for every style finish cleanly, gameplay unchanged"
-T0=shots/md_ts_base; RSDK_TF_GAMEMODE=free RSDK_TRANS_STYLE=sweep play $T0 440 tests/md_tspeed.input
+T0=shots/md_ts_base; RSDK_TF_GAMEMODE=free RSDK_TRANS_STYLE=sweep RSDK_TRANS_SPEED=normal play $T0 440 tests/md_tspeed.input
+grep -q "transition end style=sweep .*frames=40 " $T0/run.log && ok "normal speed: 40 frames" || bad "normal: $(grep 'transition end' $T0/run.log)"
 for st in tiles sweep wind rip radial dither blinds; do
   for sp in slow slower; do
     want=$([ $sp = slow ] && echo 80 || echo 120)
@@ -232,9 +233,17 @@ for st in tiles sweep wind rip radial dither blinds; do
 done
 printf '200 right down\n300 teleport 4806 236 398893\n305 tfset tspeed 2\n310 tfpast down\n311 tfpast up\n' > tests/md_tspeed_live.input
 T=shots/md_ts_live; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed_live.input
-grep -q "transition speed slower (120 frames)" $T/run.log && grep -q "transition end style=sweep .*frames=120 " $T/run.log && ok "live speed switch (Android / web path): next travel takes 120 frames" || bad "live speed"
-setini TransitionSpeed=slow; T=shots/md_ts_ini; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
-grep -q "transition end style=sweep .*frames=80 " $T/run.log && ok "settings.ini TransitionSpeed=slow" || bad "ini speed: $(grep 'transition end' $T/run.log)"
+grep -q "transition speed slower (120 frames)" $T/run.log && grep -q "transition end style=tiles .*frames=120 " $T/run.log && ok "live speed switch (Android / web path): next travel takes 120 frames" || bad "live speed"
+setini TransitionSpeed=normal; T=shots/md_ts_ini; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
+grep -q "transition end style=tiles .*frames=40 " $T/run.log && ok "settings.ini TransitionSpeed=normal" || bad "ini speed: $(grep 'transition end' $T/run.log)"
+# #31: slow is the default: no TransitionSpeed key at all = slow (engine default), and all three shipped ini files say slow
+setini TransitionSpeed=DEL; T=shots/md_ts_def; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
+grep -q "transition end style=tiles .*frames=80 " $T/run.log && ok "default (no TransitionSpeed in settings.ini): slow, 80 frames" || bad "default speed: $(grep 'transition end' $T/run.log)"
+[ "$(grep -l '^TransitionSpeed=slow' tools/settings.dev.ini tools/native/settings.native.ini web/settings.web.ini | wc -l)" = 3 ] && ok "shipped: TransitionSpeed=slow (dev, native, web)" || bad "shipped transition speed"
+[ "$(grep -l '^TransitionStyle=tiles' tools/settings.dev.ini tools/native/settings.native.ini web/settings.web.ini | wc -l)" = 3 ] && ok "shipped: TransitionStyle=tiles (dev, native, web; #43)" || bad "shipped transition style"
+# #43: no TransitionStyle key at all = tiles (engine default)
+setini TransitionStyle=DEL; T=shots/md_style_def; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
+grep -q "transition end style=tiles " $T/run.log && ok "default (no TransitionStyle in settings.ini): tiles" || bad "default style: $(grep 'transition end' $T/run.log)"
 cp tools/settings.dev.ini game/settings.ini
 
 [ $fail = 0 ] && echo "ALL OK" || echo "SOME FAILED"
