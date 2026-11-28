@@ -172,7 +172,7 @@ loop/corkscrew is treated like any other position; Tails / 2P follower not handl
 ### Visual transition swap (issue #14)
 **Shift+F1-F4** (web: **5-8**) swap like F1-F4, but the old period stays visible for `TransitionFrames` frames (default 40)
 and the new one spreads through it. F1-F4 / 1-4 are still instant. **F6** (web **9**) cycles the effect, **F7** (web **0**) toggles live/frozen;
-the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds|rip`,
+the choice is printed, put in the window title and shown as a toast on the web page. Settings: `[TimeFlash] TransitionStyle=tiles|dither|radial|blinds|rip|wind`,
 `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 - Gameplay is not affected: physics, collision and objects are the new period from the swap frame on (same swap path, same cost).
 - **Live mode** (default, code in `engine/RSDKv3/TFTransition.cpp`): at the swap, before the new period loads, the old period's
@@ -190,9 +190,17 @@ the choice is printed, put in the window title and shown as a toast on the web p
   - `blinds`: 16 px slats open from the middle, near Sonic first.
   - `rip` (#15): a torn-paper edge sweeps across the whole screen (screen space, ease-in-out, crossing within `TransitionFrames`) and the new
     period is behind it. The edge is jagged per row (deterministic noise, part of it re-rolled every 2 frames), with a white torn rim, a glow on
-    the new side, a dark curl shadow behind it on the old side and a few sparks. Direction (`TransitionRipDir`): `motion` (default) = the rip
-    travels the way Sonic moves (X velocity, or his facing when nearly still), so the new period comes from behind him and overtakes;
-    `reverse` = against his motion; `ltr` / `rtl` = fixed left-to-right / right-to-left. Works in live and frozen mode; cost about 1.0 ms/frame.
+    the new side, a dark curl shadow behind it on the old side and a few sparks. Works in live and frozen mode; cost about 1.0 ms/frame.
+  - `wind` (#17): the old period's 16x16 tiles are blown off by a gust sweeping across the screen in the same direction as `rip`. Tiles on the
+    side the gust comes from let go first (per-tile timing jitter, a bit of row gustiness); a tile that lets go flies downwind, accelerating,
+    fluttering up or down and tumbling, shrinking and thinning out (Bayer dither) until it is gone, and the new period shows through the
+    hole. Pale streaks of dust ride the gust. In live mode the flying tile keeps reading the old period live from its original position;
+    in frozen mode it is cut out of the frozen frame. All tiles have let go (and finished flying) before `TransitionFrames` is up.
+    Detach times are fixed per world tile relative to the camera at the swap, so tiles never come back while the camera scrolls.
+  - **Direction of `rip` and `wind`** (`TransitionRipDir`, env `RSDK_TRANS_RIPDIR`): the way the tear/gust travels on screen.
+    `motion` (default) = **against Sonic's travel** (his X velocity, or his facing when he is almost still): running left sweeps
+    left to right, running right sweeps right to left, so the new period comes from in front of him. `reverse` = with his travel
+    (running right sweeps left to right), `ltr` / `rtl` = fixed left-to-right / right-to-left. (Before #17 `motion` was the opposite.)
 - Cost on the 2 vCPU droplet: 1.0-2.3 ms extra per transition frame on average (tiles cheapest, blinds/dither most; single frames up to about 4 ms),
   frozen mode 0.6-1.2 ms. The swap itself is unchanged (2.2-2.4 ms; the ghost copy adds 0.15-0.65 ms). Normal frames are unchanged
   (median 5.37 ms vs 5.52-5.56 ms on main for the R11A swap test).
