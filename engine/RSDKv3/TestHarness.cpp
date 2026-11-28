@@ -30,6 +30,9 @@ struct THEvent {
     bool isGlobal;
     bool isMusic; // `<frame> music <track>`: PlayMusic(track), e.g. 2 = invincibility jingle (test aid)
     bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
+    bool isObjs;   // `<frame> objs <name> [x1 x2]`: lists the live entities whose type name contains <name> (x in x1..x2 px; * = all)
+    bool isGPrint; // `<frame> gprint <name>`: prints a script global
+    bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
 };
 static std::vector<THEvent> thEvents;
 static size_t thNextEvent = 0;
@@ -131,6 +134,36 @@ void TH_Init()
                     }
                 }
                 {
+                    int cx, cy, cv = -1;
+                    if (line[0] != '#' && sscanf(line, "%d tile %d %d %d", &frame, &cx, &cy, &cv) >= 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isTile = true; t.tx = cx; t.ty = cy; t.gval = cv;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    char gn[64];
+                    if (line[0] != '#' && sscanf(line, "%d gprint %63s", &frame, gn) == 2) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isGPrint = true;
+                        snprintf(t.gname, sizeof(t.gname), "%s", gn);
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    char on[64];
+                    int x1 = -100000, x2 = 100000;
+                    if (line[0] != '#' && sscanf(line, "%d objs %63s %d %d", &frame, on, &x1, &x2) >= 2) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isObjs = true; t.tx = x1; t.ty = x2;
+                        snprintf(t.gname, sizeof(t.gname), "%s", on);
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
                     int tx, ty, ts = 0;
                     if (line[0] != '#' && sscanf(line, "%d teleport %d %d %d", &frame, &tx, &ty, &ts) >= 3) {
                         THEvent t = {};
@@ -203,7 +236,31 @@ void TH_BeginFrame()
         return;
     while (thNextEvent < thEvents.size() && thEvents[thNextEvent].frame <= thFrame) {
         const THEvent &e = thEvents[thNextEvent++];
-        if (e.isMusic) {
+        if (e.isObjs) {
+            int n = 0;
+            for (int i = 0; i < ENTITY_COUNT; ++i) {
+                Entity &en = objectEntityList[i];
+                int x      = en.XPos >> 16;
+                if (en.type && (!strcmp(e.gname, "*") || strstr(typeNames[en.type], e.gname)) && x >= e.tx && x <= e.ty) {
+                    printf("TH: objs frame=%d %s %s ent=%d x=%d y=%d state=%d prop=%d\n", thFrame, currentStageFolder, typeNames[en.type], i, x,
+                           en.YPos >> 16, en.state, en.propertyValue);
+                    ++n;
+                }
+            }
+            printf("TH: objs frame=%d %s count %s %d\n", thFrame, currentStageFolder, e.gname, n);
+        }
+        else if (e.isTile) {
+            if (e.tx >= 0 && e.tx < TILELAYER_CHUNK_W && e.ty >= 0 && e.ty < TILELAYER_CHUNK_H) {
+                ushort &c = stageLayouts[0].tiles[e.tx + TILELAYER_CHUNK_W * e.ty];
+                if (e.gval >= 0)
+                    c = (ushort)e.gval;
+                printf("TH: tile frame=%d %s %d,%d=%d\n", thFrame, currentStageFolder, e.tx, e.ty, c);
+            }
+        }
+        else if (e.isGPrint) {
+            printf("TH: gprint frame=%d %s %s=%d\n", thFrame, currentStageFolder, e.gname, TF_GetGlobal(e.gname));
+        }
+        else if (e.isMusic) {
             printf("TH: PlayMusic(%d)\n", e.tx);
             PlayMusic(e.tx);
         }

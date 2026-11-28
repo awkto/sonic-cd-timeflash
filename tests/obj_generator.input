@@ -1,0 +1,19 @@
+# Object continuity (issue #9): destroy the robot generator (Transporter) in the Past, swap back to the Present, run through
+# the Future post (3584,328): with TF_MODE=both and RunFrames=100 the gameplay warp must go to the Good Future (pos 2).
+# Then F2 from the Good Future back to the Past: the generator is still destroyed.
+250 F2 down
+251 F2 up
+260 teleport 9064 60 0
+320 A down
+323 A up
+400 gprint Transporter_Destroyed
+400 objs Transporter
+420 F1 down
+421 F1 up
+422 gprint Transporter_Destroyed
+440 right down
+450 teleport 3450 300 0
+700 right up
+720 F2 down
+721 F2 up
+722 objs Transporter

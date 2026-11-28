@@ -1,0 +1,75 @@
+# Object continuity (issue #9), R11A. Kill a badnik, collect rings, break a monitor, swap to the Past and back, then try to
+# collect / break the same things again in both periods. `objs` / `gprint` lines are harness listings, checked by
+# tests/check_object_continuity.sh. Trace column 17 = rings, 21 = speed shoes timer.
+# 1. run right along the underground start: 5 rings (496-560,1893 and 1152-1184,1968); the jump kills Mosqui ent 225 (848,1832)
+200 right down
+355 A down
+372 A up
+452 right up
+# 2. the ring row at (2352-2480, 592), which the Past has at the same place
+455 teleport 2352 592 0
+456 teleport 2384 592 0
+457 teleport 2416 592 0
+458 teleport 2448 592 0
+459 teleport 2480 592 0
+# 3. the power sneakers monitor at (2128,728) (same place and content in the Past): stand on it and jump
+460 teleport 2128 690 0
+490 A down
+493 A up
+560 objs Mosqui 0 1300
+560 objs Flower 0 1300
+560 objs Ring 0 2700
+560 objs Monitor 2000 2200
+# 4. collect the ring at (2584,688) (also in the Past) and swap to the Past 2 frames later, while it is still sparkling
+580 teleport 2584 688 0
+582 F2 down
+583 F2 up
+584 objs Ring 2300 2700
+584 objs Monitor 2000 2200
+# 5. Past -> Present: everything as it was left
+620 F1 down
+621 F1 up
+622 objs Mosqui 0 1300
+622 objs Flower 0 1300
+622 objs Ring 0 2700
+622 objs Monitor 2000 2200
+# 6. try again in the Present: the ring row, the sparkling ring, an underground ring, the monitor
+640 teleport 2352 592 0
+641 teleport 2384 592 0
+642 teleport 2416 592 0
+643 teleport 2448 592 0
+644 teleport 2480 592 0
+645 teleport 2584 688 0
+650 teleport 528 1880 0
+660 teleport 2128 690 0
+680 A down
+683 A up
+# 7. and in the Past
+740 F2 down
+741 F2 up
+745 teleport 2352 592 0
+746 teleport 2384 592 0
+747 teleport 2416 592 0
+748 teleport 2448 592 0
+749 teleport 2480 592 0
+750 teleport 2584 688 0
+760 teleport 2128 690 0
+780 A down
+783 A up
+840 objs Ring 2300 2700
+840 objs Monitor 2000 2200
+# 8. back to the Present once more
+860 F1 down
+861 F1 up
+862 objs Mosqui 0 1300
+862 objs Ring 0 2700
+862 objs Monitor 2000 2200
+# 9. ring lives: 150 rings with the 100-ring life already given (Ring.ExtraLife 200), swap, collect one ring: no life
+880 pvalue 0 150
+880 global Ring.ExtraLife 200
+881 gprint Player.Lives
+890 F2 down
+891 F2 up
+892 gprint Ring.ExtraLife
+895 teleport 1360 544 0
+900 gprint Player.Lives

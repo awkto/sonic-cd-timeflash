@@ -69,7 +69,7 @@ A swap restores that with memcpy and still runs `ProcessStartupObjects` live (it
   and state hashes. `tests/swap_perf.sh <r11a|r31a> [runs]` prints per-swap load time and swap-frame wall time.
 - The run log has `TF: prof ...` (per-phase ms of every load) and, at exit, `TF: frametime ...` (swap frame vs neighbours).
 Limits: snapshots are of the freshly loaded state, so runtime edits made by scripts (tiles, palette, layouts) in the period you left
-are not carried over; they are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
+are not carried over (objects are, see "Object continuity" below, issue #9); they are reset to the pristine period exactly as the reload path did. HW renderer: `UpdateHardwareTextures` still
 runs on every swap (not measured on the droplet, which has no GPU). Music continuity: see "Music continuity across swaps" (issue #7).
 
 ### Music continuity across swaps (issue #7)
@@ -196,6 +196,52 @@ the choice is printed, put in the window title and shown as a toast on the web p
   `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's).
   `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (5-8, 9 + toast, Shift+F3).
   The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events.
+
+### Object continuity between periods (issue #9)
+`[TimeFlash] ObjectContinuity=world|period|off` (default `world`, shipped in all three ini files; env `RSDK_OBJ_CONT`). Code: `engine/RSDKv3/TimeFlash.cpp`, "Object continuity".
+- What vanilla does (`StageSetup_SaveStageState` / `LoadStageState`, `Global/StageSetup.txt`): one `SaveRAM` word per layout slot (`SaveRAM[7168 + slot - 32]`, slots 32-1055).
+  Bit *period* is set when the slot is a Blank Object, a Broken Monitor or a used Past/Future post; bit *period + 4* when it is a Flower. On arrival only rings
+  (blanked), monitors (Broken Monitor, blank state), posts and flowers (blanked) are acted on. A destroyed badnik becomes a Flower in its own slot
+  (`Player_BadnikBreak`), so it stays gone, but its flower vanishes. Everything else restarts from the layout. A ring collected just before the swap is still a
+  Ring Sparkle (it stays one while off-screen, PRIORITY_BOUNDS objects are frozen), so it is not recorded and comes back. The bits are per slot and per period:
+  the same slot is a different object in every period (R11A and R11B share 3 of about 330 slots by type and position), so rings and monitors at the same place in
+  another period are separate. StageSetup's startup also resets `Ring.ExtraLife` to 100 on every arrival.
+  With instant swaps that gave farming: the same ring and monitor once per period, rings that come back, a second power-up from the same box, and a new ring life
+  after every swap (with 100+ rings: swap, take a ring, 1-up, repeat).
+- `period`: the period you leave keeps its whole object table (slots 32-1183, 1152 x 68 B), and swapping back restores it over the freshly started period, after the
+  startup scripts and `TimeFlash_Arrive`. Everything is exactly as you left it: dead badniks and their flowers, rings (sparkling ones too), broken monitors,
+  crumbled ledges, used posts, lamp posts, the generator, platforms and badniks mid-patrol. Time stands still in a period you are not in. Slots 0-31 (players,
+  shield, title card, StageSetup, HUD) and player-bound or manager types (`TF_WorldProtected`: Player/Tails Object, shields, Stage Setup, HUD, title cards,
+  Time Warp, Warp Star/Sonic, ActFinish, Death Event, Pause Menu, Lose Ring, Dust Puff, ...) always come from the fresh load. Moving platforms in R1 follow the
+  global `Oscillation`, so a platform you stand on is in the same phase in both periods (no teleport).
+- `world` (default): the same, and rings and monitors collected or broken in one period are gone at the same position (within 8 px) in the others. When you
+  leave a period its pristine placement (taken just before its startup scripts) is compared with the live table: a placed Ring that is no longer a Ring, or a Monitor
+  that is no longer a Monitor, goes on the act's list. On arrival, live Rings at a listed position are blanked and Monitors become Broken Monitor (blank state),
+  exactly what `LoadStageState` does. Badniks are per period: their placement differs too much (in R11 only 7 of the Present's 23 badniks have one of the same
+  type within 8 px in the Past) and the vanilla Good Future rules already link the periods (`Transporter_Destroyed`, `Good_Future`, flowers).
+- `off`: the pristine period with the vanilla SaveRAM rules (the behaviour before #9).
+- In all modes except `off`, `Ring.ExtraLife` is carried across a swap (`TF_SaveCarryState`).
+- Life cycle: the state belongs to the act being played (the A-D periods of one zone act) and is dropped by any non-swap stage load: death, restart, the vanilla
+  warp cutscene (`Mode=debug` posts), the next act. That matches vanilla, which clears the SaveRAM words when it loads a stage without a warp.
+- World flags: `Transporter_Destroyed`, `Good_Future`, `MetalSonic_Destroyed`, `Warp.*` and `LampPost.*` are script globals and were already continuous. The generator
+  object (tested) and the Metal Sonic projector (same mechanism, not tested) now stay as you left them in the Past. Lamp posts only exist in the Present (checked: R1-R5 acts 1 and 2), `LampPost.Check` is
+  a Present slot, and a period's slots never move, so the death respawn after swaps is still the lamp post. Dying in another period reloads that period from its
+  start (vanilla Standalone `DeathEvent`).
+- Cost (2 vCPU droplet): saving the table plus the collected-item pass on leave is 0.01-0.08 ms, the restore plus the pass on arrival 0.07-0.15 ms. The swap stays
+  2.2-3.3 ms. Memory: 82 KB per period plus 4-8 KB of layout, about 350 KB for a four-period act. Deterministic (plain memcpy and fixed-order loops), and the same on the reload path
+  (`RSDK_SWAP_RELOAD=1` gives the identical trace).
+- The foreground layout (layer 0, the only layer the scripts edit: loop chunk swappers `Tile Trigger L/V`, R6/R7 tile swappers, ...) is kept per period
+  the same way, so the objects and the chunks they swapped stay consistent (rows 0..ysize-1, 4-8 KB per period in R11).
+- Harness additions: `<frame> objs <name|*> [x1 x2]` lists live entities whose type name contains `<name>`, `<frame> gprint <global>` prints a script
+  global, `<frame> tile <cx> <cy> [chunk]` prints (and sets, like `SetTileLayerEntry`) a foreground layout entry.
+  `RSDK_OBJ_LIST=` (empty string) lists every object at each load; `tests/obj_dump.input` swaps through the four R11 periods for that.
+- Tests: `tests/check_object_continuity.sh` (inputs `tests/obj_continuity.input`, `obj_platform.input`, `obj_generator.input`, `obj_lamppost.input`, `obj_loop.input`): rings, a
+  badnik, the sneakers monitor at 2128,728 (in both periods), ring lives, riding the R11A/B vertical platform through three swaps, the generator and the Good
+  Future, the lamp post respawn, a layout edit, determinism and the reload path. The same input with `RSDK_OBJ_CONT=off` is the baseline that shows the old farming.
+  Contact sheets: `tests/obj_sheets.sh` writes `shots/issue9/`.
+Known gaps: badniks are not linked across periods; objects of a period you are not in do not move (a badnik mid-patrol is where you left it, as in a paused
+game); special rings, springs and other non-collectibles at the same position are not linked; Tails / 2P follower not special-cased; the act state is lost on
+death (vanilla rule).
 
 ## Web build (WebAssembly, issue #10)
 `tools/build-wasm.sh` builds the engine with Emscripten (emsdk 3.1.74, installed on demand; run it on the build droplet:

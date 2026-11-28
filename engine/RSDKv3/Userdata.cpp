@@ -449,6 +449,8 @@ void InitUserdata()
         ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
         ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
         ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
+        ini.SetComment("TimeFlash", "TFObjComment", "Objects on a swap: world = each period stays as you left it and rings/monitors taken in one period are gone in the others | period = only the first part | off = vanilla");
+        ini.SetString("TimeFlash", "ObjectContinuity", tfObjContCfg);
         ini.Write(buffer, false);
     }
     else {
@@ -477,6 +479,8 @@ void InitUserdata()
             StrCopy(tfMusicSyncCfg, "crossfade");
         if (!ini.GetInteger("TimeFlash", "MusicFadeMs", &tfMusicFadeMsCfg))
             tfMusicFadeMsCfg = 300;
+        if (!ini.GetString("TimeFlash", "ObjectContinuity", tfObjContCfg))
+            StrCopy(tfObjContCfg, "world");
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
@@ -926,6 +930,8 @@ void WriteSettings()
     ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
     ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
     ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
+    ini.SetComment("TimeFlash", "TFObjComment", "Objects on a swap: world = each period stays as you left it and rings/monitors taken in one period are gone in the others | period = only the first part | off = vanilla");
+    ini.SetString("TimeFlash", "ObjectContinuity", tfObjContCfg);
     ini.Write(buffer, false);
 }
 

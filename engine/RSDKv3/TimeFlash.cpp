@@ -17,6 +17,8 @@ bool tfDashOnly        = false, tfDashOnlyCfg = false;
 bool tfWarpTrans       = true, tfWarpTransCfg = true;
 bool tfSwapPending     = false;
 bool tfSwapLoading     = false;
+int tfObjCont          = 2;
+char tfObjContCfg[0x20] = "world";
 
 static struct {
     int xScrollOffset, yScrollOffset, xScrollA, xScrollB, yScrollA, yScrollB, yScrollMove;
@@ -25,6 +27,7 @@ static struct {
     int frameCounter;
     int lw, lh, yb2, nyb2, xb2, water;
     bool hasWater; int waterObjY, newWater; // Tidal Tempest water object (Y of the entity) and Stage.NewWaterLevel
+    int extraLife; // Ring.ExtraLife (next ring count that gives a life); StageSetup's startup resets it to 100
     char folder[64];
 } tfCarry;
 
@@ -74,6 +77,13 @@ void TF_InitSettings()
     if (tfGameplay)
         printf("TF: gameplay warp enabled: mode=%s runframes=%d dashonly=%d transition=%d\n", mode == 1 ? "gameplay" : "both", tfRunFrames,
                tfDashOnly, tfWarpTrans);
+    {
+        const char *oc = getenv("RSDK_OBJ_CONT");
+        const char *v  = oc ? oc : tfObjContCfg;
+        tfObjCont      = (!strcasecmp(v, "off") || !strcmp(v, "0")) ? 0 : (!strcasecmp(v, "period") || !strcmp(v, "1")) ? 1 : 2;
+        if (tfSwapOn)
+            printf("TF: object continuity: %s\n", tfObjCont == 0 ? "off (pristine period on every swap)" : tfObjCont == 1 ? "period" : "world");
+    }
     TF_TransInitSettings();
     TF_MusicInitSettings();
 }
@@ -222,6 +232,7 @@ void TF_SaveCarryState()
     tfCarry.trackScroll   = p.trackScroll;
     tfCarry.frameCounter  = frameCounter;
     tfCarry.lw = stageLayouts[0].xsize; tfCarry.lh = stageLayouts[0].ysize; tfCarry.yb2 = yBoundary2; tfCarry.nyb2 = newYBoundary2; tfCarry.xb2 = xBoundary2; tfCarry.water = waterLevel;
+    tfCarry.extraLife = TF_GetGlobal("Ring.ExtraLife");
     StrCopy(tfCarry.folder, currentStageFolder);
 }
 
@@ -243,6 +254,10 @@ void TF_RestoreCarryState()
     p.lookPos     = tfCarry.lookPos;
     p.trackScroll = tfCarry.trackScroll;
     frameCounter  = tfCarry.frameCounter; // sub-second part of the stage timer
+    // Without this every swap re-armed the 100-ring life: with 100+ rings, swap, collect one ring, 1-up, repeat (issue #9)
+    int el = FindGlobal("Ring.ExtraLife");
+    if (tfObjCont && el >= 0 && tfCarry.extraLife > 0)
+        globalVariables[el] = tfCarry.extraLife;
     if (tfCarry.hasWater) {
         Entity *w = FindWaterEntity();
         int nw    = FindGlobal("Stage.NewWaterLevel");
@@ -553,6 +568,7 @@ void TF_LogSwap(double ms)
 // ---------------------------------------------------------------------------------------------------------------------
 
 bool tfSnapEnabled = true; // RSDK_SWAP_RELOAD=1 forces the old reload path
+static bool tfBuildingAct = false; // TF_PrepareAct is loading the other periods (not a real stage load)
 
 extern bool loadGlobalScripts;
 extern int globalObjCount;
@@ -1173,6 +1189,7 @@ void TF_PrepareAct()
     double t0 = NowMs();
     TFGuard guard;
     GuardSave(guard);
+    tfBuildingAct = true;
     int realPos = stageListPosition;
     for (int i = 0; i < n; ++i) {
         if (grp[i] == realPos)
@@ -1186,6 +1203,7 @@ void TF_PrepareAct()
         if (Engine.gameMode != ENGINE_MAINGAME)
             break;
     }
+    tfBuildingAct = false;
     GuardRestore(guard);
     stageListPosition = realPos;
     ResetCurrentStageFolder();
@@ -1350,6 +1368,296 @@ void TF_StateHash(const char *label)
     printf("TF: hash %s titleCard=%016llx\n", label, Fnv(titleCardText, strlen(titleCardText) + 1));
 #undef H
     fflush(stdout);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Object continuity between periods (issue #9)
+//
+// Vanilla (Global/StageSetup.txt): StageSetup_SaveStageState / LoadStageState keep one SaveRAM word per layout slot
+// (SaveRAM[7168 + slot - 32], slots 32..1055). Bit <period> is set when the slot is a Blank Object or a Broken Monitor
+// (or a used Past/Future post), bit <period + 4> when it turned into a flower. Loading only acts on rings (blanked),
+// monitors (made Broken Monitor, blank state), posts (used state) and flowers (blanked). A destroyed badnik turns into a
+// Flower in its own slot (Player_BadnikBreak), so it stays gone but its flower vanishes; everything else restarts from the
+// layout; a ring still sparkling at the swap (frozen while off-screen) counts as not collected and comes back; and the bits
+// are per slot, which is not the same object in another period (R11A/B share 3 of ~330 slots by type+position).
+// StageSetup's startup also resets Ring.ExtraLife to 100 (carried in TF_SaveCarryState now).
+//
+// TimeFlash keeps, per act (the A-D periods of one zone act), while the act is being played:
+//  - the pristine placement of every period (type/position/property per layout slot, taken before its startup scripts);
+//  - per period, the live object table (slots 32..ENTITY_COUNT-1) as it was when you left it. Swapping back restores it
+//    over the freshly started period, so everything is exactly as you left it (time stands still in a period you are
+//    not in). Slots 0..31 (players, shield, title card, StageSetup, HUD) and manager/player-bound types stay fresh;
+//  - ("world" mode) a list of rings and monitors collected/broken anywhere, by position. Arriving in a period removes
+//    the rings and breaks the monitors at those positions (within TF_GONE_TOL px), so the same ring or monitor cannot be
+//    collected once per period. Badniks are per period only: their placement differs a lot between periods and the
+//    vanilla Good/Bad Future rules (Transporter_Destroyed, Good_Future, flowers) already link them.
+//  - per period, the foreground layout (layer 0) as you left it: the only layer scripts edit (loop chunk swappers, tile
+//    swappers), so the objects that made the edits and the tiles they made stay consistent.
+// Any non-swap stage load (death, restart, vanilla warp cutscene, next act) forgets it, like vanilla clears SaveRAM.
+// Lamp posts: LampPost.Check is a slot index and StageSetup only respawns at it in the Present; lamp posts only exist in the
+// Present (R1-R5 acts 1/2 checked), and a period's slots never move, so the respawn after swaps stays the lamp post.
+// ---------------------------------------------------------------------------------------------------------------------
+
+#define TF_WORLD_MAX 4
+#define TF_GONE_TOL  8 // px
+
+struct TFPlaceObj {
+    byte type, prop;
+    short x, y;
+};
+
+struct TFPeriodWorld {
+    int pos = -1;
+    std::vector<TFPlaceObj> place; // slots 32..TEMPENTITY_START-1
+    bool saved = false;
+    std::vector<Entity> ents; // slots 32..ENTITY_COUNT-1 as last left
+    std::vector<ushort> fg;   // foreground layout (layer 0) rows 0..ysize-1 as last left (loop chunk swaps, broken floors, ...)
+    int fgW = 0, fgH = 0;
+};
+
+struct TFGone {
+    byte kind; // 0 ring, 1 monitor
+    short x, y;
+    short pos; // period it was collected in
+};
+
+static TFPeriodWorld tfWorld[TF_WORLD_MAX];
+static char tfWorldKey[0x100] = "";
+static int tfWorldList        = -1;
+static std::vector<TFGone> tfGone;
+static int tfCurList = -1, tfCurPos = -1; // stage that is live (set at the end of every real load)
+
+static bool TF_WorldOn() { return tfSwapOn && tfObjCont > 0; }
+
+// type id by script name, ignoring spaces and case ("Broken Monitor" == "BrokenMonitor")
+static int TF_TypeId(const char *name)
+{
+    for (int t = 0; t < OBJECT_COUNT; ++t) {
+        const char *a = typeNames[t], *b = name;
+        if (!a[0])
+            continue;
+        while (true) {
+            while (*a == ' ') ++a;
+            while (*b == ' ') ++b;
+            char ca = (*a >= 'A' && *a <= 'Z') ? *a + 32 : *a, cb = (*b >= 'A' && *b <= 'Z') ? *b + 32 : *b;
+            if (ca != cb)
+                break;
+            if (!ca)
+                return t;
+            ++a, ++b;
+        }
+    }
+    return -1;
+}
+
+static void TF_WorldReset(bool keepPlacement)
+{
+    for (int i = 0; i < TF_WORLD_MAX; ++i) {
+        tfWorld[i].saved = false;
+        tfWorld[i].ents.clear();
+        tfWorld[i].fg.clear();
+        if (!keepPlacement) {
+            tfWorld[i].pos = -1;
+            tfWorld[i].place.clear();
+        }
+    }
+    tfGone.clear();
+    if (!keepPlacement) {
+        tfWorldKey[0] = 0;
+        tfWorldList   = -1;
+    }
+}
+
+static TFPeriodWorld *TF_WorldFor(int list, int pos, bool create)
+{
+    if (list != tfWorldList || !tfWorldKey[0])
+        return NULL;
+    for (int i = 0; i < TF_WORLD_MAX; ++i)
+        if (tfWorld[i].pos == pos)
+            return &tfWorld[i];
+    if (!create)
+        return NULL;
+    for (int i = 0; i < TF_WORLD_MAX; ++i)
+        if (tfWorld[i].pos < 0) {
+            tfWorld[i].pos = pos;
+            return &tfWorld[i];
+        }
+    return NULL;
+}
+
+// Types that must come from the fresh load, never from a saved table: player-bound, manager and transient warp objects.
+static bool TF_WorldProtected(int type)
+{
+    if (type <= 0 || type >= OBJECT_COUNT)
+        return false;
+    static const char *names[] = { "playerobject", "tailsobject", "blueshield", "invincibility", "stagesetup", "hud", "titlecard",
+                                   "timewarp", "warpstar", "warpsonic", "actfinish", "deathevent", "pausemenu", "debugmode",
+                                   "touchcontrols", "losering", "dustpuff", "stagefinish", "fademusic", "specialsetup" };
+    char l[0x40];
+    int n = 0;
+    for (const char *c = typeNames[type]; *c && n < 0x3F; ++c)
+        if (*c != ' ')
+            l[n++] = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
+    l[n] = 0;
+    if (strstr(l, "titlecard"))
+        return true;
+    for (const char *p : names)
+        if (!strcmp(l, p))
+            return true;
+    return false;
+}
+
+void TF_WorldLoadBegin()
+{
+    if (!TF_WorldOn())
+        return;
+    if (!tfSwapLoading)
+        TF_WorldReset(true); // death / restart / vanilla warp / new act: the act starts over, like vanilla clears SaveRAM
+}
+
+void TF_WorldPlacement()
+{
+    if (!TF_WorldOn())
+        return;
+    int grp[TF_MAXSNAPS];
+    char key[0x100];
+    if (!GroupOf(activeStageList, stageListPosition, grp, key)) {
+        if (tfWorldKey[0])
+            TF_WorldReset(false);
+        return;
+    }
+    if (strcmp(key, tfWorldKey)) {
+        TF_WorldReset(false);
+        strcpy(tfWorldKey, key);
+        tfWorldList = activeStageList;
+    }
+    TFPeriodWorld *w = TF_WorldFor(activeStageList, stageListPosition, true);
+    if (!w)
+        return;
+    w->place.resize(TEMPENTITY_START - 32);
+    for (int e = 32; e < TEMPENTITY_START; ++e) {
+        const Entity &en = objectEntityList[e];
+        TFPlaceObj &o    = w->place[e - 32];
+        o.type           = en.type;
+        o.prop           = en.propertyValue;
+        o.x              = (short)(en.XPos >> 16);
+        o.y              = (short)(en.YPos >> 16);
+    }
+}
+
+void TF_WorldLoadEnd()
+{
+    if (!TF_WorldOn() || tfBuildingAct)
+        return;
+    tfCurList = activeStageList;
+    tfCurPos  = stageListPosition;
+}
+
+static void TF_AddGone(byte kind, int x, int y, int pos)
+{
+    for (size_t i = 0; i < tfGone.size(); ++i)
+        if (tfGone[i].kind == kind && abs(tfGone[i].x - x) <= TF_GONE_TOL && abs(tfGone[i].y - y) <= TF_GONE_TOL)
+            return;
+    TFGone g;
+    g.kind = kind;
+    g.x    = (short)x;
+    g.y    = (short)y;
+    g.pos  = (short)pos;
+    tfGone.push_back(g);
+}
+
+void TF_WorldSwapOut()
+{
+    if (!TF_WorldOn())
+        return;
+    TFPeriodWorld *w = TF_WorldFor(tfCurList, tfCurPos, false);
+    if (!w)
+        return;
+    double t0 = NowMs();
+    w->ents.assign(objectEntityList + 32, objectEntityList + ENTITY_COUNT);
+    w->fgW = stageLayouts[0].xsize;
+    w->fgH = stageLayouts[0].ysize;
+    w->fg.assign(stageLayouts[0].tiles, stageLayouts[0].tiles + TILELAYER_CHUNK_W * w->fgH);
+    w->saved = true;
+    int rings = 0, mons = 0;
+    size_t before = tfGone.size();
+    if (tfObjCont >= 2 && !w->place.empty()) {
+        int ringT = TF_TypeId("Ring"), monT = TF_TypeId("Monitor");
+        for (int e = 32; e < TEMPENTITY_START; ++e) {
+            const TFPlaceObj &o = w->place[e - 32];
+            int lt              = objectEntityList[e].type;
+            if (ringT > 0 && o.type == ringT && lt != ringT)
+                TF_AddGone(0, o.x, o.y, w->pos), ++rings;
+            else if (monT > 0 && o.type == monT && lt != monT)
+                TF_AddGone(1, o.x, o.y, w->pos), ++mons;
+        }
+    }
+    printf("TF: objects: left pos %d (%d rings, %d monitors gone there; world list %d (+%d)) %.3f ms\n", w->pos, rings, mons, (int)tfGone.size(),
+           (int)(tfGone.size() - before), NowMs() - t0);
+}
+
+void TF_WorldSwapIn()
+{
+    if (!TF_WorldOn())
+        return;
+    TFPeriodWorld *w = TF_WorldFor(activeStageList, stageListPosition, false);
+    if (!w)
+        return;
+    double t0    = NowMs();
+    int restored = 0, fgDiff = 0;
+    if (w->saved && (int)w->ents.size() == ENTITY_COUNT - 32) {
+        for (int e = 32; e < ENTITY_COUNT; ++e) {
+            Entity &live      = objectEntityList[e];
+            const Entity &sav = w->ents[e - 32];
+            if (TF_WorldProtected(live.type) || TF_WorldProtected(sav.type))
+                continue; // keep what the fresh load put here
+            live = sav;
+            restored += sav.type != OBJ_TYPE_BLANKOBJECT;
+        }
+        // the objects that edit the foreground layout at runtime (loop chunk swappers, R6/R7 tile swaps) see it as they left it
+        if (w->fgW == stageLayouts[0].xsize && w->fgH == stageLayouts[0].ysize && !w->fg.empty()) {
+            for (size_t i = 0; i < w->fg.size(); ++i)
+                fgDiff += stageLayouts[0].tiles[i] != w->fg[i];
+            memcpy(stageLayouts[0].tiles, w->fg.data(), w->fg.size() * sizeof(ushort));
+        }
+    }
+    int rings = 0, mons = 0;
+    if (tfObjCont >= 2 && !tfGone.empty()) {
+        int ringT = TF_TypeId("Ring"), monT = TF_TypeId("Monitor"), brokenT = TF_TypeId("Broken Monitor");
+        for (int e = 32; e < TEMPENTITY_START; ++e) {
+            Entity &en = objectEntityList[e];
+            int kind   = (ringT > 0 && en.type == ringT) ? 0 : (monT > 0 && en.type == monT && brokenT > 0) ? 1 : -1;
+            if (kind < 0)
+                continue;
+            int x = en.XPos >> 16, y = en.YPos >> 16;
+            for (size_t i = 0; i < tfGone.size(); ++i) {
+                const TFGone &g = tfGone[i];
+                if (g.kind != kind || abs(g.x - x) > TF_GONE_TOL || abs(g.y - y) > TF_GONE_TOL)
+                    continue;
+                if (kind == 0) { // same as StageSetup_LoadStageState for a collected ring
+                    en.type = OBJ_TYPE_BLANKOBJECT;
+                    ++rings;
+                }
+                else { // ... and for a broken monitor: Broken Monitor, BROKENMONITOR_BLANK
+                    en.type  = brokenT;
+                    en.state = 2;
+                    ++mons;
+                }
+                break;
+            }
+        }
+    }
+    printf("TF: objects: arrived pos %d: %d objects restored as left (%d layout chunks differ from the pristine period), %d rings + %d monitors "
+           "removed (collected in other periods) %.3f ms\n",
+           w->pos, restored, fgDiff, rings, mons, NowMs() - t0);
+    static bool memLogged = false;
+    if (!memLogged) {
+        memLogged = true;
+        size_t fgBytes = (size_t)TILELAYER_CHUNK_W * stageLayouts[0].ysize * sizeof(ushort);
+        printf("TF: objects: world state %.0f KB per period (table %d x %d B + placement + %d KB foreground layout), %d periods max\n",
+               ((ENTITY_COUNT - 32) * sizeof(Entity) + (TEMPENTITY_START - 32) * sizeof(TFPlaceObj) + fgBytes) / 1024.0, ENTITY_COUNT - 32,
+               (int)sizeof(Entity), (int)(fgBytes / 1024), TF_WORLD_MAX);
+    }
 }
 
 #endif
