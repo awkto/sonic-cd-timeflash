@@ -96,6 +96,7 @@ Run each from the repo root after `tools/setup.sh`; each exits non-zero on a fai
 | `tests/check_audio_stall.sh` | the audio lock: static check, the busy-channel ring pickup, the watchdog, random soaks (`tests/audio_soak.py`) |
 | `tests/check_object_continuity.sh` | rings, badniks, monitors, platforms, the generator, lamp posts across swaps |
 | `tests/check_continuity.sh` | period links: loops, swinging / rotating platforms, glass bumpers, keeping a grounded run grounded |
+| `tests/check_machine.sh` | the Past machine and the Good Future credit: Free mode and the debug keys visit the Good Future without destroying it, a real destroy keeps it destroyed through all periods, credit only after a destroy; Classic / Rings unchanged |
 | `tests/check_camera.sh` | `classic` matches the golden file `tests/check_camera.golden` byte for byte; `mania` follow rules |
 | `tests/check_zoom.sh` | zoom levels, HUD anchoring, object activation, live switching, Zoom 0 identical to a build without zoom (`BASE=<dir>`) |
 | `tests/check_skip_ff.sh` | fast-forward gives the same game state as normal speed; act-end skip score and timing |
