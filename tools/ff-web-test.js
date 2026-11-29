@@ -1,4 +1,4 @@
-// Headless-browser check of #32 / #33 on the web build (run on the build droplet, dist/web-bundled served locally).
+// Headless-browser check of #32 / #33 on the web build (dist/web-bundled served locally).
 // usage: node tools/ff-web-test.js <url> <outdir>     env: CHROME, PUPPETEER (as tools/wasm-test.js)
 // Fast-forward speed dropdown + Skip act end checkbox (written into settings.ini at Play), hold Tab, hold the page button,
 // live speed change, Tab keeps the focus on the game, console errors.

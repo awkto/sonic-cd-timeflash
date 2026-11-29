@@ -1,4 +1,4 @@
-// Headless-browser check of the level map (#26), run on the build droplet against a bundled web build.
+// Headless-browser check of the level map (#26), run against a bundled web build.
 // usage: node tools/map-test.js <url-of-dist/web-bundled/> <outdir> overlay|standalone
 //   overlay:    Play (START=R11A), run right, M opens the map over the paused game; zoom in / out, period switcher, object toggles,
 //               player marker; M closes it and the game goes on (frame counter moves again, no console errors)

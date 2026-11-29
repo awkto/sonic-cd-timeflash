@@ -4,7 +4,7 @@ plugins {
 
 // Release signing: a keystore outside the repo. Pass it as gradle properties or environment variables:
 //   TF_KEYSTORE=/path/timeflash-release.jks TF_KEYSTORE_PASS=... [TF_KEY_ALIAS=timeflash] [TF_KEY_PASS=...]
-// (tools/build-android.sh does this; the password lives in OpenBao kv/sonic-cd-timeflash-android, see README "Android app").
+// (tools/build-android.sh does this; see docs/platforms.md "Android app").
 // Without them the release APK is signed with the debug key and a warning is printed.
 def prop = { String k -> project.findProperty(k) ?: System.getenv(k) }
 def tfKeystore = prop('TF_KEYSTORE')

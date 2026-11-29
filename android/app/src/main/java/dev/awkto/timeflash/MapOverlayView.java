@@ -49,7 +49,7 @@ import java.util.Set;
  * Sonic CD: Present / Past / Good Future / Bad Future of the same act at the top (from the per-period snapshots, no load), time
  * posts, the Past machine and the Metal Sonic projector highlighted. Pan, pinch, fling, double tap; burger menu for the object
  * groups; X or Back returns to the game exactly where it was.
- * Modelled on the sister app sonicmania-mobile's MapOverlayView; all native calls run on one worker thread.
+ * All native calls run on one worker thread.
  */
 public class MapOverlayView extends FrameLayout {
     private static final int CHUNK = 256, MAX_BITMAPS = 120, BACK_W = 424, BACK_H = 240, BATCH = 48;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs tools/map-test.js (overlay + standalone) against dist/web-bundled on the build droplet. Output in shots/issue26/web/.
+# Runs tools/map-test.js (overlay + standalone) against dist/web-bundled. Output in shots/issue26/web/.
 # usage: tools/remote.sh 'tools/map-test.sh [overlay|standalone|all]'   env: ACTS, START, PHONE, PORT
 set -u
 cd "$(dirname "$0")/.."

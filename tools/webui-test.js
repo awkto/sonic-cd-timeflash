@@ -1,4 +1,4 @@
-// Headless-Chrome check of the web page layout (#49), run on the build droplet.
+// Headless-Chrome check of the web page layout (#49).
 // usage: node tools/webui-test.js <byo-url> <bundled-url|-> <data-url> <outdir>
 //   <byo-url>:     dist/web served (bring your own Data.rsdk, as on GitHub Pages)
 //   <bundled-url>: dist/web-bundled served (LAN build), or "-" to skip
@@ -32,7 +32,7 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
 
 (async () => {
   const browser = await puppeteer.launch({
-    // 'shell' (chrome-headless-shell): with the new headless mode the game never left the title card on the build droplet (2026-11-29,
+    // 'shell' (chrome-headless-shell): with the new headless mode the game never left the title card on the test host (2026-11-29,
     // the old page and an older build alike), so the audio / stage start is not exercised there
     executablePath: process.env.CHROME, headless: process.env.HEADLESS === 'new' ? true : 'shell',
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'],

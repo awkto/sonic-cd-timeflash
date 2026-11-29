@@ -106,7 +106,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
 
     /**
      * Test aid for emulator checks (#32): if the game folder has a harness.env, its RSDK_*=value lines go into the engine's
-     * environment (the engine test harness, README "Test harness"; e.g. RSDK_INPUT=/sdcard/.../x.input with a teleport line).
+     * environment (the engine test harness, docs/testing.md; e.g. RSDK_INPUT=/sdcard/.../x.input with a teleport line).
      * The file never exists unless a tester puts it there over adb.
      */
     private void harnessEnv() {

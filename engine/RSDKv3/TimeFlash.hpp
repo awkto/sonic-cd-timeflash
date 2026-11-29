@@ -1,7 +1,7 @@
 #ifndef TIMEFLASH_H
 #define TIMEFLASH_H
 
-// TimeFlash: realtime time-period swap support (see PLAN.md).
+// TimeFlash: realtime time-period swap support (see docs/how-it-works.md).
 //
 // Debug swap: with `[TimeFlash] DebugSwap=true` in settings.ini (or RSDK_DEBUG_SWAP=1), F1-F4 write 1..4
 // (Present/Past/Good Future/Bad Future) into the script global `TimeFlash.Request` (added by the mod's

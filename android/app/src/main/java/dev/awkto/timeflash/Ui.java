@@ -436,7 +436,7 @@ final class Ui {
             bg = rounded(SURFACE_HI, r, dp(1), OUTLINE);
         }
         b.setBackground(ripple(bg, rounded(Color.WHITE, r, 0, 0)));
-        // no elevation shadow (kept flat; the emulator's swiftshader GPU host was flaky with the new screens, see README Android)
+        // no elevation shadow (kept flat; the emulator's swiftshader GPU host was flaky with the new screens, see docs/platforms.md "Android app")
         b.setClickable(true);
         b.setFocusable(true);
         b.setOnClickListener(l);

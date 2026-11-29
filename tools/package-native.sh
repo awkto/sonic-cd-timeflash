@@ -2,7 +2,7 @@
 # Build the downloadable native test packages (no game data inside):
 #   dist/timeflash-linux-x86_64.tar.gz   built in an ubuntu:22.04 container, libs bundled in lib/ (rpath $ORIGIN/lib), run.sh
 #   dist/timeflash-windows-x64.zip       mingw-w64 cross build, fully static single .exe
-# Meant to run on the build droplet:  tools/remote.sh 'tools/package-native.sh [linux|windows|all]'
+# Run it locally, or on a remote build host:  tools/remote.sh 'tools/package-native.sh [linux|windows|all]'
 # Needs on the host: docker (linux), mingw-w64 + curl + cmake + zip (windows). DLC code is off (RETRO_DISABLE_PLUS=ON).
 # Both are built with the software renderer (RETRO_USE_HW_RENDER=OFF).
 set -euo pipefail
@@ -18,6 +18,8 @@ stage_common() { # <dir> <platform-label> <run-text>
   cp -r "$ROOT/mod/TimeFlash" "$d/mods/TimeFlash"          # a real copy, not a symlink
   printf '[mods]\nTimeFlash=true\n' > "$d/mods/modconfig.ini"
   cp "$ROOT/engine/LICENSE.md" "$d/LICENSE.md"
+  cp "$ROOT/LICENSE" "$d/LICENSE-TimeFlash.txt"
+  cp "$ROOT/THIRD-PARTY-NOTICES.txt" "$d/THIRD-PARTY-NOTICES.txt"
   sed -e "s/@@PLATFORM@@/$2/" -e "s/@@VERSION@@/$VERSION/" -e "/@@RUN@@/{r $3" -e "d}" "$ROOT/tools/native/README.txt" > "$d/README.txt"
 }
 

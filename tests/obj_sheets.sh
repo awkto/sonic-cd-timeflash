@@ -1,5 +1,5 @@
 #!/bin/bash
-# Contact sheets of the object continuity cases (issue #9) in shots/issue9/ (needs python3-pil on the droplet).
+# Contact sheets of the object continuity cases (issue #9) in shots/issue9/ (needs python3-pil on the build host).
 # usage: tools/remote.sh 'tests/obj_sheets.sh'
 set -u
 cd "$(dirname "$0")/.."

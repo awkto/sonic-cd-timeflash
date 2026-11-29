@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the WebAssembly (Emscripten) version of the engine + TimeFlash mod into dist/web/ (no game data inside).
-# Meant to run on the build droplet:  tools/remote.sh 'tools/build-wasm.sh'
-#   then bundled build:               tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'
+# Run it locally, or on a remote build host:  tools/remote.sh 'tools/build-wasm.sh'
+#   bundled build (local use only):   tools/remote.sh 'tools/build-wasm.sh --bundle game/Data.rsdk'
 #
 # Output (plain static files, any nginx will do):
 #   dist/web/                 index.html, config.js, RSDKv3.js/.wasm/.data   (bring-your-own-Data.rsdk page)
@@ -41,9 +41,9 @@ cp "$ROOT/web/settings.web.ini" "$STAGE/settings.ini"
 cp -r "$ROOT/mod/TimeFlash" "$STAGE/mods/TimeFlash"
 printf '[mods]\nTimeFlash=true\n' > "$STAGE/mods/modconfig.ini"
 
-PLUS=ON; [ "${WEB_PLUS:-0}" = 1 ] && PLUS=OFF
+DISABLE_PLUS=ON; [ "${WEB_PLUS:-0}" = 1 ] && DISABLE_PLUS=OFF
 emcmake cmake -S "$ROOT/engine" -B "$ROOT/engine/build-wasm" -DCMAKE_BUILD_TYPE=Release \
-  -DRETRO_USE_HW_RENDER=OFF -DRETRO_DISABLE_PLUS=$PLUS -DTF_WEB_PRELOAD="$STAGE" >/dev/null
+  -DRETRO_USE_HW_RENDER=OFF -DRETRO_DISABLE_PLUS=$DISABLE_PLUS -DTF_WEB_PRELOAD="$STAGE" >/dev/null
 cmake --build "$ROOT/engine/build-wasm" -j"$(nproc)"
 
 OUT="$ROOT/dist/web"
@@ -51,6 +51,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 cp "$ROOT"/engine/build-wasm/RSDKv3.{js,wasm,data} "$OUT/"
 cp "$ROOT/web/index.html" "$ROOT/web/map.html" "$ROOT/web/tfmap.js" "$ROOT/web/tfrec.js" "$ROOT/web/object-groups.json" "$OUT/"
 cp "$ROOT/engine/LICENSE.md" "$OUT/LICENSE.md"
+cp "$ROOT/THIRD-PARTY-NOTICES.txt" "$OUT/THIRD-PARTY-NOTICES.txt"
 touch "$OUT/.nojekyll"
 # the version shown on the page: the tag (or tag-N-gSHA), else the Android versionName
 VER="${TF_VERSION:-$(git -C "$ROOT" describe --tags --always 2>/dev/null || true)}"

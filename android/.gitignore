@@ -9,3 +9,5 @@ app/src/main/assets/game/
 *.jks
 *.keystore
 app/src/main/assets/object-groups.json
+app/src/main/assets/THIRD-PARTY-NOTICES.txt
+app/src/main/assets/LICENSE-RSDKv3.md

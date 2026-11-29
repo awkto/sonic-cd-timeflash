@@ -25,7 +25,7 @@ import java.nio.charset.StandardCharsets;
  * Layout and the action of each face button come from assets/controls_layout.json. Held actions go to the engine as a
  * bitmask (GameActivity.nativeSetTouchPad -> TFAndroid.cpp, merged into ProcessInput).
  *
- * Adapted from the sister app sonicmania-mobile (TouchControlsView there); the engine side is our own RSDKv3 bridge.
+ * The engine side is the TimeFlash RSDKv3 bridge (engine/RSDKv3/TFAndroid.cpp).
  */
 public class TouchControlsView extends View {
     // engine action bits, must match TF_TOUCH_* in engine/RSDKv3/TimeFlash.hpp
@@ -380,7 +380,7 @@ public class TouchControlsView extends View {
         return false;
     }
 
-    /** #33: round button with two triangles (like the sister app), lit with the speed under it while held */
+    /** #33: round button with two triangles, lit with the speed under it while held */
     private void drawFF(Canvas c, boolean on, int base, int lit, int edge) {
         float op = opacity;
         opacity = Math.max(opacity, 0.6f); // findable at low overlay opacity, like the gear
