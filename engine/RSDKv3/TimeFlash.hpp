@@ -301,5 +301,22 @@ void TF_SetSkipActEnd(int on);   // live
 void TF_FastPushGlobals();       // from TF_PushGlobals: TimeFlash.SkipEnd
 void TF_FastPoll();              // once per frame: Android / web requests
 
+// ---- Front end (#36, TFFront.cpp; UI toolkit TFUI.cpp) ----
+// Our own title / new game / load game with 8 save slots, drawn by TFUI over the game picture. It replaces every load of the
+// original title or main menu (presentation stages 0 / 1) unless [TimeFlash] ClassicMenus=true (env RSDK_TF_CLASSICMENUS).
+extern bool tfClassicMenus, tfClassicMenusCfg;
+void TF_FrontInitSettings();     // after settings.ini
+bool TF_FrontInterceptLoad();    // ProcessStage, STAGEMODE_LOAD: true = the front end opened instead of the title / menu stage
+bool TF_FrontActive();           // the front end runs instead of ProcessStage
+bool TF_FrontVisible();          // its UI layer is shown
+void TF_FrontUpdate();           // one engine step of the front end (input, animation)
+void TF_FrontClose();
+void TF_FrontLeave();            // a quick play / restart from outside the menus: close the front end, end the save slot game
+bool TF_FrontEvent(SDL_Event *e); // ProcessEvents: pointer / Esc for the menus, true = consumed
+void TF_FrontGameTick();         // one engine step of a running stage (play time of the save slot)
+void TF_FrontOnSaveWrite();      // WriteSaveRAMData succeeded: the sidecar fields of the slot being played
+bool TF_FrontSlotActive();       // a game started from a save slot is running (its mode is locked)
+bool TF_AtomicReplace(const char *tmp, const char *path); // rename over (atomic save writes)
+
 #endif
 #endif

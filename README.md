@@ -6,7 +6,8 @@ See [PLAN.md](PLAN.md). Issues live at gitlab.dnsif.ca/github/sonic-cd-timeflash
 ## Play in your browser
 **https://awkto.github.io/sonic-cd-timeflash/** (GitHub Pages, built from `main`). Bring your own `Data.rsdk` from Sonic CD (2011:
 Steam / PC, Android or iOS): choose it (or drop it on the page) once; it is checked, kept in your browser's IndexedDB and never uploaded.
-Settings (gear) has the mode, start stage, transitions, controls, soundtrack and screen shape; "Forget stored Data.rsdk" removes the file.
+Play opens the TimeFlash title with 8 save slots (#36). Settings (gear) has the mode, start stage, transitions, controls, soundtrack and screen
+shape; "Forget stored Data.rsdk" removes the file.
 Android APK and Linux / Windows builds: see Releases below.
 
 ```
@@ -22,6 +23,8 @@ RSDK_DUMP=1 tools/run.sh 3 shots/dump   # dump stage lists + global variables
   Licensed under `engine/LICENSE.md`: non-commercial, Plus DLC disabled in any shared builds, no game assets.
 - Scripts: [RSDKv3-Script-Decompilation](https://github.com/RSDKModding/RSDKv3-Script-Decompilation),
   original scripts by Christian Whitehead.
+- Front-end font: [Inter](https://github.com/rsms/inter) by Rasmus Andersson, SIL Open Font License 1.1 (`engine/dependencies/all/inter/OFL.txt`).
+  Text rendering: [stb_truetype](https://github.com/nothings/stb) by Sean Barrett (public domain / MIT).
 - This project is not affiliated with SEGA. You need your own copy of Sonic CD.
 
 ## Test harness (deterministic, frame-exact)
@@ -574,8 +577,48 @@ death (vanilla rule).
 R71A, R81A, ...; `Title` = normal start) boots straight into that stage as Sonic with no title, menu or character select. It only applies while
 `[Dev] StartingCategory` / `StartingScene` are 0. It sets what the save-slot menu would: 3 lives, score 0, score bonus 50000, no lamp post, no time stones, Good/Bad
 future flags clear, character 0 (Sonic), and `Options.GameMode=0` / `SaveSlot=0`, which is the no-save mode of the dev stage select (act clears and deaths do not
-write a save slot). Shipped native, dev and web ini files use `R11A`. On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still
-works and wins over it.
+write a save slot). The dev ini (`tools/settings.dev.ini`) uses `R11A`; the shipped native, web and Android ini files use `Title` (the front end below, #36).
+On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still works and wins over it.
+
+## Front end: title, new game, load game, save slots (issue #36, phase 1)
+The game boots into its own title instead of the Sega logo, the opening video and the 2011 title / menus: **Continue** (the last slot),
+**New game** (pick one of 8 slots, a used slot asks before it is overwritten, then pick Rings / Free / Modern / Classic, then Palmtree Panic 1),
+**Load game** (8 slot cards: zone and act, the 7 time stones, Good Future zones, lives, score, play time and mode; a used slot opens
+Continue / Change mode / Delete, C deletes too), **Settings** (phase 1: points to the page's / the app's settings, or settings.ini on desktop),
+**Extras** (Original intro: the Sega logo, the opening video and the 2011 title and menus, once; Classic menus: boot into those from now on)
+and **Quit** (desktop only). Keys: arrows, A / Enter / Start = select, B / Esc / Backspace = back (on the title Esc keeps opening the dev
+menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus); Android pad: B is back.
+
+- **One implementation for every platform**: `engine/RSDKv3/TFFront.cpp` (screens, save slots) on the small UI toolkit `TFUI.cpp`.
+  Code is C++ in the engine, so desktop, web and Android show the same menus.
+- **Sharp text at any size**: the game picture is 424x240 (or the configured width) and gets scaled up, so the UI is *not* drawn into the
+  game's frame buffer. It is drawn by a small software rasterizer (analytic anti-aliased rounded rectangles, circles, gradients; text with
+  stb_truetype) into its own 32-bit canvas at the size the game picture has on screen (capped at 6x), and put on top of the scaled game
+  picture at present time: one streaming texture with `SDL_RenderCopy` on the SDL_Renderer path (web, Android, the release Linux / Windows
+  builds) and one textured quad on the OpenGL path (the dev desktop build). Layout is in game pixels, so it lines up with the picture and with
+  touch / mouse coordinates. On the web the canvas backing store follows the CSS size x devicePixelRatio while the menus are up (and goes
+  back to the normal size when a game starts), so the menus are as sharp as the screen. Font: **Inter** 4.1 (SIL Open Font License 1.1,
+  `engine/dependencies/all/inter/OFL.txt`), Medium / SemiBold / ExtraBold Italic, subset to Latin-1 + a few symbols (about 30 KB each),
+  embedded by `tools/gen-fonts.sh` into `TFFontData.h`; `stb_truetype.h` (public domain / MIT) in `engine/dependencies/all/stb/`.
+- **When it opens**: every load of the original title or main menu (presentation stage 0 or 1: boot, game over, the end of the credits,
+  exit from the pause menu) is replaced by the front end, unless `[TimeFlash] ClassicMenus=true` (env `RSDK_TF_CLASSICMENUS=1`; web
+  Settings > Classic menus, Android settings > Classic menus, or Extras > Classic menus in the game). While it is open no stage runs.
+- **StartStage**: `Title` (default) = the front end; a stage folder (`R11A`, ...) = quick play straight into that stage with no save slot, in
+  the settings.ini `GameMode`, exactly as before; `[Dev] StartingCategory / StartingScene` (the test harness) win over both. The web page's
+  and the Android front screen's "Start at" default to `Title (save slots)`; their Mode is the mode of a quick play and the one offered
+  first for a new game. The web Restart button with Start at = Title goes back to the title.
+- **Save slots** are the game's own (`SData.bin`), so the scripts' time stone, Good Future and ending logic is unchanged: slots 1-4 are
+  the original SaveRAM slots 0-3 (slot 1 is the 2011 title's New Game / Continue slot, so an existing save shows up there), slots 5-8 live at
+  `SaveRAM[4096..4127]` (the mod scripts map `Options.SaveSlot` 4-7 there: Global/ActFinish, Global/DeathEvent, Special/StageFinish). The
+  game saves at its own save points (act end, special stage end, game over). TimeFlash-only fields go to `TimeFlashSaves.ini` next to
+  `SData.bin` (mode, play time, last period, last saved, last slot). Both are written to a temp file and renamed over the old one. Locations:
+  the game folder on desktop (as before), the app's files on Android, `/game` synced to IndexedDB on the web (the page keeps both files).
+- **Mode lock**: a slot keeps the mode it was started in; loading it sets that mode. Load game > Change mode asks and re-marks the slot.
+  While a slot is played the live mode switches (F5 / 5, the web Mode button, the Android settings page) are refused with a notice. A save
+  made by the original menus has no mode yet ("Not set") and takes the mode it is first played in.
+- Tests: `tests/check_front.sh` (boot, new game, act end save, reload, mode lock, slots 5-8, change mode, delete, overwrite warning, original
+  intro, classic menus, StartStage quick play; the harness screenshot is the UI composited at `RSDK_UI_SHOT_SCALE` x, default 3),
+  `tests/fe_present.sh` (X screenshots of both presentation paths + a mouse click), web: `node tools/fe-web-test.js <bundled-url> <outdir>`.
 
 ## Level map (issue #26)
 A map of the act you are playing, in all four time periods, drawn at runtime from your own Data.rsdk (nothing is committed or shipped

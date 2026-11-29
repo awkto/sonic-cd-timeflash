@@ -38,6 +38,10 @@ bool ProcessEvents()
 {
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
     while (SDL_PollEvent(&Engine.sdlEvents)) {
+#if RETRO_USING_SDL2 && !RETRO_USE_ORIGINAL_CODE
+        if (TF_FrontEvent(&Engine.sdlEvents)) // #36: the front end's pointer / back keys
+            continue;
+#endif
         // Main Events
         switch (Engine.sdlEvents.type) {
 #if RETRO_USING_SDL2
@@ -582,10 +586,22 @@ void RetroEngine::Run()
                                 indexSize3D         = 0;
                                 render3DEnabled     = false;
                             }
+#if !RETRO_USE_ORIGINAL_CODE
+                            if (TF_FrontActive()) { // #36: our front end instead of the original title / menus
+                                TF_FrontUpdate();
+                                break;
+                            }
+#endif
                             ProcessStage();
+#if !RETRO_USE_ORIGINAL_CODE
+                            TF_FrontGameTick();
+#endif
                             break;
 
                         case ENGINE_INITDEVMENU:
+#if !RETRO_USE_ORIGINAL_CODE
+                            TF_FrontClose();
+#endif
                             LoadGameConfig("Data/Game/GameConfig.bin");
                             InitDevMenu();
                             ResetCurrentStageFolder();

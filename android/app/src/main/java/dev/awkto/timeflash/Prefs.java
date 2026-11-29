@@ -159,7 +159,7 @@ public final class Prefs {
         String[][] zones = { { "Palmtree Panic", "R1" }, { "Collision Chaos", "R3" }, { "Tidal Tempest", "R4" }, { "Quartz Quadrant", "R5" },
                              { "Wacky Workbench", "R6" }, { "Stardust Speedway", "R7" }, { "Metallic Madness", "R8" } };
         List<Stage> out = new ArrayList<>();
-        out.add(new Stage("Title", "Title screen (normal start)"));
+        out.add(new Stage("Title", "Title (save slots)"));
         for (String[] z : zones)
             for (int act = 1; act <= 3; act++)
                 out.add(new Stage(z[1] + act + (act == 3 ? "C" : "A"), z[0] + " " + act + (act == 3 ? " (Good Future)" : "")));
@@ -209,7 +209,10 @@ public final class Prefs {
         }
         return android.text.TextUtils.join(",", transitionList(get(c, "transition", DEFAULT_TRANSITION)));
     }
-    public static String startStage(Context c) { return get(c, "startStage", "R11A"); }
+    /** #36: "Title" = the in-game TimeFlash title with the save slots (default); a stage folder = quick play, no save slot */
+    public static String startStage(Context c) { return get(c, "startStage", "Title"); }
+    /** #36: boot into the original Sega logo, title and menus instead of the TimeFlash title (the game's Extras switch sets it too) */
+    public static boolean classicMenus(Context c) { return "true".equals(get(c, "classicMenus", "false")); }
     public static boolean portrait(Context c) { return !"landscape".equals(get(c, "orientation", "portrait")); }
     /** auto (hide while a gamepad is connected) | on | off */
     public static String controls(Context c) { return get(c, "controls", "auto"); }

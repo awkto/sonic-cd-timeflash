@@ -188,6 +188,16 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         // the engine asks for landscape (SDL_HINT_ORIENTATIONS); the orientation is ours, set in onCreate
     }
 
+    /** #36: the in-game title's Settings > Open settings (called from the engine thread through JNI, TFFront.cpp) */
+    public void tfOpenSettings() {
+        runOnUiThread(this::openSettings);
+    }
+
+    /** #36: the in-game Extras > Classic menus switch (engine thread, JNI): remembered, GameFiles writes it into settings.ini */
+    public void tfSetClassicMenus(boolean on) {
+        Prefs.set(this, "classicMenus", on ? "true" : "false");
+    }
+
     private void openSettings() {
         if (controls != null) controls.release();
         startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_IN_GAME, true));

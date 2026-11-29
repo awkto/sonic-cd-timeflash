@@ -405,6 +405,83 @@ int InitRenderDevice()
 
     return 1;
 }
+#if !RETRO_USE_ORIGINAL_CODE
+// ---- #36: the front end's UI layer (TFUI.cpp), on top of the scaled game picture ----
+#if RETRO_USING_SDL2 && !RETRO_USING_OPENGL
+static SDL_Texture *tfUITex = NULL;
+static int tfUITexW = 0, tfUITexH = 0;
+// dst: where the game picture is, in the renderer's (logical) coordinates; NULL = all of it
+static void TF_UIPresentSDL(const SDL_Rect *dst)
+{
+    if (!TF_FrontVisible() || Engine.gameMode == ENGINE_VIDEOWAIT)
+        return;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(Engine.renderer, &sx, &sy);
+    int lw = 0, lh = 0;
+    SDL_RenderGetLogicalSize(Engine.renderer, &lw, &lh);
+    float dw = dst ? (float)dst->w : (float)(lw ? lw : SCREEN_XSIZE), dh = dst ? (float)dst->h : (float)(lh ? lh : SCREEN_YSIZE);
+    TFCanvas *c = TFUI_Render((int)lroundf(dw * sx), (int)lroundf(dh * sy));
+    if (!c)
+        return;
+    if (!tfUITex || tfUITexW != c->w || tfUITexH != c->h) {
+        if (tfUITex)
+            SDL_DestroyTexture(tfUITex);
+        tfUITex  = SDL_CreateTexture(Engine.renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h);
+        tfUITexW = c->w;
+        tfUITexH = c->h;
+        if (!tfUITex) {
+            printf("TF: ui: texture %dx%d failed: %s\n", c->w, c->h, SDL_GetError());
+            return;
+        }
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+        SDL_SetTextureScaleMode(tfUITex, SDL_ScaleModeLinear);
+#endif
+        SDL_SetTextureBlendMode(tfUITex, SDL_BLENDMODE_BLEND);
+    }
+    SDL_UpdateTexture(tfUITex, NULL, c->px, c->w * 4);
+    SDL_SetTextureAlphaMod(tfUITex, (Uint8)(TFUI_Alpha() * 255));
+    SDL_RenderCopy(Engine.renderer, tfUITex, NULL, dst);
+}
+#endif
+#if RETRO_USING_OPENGL
+static GLuint tfUITexGL = 0;
+static int tfUITexGLW = 0, tfUITexGLH = 0;
+static void TF_UIPresentGL()
+{
+    if (!TF_FrontVisible() || Engine.gameMode == ENGINE_VIDEOWAIT)
+        return;
+    TFCanvas *c = TFUI_Render(viewWidth, viewHeight);
+    if (!c)
+        return;
+    if (!tfUITexGL)
+        glGenTextures(1, &tfUITexGL);
+    glBindTexture(GL_TEXTURE_2D, tfUITexGL);
+    if (tfUITexGLW != c->w || tfUITexGLH != c->h) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, c->w, c->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, c->px);
+        tfUITexGLW = c->w;
+        tfUITexGLH = c->h;
+    }
+    else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, c->w, c->h, GL_RGBA, GL_UNSIGNED_BYTE, c->px);
+    }
+    glLoadIdentity();
+    glViewport(viewOffsetX, viewOffsetY, viewWidth, viewHeight);
+    glEnable(GL_BLEND);
+    glColor4f(1, 1, 1, TFUI_Alpha());
+    glVertexPointer(2, GL_SHORT, sizeof(DrawVertex), &retroScreenRect[0].x);
+    glTexCoordPointer(2, GL_SHORT, sizeof(DrawVertex), &retroScreenRect[0].u);
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, &gfxPolyListIndex);
+    glColor4f(1, 1, 1, 1);
+    glDisable(GL_BLEND);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+#endif
+#endif
+
 void FlipScreen()
 {
     if (Engine.gameMode == ENGINE_EXITGAME)
@@ -441,6 +518,9 @@ void FlipScreen()
         else {
             TransferRetroBuffer();
             RenderFromRetroBuffer();
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_UIPresentGL();
+#endif
         }
 #elif RETRO_USING_SDL2
         SDL_Rect *destScreenPos = NULL;
@@ -586,6 +666,9 @@ void FlipScreen()
             SDL_RenderClear(Engine.renderer);
             // copy texture to screen with lerp
             SDL_RenderCopy(Engine.renderer, texTarget, NULL, &destScreenPos_scaled);
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_UIPresentSDL(&destScreenPos_scaled);
+#endif
             // Apply dimming
             SDL_SetRenderDrawColor(Engine.renderer, 0, 0, 0, 0xFF - (dimAmount * 0xFF));
             if (dimAmount < 1.0)
@@ -605,6 +688,9 @@ void FlipScreen()
                 SDL_RenderFillRect(Engine.renderer, NULL);
             }
             else {
+#if !RETRO_USE_ORIGINAL_CODE
+                TF_UIPresentSDL(destScreenPos);
+#endif
                 // Apply dimming
                 SDL_SetRenderDrawColor(Engine.renderer, 0, 0, 0, 0xFF - (dimAmount * 0xFF));
                 if (dimAmount < 1.0)

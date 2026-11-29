@@ -83,9 +83,9 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     await shot(page, 'd04-settings-before-play');
     await page.click('#g-display .seg button[data-value="424"]');
     await page.click('#g-controls .seg button[data-value="mania"]');
-    await page.click('#trpool input[value="anchored"]');
+    await page.click('#trpool input[value="wind"]'); // #50: anchored is in the default pool now, so tick one that is not
     await page.click('#warpsound');
-    check('settings before Play: aspect / camera / pool', await page.evaluate(() => localStorage.getItem('tfAspect') === '424' && localStorage.getItem('tfCamera') === 'mania' && /anchored/.test(localStorage.getItem('tfStyle'))),
+    check('settings before Play: aspect / camera / pool', await page.evaluate(() => localStorage.getItem('tfAspect') === '424' && localStorage.getItem('tfCamera') === 'mania' && /wind/.test(localStorage.getItem('tfStyle'))),
       await page.evaluate(() => [localStorage.getItem('tfAspect'), localStorage.getItem('tfCamera'), localStorage.getItem('tfStyle')].join(' ')));
     await page.keyboard.press('Escape'); await sleep(400);
     check('Esc closes settings', await page.evaluate(() => !document.getElementById('settings').classList.contains('on')));
@@ -93,7 +93,7 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     await page.click('#play');
     await sleep(2000); await page.focus('#canvas'); await sleep(8000);
     const ini = await page.evaluate(() => Module.FS.readFile('/game/settings.ini', { encoding: 'utf8' }).split('\n').filter((l) => /^(GameMode|TransitionStyle|CameraStyle|ScreenWidth|StartStage|WarpStripSound)=/.test(l)).join(' '));
-    check('settings.ini at Play', /GameMode=free/.test(ini) && /CameraStyle=mania/.test(ini) && /ScreenWidth=424/.test(ini) && /TransitionStyle=tiles,anchored/.test(ini) && /WarpStripSound=false/.test(ini), ini);
+    check('settings.ini at Play', /GameMode=free/.test(ini) && /CameraStyle=mania/.test(ini) && /ScreenWidth=424/.test(ini) && /TransitionStyle=.*wind/.test(ini) && /WarpStripSound=false/.test(ini), ini);
     const f0 = await frames(page); await sleep(2000); const f1 = await frames(page);
     check('game runs (frames advance)', f1 - f0 > 20, `${f1 - f0} frames in 2 s`);
     await page.keyboard.down('ArrowRight'); await sleep(2500); await page.keyboard.up('ArrowRight');
