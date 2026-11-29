@@ -258,6 +258,12 @@ bool WriteSaveRAMData()
 #endif
     }
 
+#if !RETRO_USE_ORIGINAL_CODE
+    // #36: write a temp file and rename it over the save, so a crash or a full disk never leaves a half-written SData.bin
+    char finalPath[0x180];
+    StrCopy(finalPath, buffer);
+    StrAdd(buffer, ".tmp");
+#endif
     FileIO *saveFile = fOpen(buffer, "wb");
     if (!saveFile)
         return false;
@@ -275,6 +281,11 @@ bool WriteSaveRAMData()
 
     fWrite(saveRAM, 4, SAVEDATA_SIZE, saveFile);
     fClose(saveFile);
+#if !RETRO_USE_ORIGINAL_CODE
+    if (!TF_AtomicReplace(buffer, finalPath))
+        return false;
+    TF_FrontOnSaveWrite();
+#endif
     return true;
 }
 
@@ -484,6 +495,8 @@ void InitUserdata()
         ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
         ini.SetComment("TimeFlash", "TFStartStageComment", "Quick start: stage folder to boot straight into as Sonic, skipping title/menu/character select (e.g. R11A = Palmtree Panic 1 Present), or Title");
         ini.SetString("TimeFlash", "StartStage", tfStartStageCfg);
+        ini.SetComment("TimeFlash", "TFClassicMenusComment", "true = boot into the original Sega logo, title and menus instead of the TimeFlash front end (#36)");
+        ini.SetBool("TimeFlash", "ClassicMenus", tfClassicMenusCfg);
         ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
         ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind/sweep/warpstrip direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
         ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
@@ -518,6 +531,8 @@ void InitUserdata()
             tfWarpTransCfg = true;
         if (!ini.GetString("TimeFlash", "StartStage", tfStartStageCfg))
             StrCopy(tfStartStageCfg, "Title");
+        if (!ini.GetBool("TimeFlash", "ClassicMenus", &tfClassicMenusCfg))
+            tfClassicMenusCfg = false;
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
             StrCopy(tfTransStyleCfg, "tiles,anchored,sweep"); // #43, #50: a random one of tiles / anchored / sweep
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
@@ -896,6 +911,7 @@ void InitUserdata()
     StrCopy(achievements[11].name, "Saviour of the Planet");
 #if !RETRO_USE_ORIGINAL_CODE
     TF_InitSettings();
+    TF_FrontInitSettings();
 #endif
 }
 
@@ -1047,6 +1063,8 @@ void WriteSettings()
     ini.SetComment("TimeFlash", "TFTransComment2", "Several styles separated by commas (e.g. tiles,anchored,wind) = a random one of them on every time travel (#44), random = any style");
     ini.SetString("TimeFlash", "TransitionStyle", tfTransStyleCfg);
     ini.SetString("TimeFlash", "StartStage", tfStartStageCfg);
+    ini.SetComment("TimeFlash", "TFClassicMenusComment", "true = boot into the original Sega logo, title and menus instead of the TimeFlash front end (#36)");
+    ini.SetBool("TimeFlash", "ClassicMenus", tfClassicMenusCfg);
     ini.SetInteger("TimeFlash", "TransitionFrames", tfTransFramesCfg);
     ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind/sweep/warpstrip direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
     ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);

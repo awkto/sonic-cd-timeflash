@@ -337,6 +337,16 @@ void TF_SetGameMode(int mode, bool notify)
 {
     if (mode < 0 || mode >= TF_GM_COUNT)
         return;
+    // #36: a save slot keeps the mode it was started in; the live switches (F5, the web page, the Android settings page) do not
+    // change it while one is played (Load game > Change mode does, after asking)
+    if (notify && mode != tfGameMode && TF_FrontSlotActive()) {
+        printf("TF: game mode %s kept: this save slot is locked to it\n", TF_GameModeName(tfGameMode));
+        TF_Notice("MODE IS LOCKED FOR THIS SAVE");
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ if (Module.tfMode) Module.tfMode(UTF8ToString($0)); }, TF_GameModeName(tfGameMode));
+#endif
+        return;
+    }
     if (mode != tfGameMode) {
         TF_ApplyGameMode(mode);
         tfSwapOn = tfSwapOn || tfGameplay; // snapshots are built from the next act start (until then a warp reloads)
@@ -2460,8 +2470,20 @@ void TF_ResolveStartStage()
 // web "Restart at level" button: start stage list c, position s from scratch (new-game state) right now
 void TF_RestartAt(int c, int s)
 {
+    if (c == 0 && s == 0) { // #36: back to the title (the front end, or the original title with ClassicMenus)
+        TF_FrontLeave();
+        TF_TransCancel();
+        StopMusic();
+        activeStageList   = 0;
+        stageListPosition = 0;
+        stageMode         = STAGEMODE_LOAD;
+        Engine.gameMode   = ENGINE_MAINGAME;
+        printf("TF: restart at the title\n");
+        return;
+    }
     if (c < 1 || c >= STAGELIST_MAX || s < 0 || s >= stageListCount[c])
         return;
+    TF_FrontLeave(); // a quick play: no front end, no save slot
     TF_TransCancel();
     TF_NewGameState();
     activeStageList   = c;

@@ -15,6 +15,7 @@ ok()  { echo "  ok:   $1"; }
 bad() { echo "  FAIL: $1"; fail=1; }
 play() { tools/play.sh "$@" >/dev/null; [ "$(wc -l < "$1/trace.txt" 2>/dev/null || echo 0)" -gt 1 ] || tools/play.sh "$@" >/dev/null; }
 cp tools/settings.dev.ini game/settings.ini   # remote.sh rsync --delete drops it
+export RSDK_TF_CLASSICMENUS=1                   # #36: the title scenario is the original title (the golden), not the TimeFlash front end
 GF=tests/check_camera.golden
 
 # name list pos frames input shots

@@ -123,6 +123,9 @@ sub ObjectMain
 				if Options.GameMode == MODE_SAVEGAME
 					ArrayPos1   = Options.SaveSlot
 					ArrayPos1 <<= 3
+					if ArrayPos1 >= 32	// TimeFlash #36: save slots 5-8 (Options.SaveSlot 4-7) live at SaveRAM[4096..4127]
+						ArrayPos1 += 4064
+					end if
 					ArrayPos1++
 					if SaveRAM[ArrayPos1] < 3
 						SaveRAM[ArrayPos1] = 3
