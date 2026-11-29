@@ -1097,7 +1097,7 @@
   var mapView = null;
   function openMap() {
     if (!window.__tfStarted || mapView || !Module._tf_map_in_stage) return;
-    if (!Module._tf_map_in_stage()) { Module.tfToast("The map works inside a zone"); return; }
+    if (!Module._tf_map_in_stage()) return; // #51: does nothing outside a zone (special stage, title, intro, continue)
     closeSettings();
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
     Module._tf_map_pause(1);
