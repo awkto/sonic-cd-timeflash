@@ -95,15 +95,6 @@ sub ObjectMain
 		if Object.State < STAGEFINISH_LOADNORMAL
 			if TimeFlash.SkipEnd == true
 				CheckResult = false
-				if KeyPress[0].ButtonA == true
-					CheckResult = true
-				end if
-				if KeyPress[0].ButtonB == true
-					CheckResult = true
-				end if
-				if KeyPress[0].ButtonC == true
-					CheckResult = true
-				end if
 				if KeyPress[0].Start == true
 					CheckResult = true
 				end if

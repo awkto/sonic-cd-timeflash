@@ -311,7 +311,7 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetInteger("TimeFlash", "FastForwardSpeed", tfFFSpeedCfg);
     ini.SetInteger("TimeFlash", "KeyFastForward", tfFFKey);
     ini.SetInteger("TimeFlash", "PadFastForward", tfFFPad);
-    ini.SetComment("TimeFlash", "TFSkipComment", "Skip the act end (#32): jump or Start during the sign post spin, the capsule run-out or the results adds the bonuses at once and goes to the next act");
+    ini.SetComment("TimeFlash", "TFSkipComment", "Skip the act end (#32): Start (#48: not jump) during the sign post spin, the capsule run-out or the results adds the bonuses at once and goes to the next act");
     ini.SetBool("TimeFlash", "SkipActEnd", tfSkipActEndCfg != 0);
 }
 #endif

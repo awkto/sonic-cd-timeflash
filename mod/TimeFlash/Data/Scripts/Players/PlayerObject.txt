@@ -530,7 +530,12 @@ function Player_ProcessUpdate
 	if Options.AttractMode == false
 		if Player.ControlMode == CONTROLMODE_NORMAL
 			if Object[9].Type == TypeName[Blank Object]
-				if KeyPress[1].Start == true
+				// TimeFlash #48: at the sign post / capsule Start skips the act end (TimeFlash.SkipOpen), so it does not pause
+				CheckResult = KeyPress[1].Start
+				if TimeFlash.SkipOpen == true
+					CheckResult = false
+				end if
+				if CheckResult == true
 					KeyPress[1].Start = false
 					if Options.DevMenuFlag == true
 						Stage.State = STAGE_PAUSED
@@ -655,7 +660,12 @@ function Player_ProcessUpdate
 		else
 			if Player.ControlMode == CONTROLMODE_NORMAL
 				if Object[9].Type == TypeName[Blank Object]
-					if KeyPress[1].Start == true
+					// TimeFlash #48: at the sign post / capsule Start skips the act end (TimeFlash.SkipOpen), so it does not pause
+					CheckResult = KeyPress[1].Start
+					if TimeFlash.SkipOpen == true
+						CheckResult = false
+					end if
+					if CheckResult == true
 
 						KeyPress[1].Start = false
 						Stage.State = STAGE_PAUSED

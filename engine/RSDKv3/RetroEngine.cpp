@@ -1505,6 +1505,8 @@ void RetroEngine::Callback(int callbackID)
             }
             break;
         case CALLBACK_PAUSE_REQUESTED: // PC/Mobile = Pause Requested (Mobile uses in-game menu, PC does as well if devMenu is active)
+            if (TF_SkipOwnsStart()) // #48: this Start skips the act end
+                break;
             // I know this is kinda lazy and a copout, buuuuuuut the in-game menu is so much better than the janky PC one
             stageMode = STAGEMODE_PAUSED;
             PauseSound();

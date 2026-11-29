@@ -37,7 +37,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetFullscreen(int on);           // #28: 1 immersive, 0 system bars visible
     public static native void nativeSetCameraStyle(int mania);       // #42: 0 classic, 1 mania
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
-    public static native void nativeSetSkipActEnd(int on);           // #32: 1 jump / Start skips the act end
+    public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
 
     /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;

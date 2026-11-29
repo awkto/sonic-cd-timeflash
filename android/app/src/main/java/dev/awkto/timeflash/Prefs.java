@@ -131,7 +131,7 @@ public final class Prefs {
         } catch (Exception ignored) {}
         return 4;
     }
-    /** #32: jump / Start skips the sign post, capsule and results at the end of an act (default on) */
+    /** #32: Start (#48) skips the sign post, capsule and results at the end of an act (default on) */
     public static boolean skipActEnd(Context c) { return !"false".equals(get(c, "skipActEnd", "true")); }
     /** immersive full screen (system bars hidden), default on */
     public static boolean fullscreen(Context c) { return !"false".equals(get(c, "fullscreen", "true")); }

@@ -38,11 +38,13 @@
 
 
 sub ObjectMain
-	// TimeFlash #32 (SkipActEnd): jump / Start after the capsule was hit (explosions, seeds, run-out) starts the results at once,
+	// TimeFlash #32 (SkipActEnd): Start (#48: not jump; TimeFlash.SkipOpen stops it pausing) after the capsule was hit (explosions, seeds, run-out) starts the results at once,
 	// which skip themselves (TimeFlash.Skipping): bonuses added, short fade, next zone. Ignored in the first 16 frames after the hit.
+	TimeFlash.SkipOpen = false
 	if Object.State > FLOWERPOD_IDLE
 		if Object.State < FLOWERPOD_CONTROL_PLAYER
 			CheckResult = true
+			TimeFlash.SkipOpen = TimeFlash.SkipEnd
 			if Object.State == FLOWERPOD_EXPLOSION
 				if Object.Timer < 16
 					CheckResult = false

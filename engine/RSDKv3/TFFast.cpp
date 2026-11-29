@@ -106,6 +106,18 @@ void TF_FastPushGlobals()
     // a skip ends with the next act / special stage load (a time travel keeps it, it cannot start during one anyway)
     if (!tfSwapLoading && (id = TF_FindGlobal("TimeFlash.Skipping")) >= 0)
         globalVariables[id] = 0;
+    if (!tfSwapLoading && (id = TF_FindGlobal("TimeFlash.SkipOpen")) >= 0)
+        globalVariables[id] = 0;
+}
+
+// #48: Start skips the act end. While the sign post spins / the capsule explodes the player still has control and Start
+// would pause, so the scripts set TimeFlash.SkipOpen there and the pause is left to the skip.
+bool TF_SkipOwnsStart()
+{
+    if (!tfSkipActEnd)
+        return false;
+    int id = TF_FindGlobal("TimeFlash.SkipOpen");
+    return id >= 0 && globalVariables[id] != 0;
 }
 
 void TF_SetSkipActEnd(int on)

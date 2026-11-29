@@ -892,26 +892,15 @@ function TimeFlash_Arrive
 end function
 
 
-// TimeFlash #32 (SkipActEnd): CheckResult = true when the act end may be skipped and jump (A / B / C) or Start was pressed this
-// frame. While the player still has control (the first part of the sign post spin) Start is the pause button, so only jump counts.
+// TimeFlash #32 (SkipActEnd): CheckResult = true when the act end may be skipped and Start was pressed this frame (#48: Start
+// only, jump never skips). While the sign post / capsule sets TimeFlash.SkipOpen, the engine does not pause on Start.
 // Not in the trial build (its callbacks are tied to the vanilla fade timers).
 function TimeFlash_SkipCheck
 	CheckResult = false
 	if TimeFlash.SkipEnd == true
 		if Engine.TrialMode == false
-			if KeyPress[0].ButtonA == true
+			if KeyPress[0].Start == true
 				CheckResult = true
-			end if
-			if KeyPress[0].ButtonB == true
-				CheckResult = true
-			end if
-			if KeyPress[0].ButtonC == true
-				CheckResult = true
-			end if
-			if Player.ControlMode != CONTROLMODE_NORMAL
-				if KeyPress[0].Start == true
-					CheckResult = true
-				end if
 			end if
 		end if
 	end if
