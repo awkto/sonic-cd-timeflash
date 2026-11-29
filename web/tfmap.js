@@ -22,30 +22,31 @@
   let groupsJson = null;
 
   const css = `
-  .tfm { position: fixed; inset: 0; z-index: 50; background: #0b0b10; color: #e8e8f0; font: 14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  .tfm { position: fixed; inset: 0; z-index: 50; background: #0d0f1e; color: #f0f1fa; font: 14px/1.35 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
          overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; touch-action: none; }
   .tfm canvas.view { position: absolute; inset: 0; display: block; cursor: grab; touch-action: none; }
   .tfm .bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
-              background: rgba(21,21,29,.92); border-bottom: 1px solid #2a2a38; flex-wrap: wrap; }
-  .tfm .bar .title { font-weight: 700; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+              background: rgba(17,20,42,.94); border-bottom: 1px solid #30355c; flex-wrap: wrap; }
+  .tfm .bar .title { font-weight: 800; font-style: italic; color: #ffc429; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
   .tfm .bar .grow { flex: 1; }
   .tfm.ingame .bar { padding-right: 56px; }
   .tfm .bar #tfm-close { position: absolute; right: 8px; top: calc(6px + env(safe-area-inset-top)); }
-  .tfm button { background: #22222e; color: #e8e8f0; border: 1px solid #2a2a38; border-radius: 8px; padding: 6px 10px; font: inherit; min-height: 34px; cursor: pointer; }
+  .tfm button { background: #181b32; color: #f0f1fa; border: 1px solid #30355c; border-radius: 10px; padding: 6px 11px; font: inherit; font-weight: 600; min-height: 36px; cursor: pointer; }
+  .tfm button:hover { border-color: #969bbe; }
   .tfm button.icon { width: 40px; font-size: 18px; padding: 0; }
   .tfm .periods { display: flex; gap: 4px; flex-wrap: wrap; }
   .tfm .periods button { font-size: 13px; padding: 5px 9px; }
   .tfm .periods button.sel { color: #0c0c14; font-weight: 700; }
   .tfm .periods button.cur::after { content: ' \\25CF'; font-size: 10px; vertical-align: middle; }
   .tfm .periods button:disabled { opacity: .35; cursor: default; }
-  .tfm .menu { position: absolute; left: 8px; z-index: 2; display: none; flex-direction: column; gap: 6px; padding: 8px; background: rgba(21,21,29,.97);
-               border: 1px solid #2a2a38; border-radius: 10px; max-height: 70vh; overflow: auto; }
+  .tfm .menu { position: absolute; left: 8px; z-index: 2; display: none; flex-direction: column; gap: 6px; padding: 8px; background: rgba(17,20,42,.98);
+               border: 1px solid #30355c; border-radius: 10px; max-height: 70vh; overflow: auto; }
   .tfm .menu.open { display: flex; }
   .tfm .menu button { text-align: left; min-width: 190px; }
-  .tfm .menu button.on { background: #8c96e6; color: #0c0c14; border-color: #8c96e6; font-weight: 600; }
-  .tfm .status { position: absolute; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); background: rgba(21,21,29,.9); border: 1px solid #2a2a38;
-                 border-radius: 8px; padding: 6px 9px; color: #b0b0c8; font-size: 12px; max-width: calc(100% - 16px); }
-  .tfm .status b { color: #e8e8f0; }
+  .tfm .menu button.on { background: #ffc429; color: #221600; border-color: #ffc429; font-weight: 600; }
+  .tfm .status { position: absolute; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); background: rgba(17,20,42,.92); border: 1px solid #30355c;
+                 border-radius: 8px; padding: 6px 9px; color: #969bbe; font-size: 12px; max-width: calc(100% - 16px); }
+  .tfm .status b { color: #f0f1fa; }
   .tfm .status .bad { color: #f08a8a; } .tfm .status .good { color: #8ae09a; }
   `;
   function injectCss() {
