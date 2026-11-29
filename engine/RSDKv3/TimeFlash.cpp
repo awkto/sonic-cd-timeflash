@@ -834,10 +834,14 @@ static bool TF_HitboxFree(int cx, int cy, const Hitbox &hb, int plane, int bx1, 
     int x0 = cx + hb.left[0], x1 = cx + hb.right[0], y0 = cy + hb.top[0], y1 = cy + hb.bottom[0];
     if (x0 < bx1 || x1 >= bx2 || y0 < by1 || y1 >= by2)
         return false;
-    // body must not overlap solid tiles (bottom 4 rows ignored so slopes under the feet are fine)
-    int ylim = y1 - 4;
+    // body must not overlap solid tiles (bottom 4 rows ignored so slopes under the feet are fine). The sides are inset by 2 px:
+    // a player pushing a wall to his right has the wall's first solid pixel exactly at x + hitbox right (pushing left it sits
+    // one px outside the hitbox), so the full box would count every right-hand wall push as "inside the wall" and the search
+    // then climbed him to the top of the wall (#54). A px or two of side overlap is only contact; the engine's own wall
+    // collision resolves it on the next frame.
+    int ylim = y1 - 4, bx0 = x0 + (x1 - x0 > 8 ? 2 : 0), bxe = x1 - (x1 - x0 > 8 ? 2 : 0);
     for (int y = y0; y <= ylim; y += 4)
-        for (int x = x0; x <= x1; x += (x1 - x0 > 0 ? (x1 - x0 + 1) / 2 : 1))
+        for (int x = bx0; x <= bxe; x += (bxe - bx0 > 0 ? (bxe - bx0 + 1) / 2 : 1))
             if (TF_SolidPx(x, y, plane, true) || (y + 4 > ylim && TF_SolidPx(x, ylim, plane, true)))
                 return false;
     // and there must be something to land on below (any solid, top-only platforms included), or he falls out of the level
@@ -882,6 +886,14 @@ bool TF_FixSpawn()
                 printf("%c", TF_SolidPx(x, y, plane, false) ? 'S' : TF_SolidPx(x, y, plane, true) ? 't' : '.');
             printf("\n");
         }
+        printf("TF:   rows x %d..%d (y -16, -8, 0, +8, +16; '|' = hitbox edges) free=%d:\n", cx - 24, cx + 24,
+               TF_HitboxFree(cx, cy, hb, plane, bx1, bx2, by1, by2, false));
+        for (int r = -16; r <= 16; r += 8) {
+            printf("TF:   ");
+            for (int x = cx - 24; x <= cx + 24; ++x)
+                printf("%c", TF_SolidPx(x, cy + r, plane, false) ? 'S' : TF_SolidPx(x, cy + r, plane, true) ? 't' : (x == cx + hb.left[0] || x == cx + hb.right[0]) ? '|' : '.');
+            printf("\n");
+        }
     }
     // standing on a platform that is linked into this period (#37): it is under him, so the spot needs no floor tile
     if (tfLinkPlatformUnder && cx == ox && cy == oy && TF_HitboxFree(cx, cy, hb, plane, bx1, bx2, by1, by2, false)) {
@@ -891,22 +903,40 @@ bool TF_FixSpawn()
     // A grounded player stays grounded (#41): the new period's floor is often a few px higher or lower (or a jump-through ledge
     // where he ran on solid ground). Moving him into the air there would end his run: in the air the Classic controls cap the
     // speed at the top speed (Player_HandleAirFriction), and air drag applies while rising. So first look straight up and down
-    // (up first, 48 px; floor mode only, not on walls or in loops) for a free spot with a floor right under the feet; only then the general search.
+    // (up first; floor mode only, not on walls or in loops) for a free spot with a floor right under the feet; only then the
+    // general search. A small sideways step (up to 16 px, away from the way he faces first) beats a big climb (#54: a wall that
+    // reaches into him in the new period must not lift him onto its top), so: vertical up to 8 px, sideways up to 16 px, then
+    // vertical up to 48 px.
+    const int side = 16, away = (p.boundEntity && (p.boundEntity->direction & 1)) ? 1 : -1; // facing left: step right first
+    auto floorUnder = [&](int tx, int ty) {
+        int fb = ty + hb.bottom[0];
+        for (int k = 0; k <= 2; ++k)
+            if (TF_SolidPx(tx, fb + k, plane, true) || TF_SolidPx(tx + hb.left[0] + 2, fb + k, plane, true)
+                || TF_SolidPx(tx + hb.right[0] - 2, fb + k, plane, true))
+                return true;
+        return false;
+    };
+    auto tryGround = [&](int tx, int ty) {
+        if (!found && TF_HitboxFree(tx, ty, hb, plane, bx1, bx2, by1, by2) && floorUnder(tx, ty))
+            fx = tx, fy = ty, found = true;
+    };
     if (!found && p.gravity == 0 && p.collisionMode == CMODE_FLOOR) {
-        const int snap = 48;
-        for (int d = 0; d <= snap && !found; ++d)
-            for (int sgn = (d == 0 ? 1 : -1); sgn <= 1 && !found; sgn += 2) {
-                int ty = cy + sgn * d, fb = ty + hb.bottom[0];
-                if (!TF_HitboxFree(cx, ty, hb, plane, bx1, bx2, by1, by2))
-                    continue;
-                bool floor = false;
-                for (int k = 0; k <= 2 && !floor; ++k)
-                    floor = TF_SolidPx(cx, fb + k, plane, true) || TF_SolidPx(cx + hb.left[0] + 2, fb + k, plane, true)
-                            || TF_SolidPx(cx + hb.right[0] - 2, fb + k, plane, true);
-                if (floor)
-                    fx = cx, fy = ty, found = true;
-            }
+        for (int d = 0; d <= 8 && !found; ++d)
+            for (int sgn = (d == 0 ? 1 : -1); sgn <= 1; sgn += 2)
+                tryGround(cx, cy + sgn * d);
+        for (int d = 1; d <= side && !found; ++d)
+            tryGround(cx + away * d, cy), tryGround(cx - away * d, cy);
+        for (int d = 9; d <= 48 && !found; ++d)
+            tryGround(cx, cy - d), tryGround(cx, cy + d);
     }
+    // general search: the spot itself, a small sideways step, then columns 16 px apart, each scanned up first, then down
+    auto tryFree = [&](int tx, int ty) {
+        if (!found && TF_HitboxFree(tx, ty, hb, plane, bx1, bx2, by1, by2))
+            fx = tx, fy = ty, found = true;
+    };
+    tryFree(cx, cy);
+    for (int d = 1; d <= side && !found; ++d)
+        tryFree(cx + away * d, cy), tryFree(cx - away * d, cy);
     for (size_t i = 0; i < sizeof(dxs) / sizeof(dxs[0]) && !found; ++i) {
         for (int d = 0; d <= range && !found; d += step) {
             for (int sgn = (d == 0 ? 1 : -1); sgn <= 1 && !found; sgn += 2) { // up first, then down

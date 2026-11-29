@@ -68,4 +68,19 @@ for f in 300 301 302 330 399; do
   a=$(row $T/trace.txt $f | awk '{print $7,$8,$9,$10,$11,$16,$17}'); b=$(row $B/trace.txt $f | awk '{print $7,$8,$9,$10,$11,$16,$17}')
   [ "$a" = "$b" ] && ok "frame $f identical to a run with no swap ($a)" || bad "frame $f differs: swapped-then-rolled-back '$a' vs no swap '$b'"
 done
+echo "== #54: time travel while pushing a wall keeps Sonic in place (R41A pit walls, both directions, all four periods)"
+for dir in right left; do
+  T=shots/sp_wall_$dir; STAGE_POS=20 tools/play.sh $T 1500 tests/wall_push_$dir.input >/dev/null
+  [ "$(swaps $T)" = 5 ] && ok "$dir: 5 swaps" || bad "$dir: swap count $(swaps $T)"
+  grep -q "spawn moved" $T/run.log && bad "$dir: spawn moved while pushing: $(grep -o 'spawn moved.*' $T/run.log | head -3 | tr '\n' ';')" || ok "$dir: no spawn move"
+  for f in 1000 1100 1200 1300 1400; do
+    b=$(row $T/trace.txt $((f - 1)) | awk '{print $7, $8}'); a=$(row $T/trace.txt $((f + 3)) | awk '{print $7, $8, $4, $18}')
+    set -- $b $a
+    if [ $# = 6 ] && [ $(( ($3 - $1) * ($3 - $1) <= 4 && ($4 - $2) * ($4 - $2) <= 4 )) = 1 ] && [ "$6" = Player_State_Ground ]; then
+      ok "$dir: swap at $f to $5 kept $1,$2 -> $3,$4 ($6)"
+    else
+      bad "$dir: swap at $f: before '$b' after '$a'"
+    fi
+  done
+done
 exit $fail
