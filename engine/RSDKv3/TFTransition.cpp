@@ -357,13 +357,21 @@ void TF_TransToggleLive()
 }
 
 // ---- state ----
+#define TF_ANCH_HIST (1800) // anchored: longest transition (frames), the size of the front history
 static struct {
     bool active;
     bool live;
     int style, frame, frames;
     int xs0;     // camera X at the swap (wind detach times are anchored to the world from here)
     int ys0;     // camera Y at the swap
-    int ax0, ay0; // anchored: camera of the first transition frame (the new period's first picture; the load can move the camera)
+    // anchored (#46): a flip front fixed in the world. Coordinates along Sonic's travel: g = adir * world x, so the new period is at
+    // larger g (in front of him) and the old one at smaller g (behind him). The front g only ever decreases (the old side shrinks).
+    int adir;     // +1 = he was moving / facing right at the swap, -1 = left
+    int acap;     // safety cap: the transition never lasts longer than this (frames)
+    int adis;     // the cap's dissolve starts here: every old tile left flips out by acap
+    int akick;    // frames of the initial push into the screen
+    bool adone;   // no old tile and no flash on screen: ends at the next frame
+    float aband;  // width of the band of tiles in mid-flip (px)
     int width;   // warpstrip: strip width (px)
     bool gInit, anyFly;
     int ripDir;  // rip and wind styles: +1 = the tear travels left to right on screen, -1 = right to left
@@ -563,6 +571,27 @@ void TF_TransBegin()
         }
         tr.ripDir = dir;
     }
+    if (style == TF_TRANS_ANCHORED) {
+        // #46: Sonic's direction of travel (his X velocity, or his facing when almost still); the new period comes in from that side
+        const Player &pl = playerList[0];
+        int d = 1;
+        if (pl.XVelocity > 0x10000)
+            d = 1;
+        else if (pl.XVelocity < -0x10000)
+            d = -1;
+        else if (pl.boundEntity)
+            d = (pl.boundEntity->direction & FLIP_X) ? -1 : 1;
+        tr.adir  = d;
+        int f    = tr.frames; // 40 / 80 / 120 at normal / slow / slower
+        tr.acap  = 180 + f * 3 / 2; // 4 / 5 / 6 s
+        if (tr.acap > TF_ANCH_HIST)
+            tr.acap = TF_ANCH_HIST;
+        tr.adis  = tr.acap - 30;
+        tr.akick = f / 2 < 8 ? 8 : f / 2;
+        tr.aband = 48.0f;
+        tr.adone = false;
+        tr.frames = tr.acap; // the length now depends on how far he runs: this is only the upper bound
+    }
     tr.xs0           = xScrollOffset;
     tr.ys0           = yScrollOffset;
     tr.x0            = playerList[0].XPos >> 16;
@@ -615,7 +644,13 @@ void TF_TransBegin()
         tr.active  = true;
     }
     printf("TF: transition start style=%s %s frames=%d begin=%.3f ms%s\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen", tr.frames,
-           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : tr.style == TF_TRANS_SWEEP ? (tr.ripDir > 0 ? " sweep=ltr" : " sweep=rtl") : tr.style == TF_TRANS_WARPSTRIP ? (tr.ripDir > 0 ? " warpstrip=ltr" : " warpstrip=rtl") : "");
+           NowMs() - t0, tr.style == TF_TRANS_RIP ? (tr.ripDir > 0 ? " rip=ltr" : " rip=rtl") : tr.style == TF_TRANS_WIND ? (tr.ripDir > 0 ? " wind=ltr" : " wind=rtl") : tr.style == TF_TRANS_SWEEP ? (tr.ripDir > 0 ? " sweep=ltr" : " sweep=rtl") : tr.style == TF_TRANS_WARPSTRIP ? (tr.ripDir > 0 ? " warpstrip=ltr" : " warpstrip=rtl") : tr.style == TF_TRANS_ANCHORED ? (tr.adir > 0 ? " anchored=right" : " anchored=left") : "");
+    if (tr.active && tr.style == TF_TRANS_WARPSTRIP) {
+        // #47: the start of the vanilla time-warp sound, as long as the strip takes (0.5-1 s), the last 60% fading out
+        int ms = tr.frames * 1000 / 60;
+        ms     = ms < 500 ? 500 : ms > 1000 ? 1000 : ms;
+        TF_WarpSoundPlay(ms, ms * 3 / 5);
+    }
 }
 
 // ---- wind: detached tiles in flight ----
@@ -668,6 +703,104 @@ static inline float VNoise(float t, unsigned seed)
 
 static inline float Smooth(float x) { return x <= 0 ? 0 : (x >= 1 ? 1 : x * x * (3 - 2 * x)); }
 
+// anchored (#46): the two fronts per frame (non-increasing front g, and the rear edge negated so it is non-increasing too)
+static float tfAnchG[TF_ANCH_HIST + 1], tfAnchNA[TF_ANCH_HIST + 1];
+static float tfAnchG0, tfAnchA0;
+// first index in h[0..n) (non-increasing) with h[i] <= v, or n
+static inline int FirstLE(const float *h, int n, float v)
+{
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int m = (lo + hi) >> 1;
+        if (h[m] <= v)
+            hi = m;
+        else
+            lo = m + 1;
+    }
+    return lo;
+}
+
+// #46 anchored: tiles start flipping at the screen edge Sonic is moving towards and the flip front stays in the world, so he leaves it
+// behind. g = adir * world x (the new period is at larger g). Old = between the rear edge A and the front G, where every tile has
+// its own jittered threshold inside a band of aband px (plus a slow per-row wave), so the boundary is always a ragged band of tiles
+// flipping one by one, never a line. Per frame:
+//   G = G0 - kick - creep: G0 is the leading screen edge of the first transition frame; the kick pushes the band about 30% into the
+//       screen over akick frames (so a standing Sonic sees it start), then it creeps on slowly, accelerating, and has crossed the
+//       whole screen of the swap by adis. Running forward faster than that, the front simply scrolls off behind him.
+//   A = the rear edge: just behind the screen of the swap. Terrain behind it was never shown as the old period, so when he turns
+//       round, what scrolls in there is the new period; while that edge is on screen it creeps forward too.
+//   From adis on, every old tile still left flips out in a hashed order (the safety cap: never longer than acap frames).
+// A tile's flash runs from the frame its threshold was crossed (found by binary search in the front history), as in tiles.
+// The transition ends as soon as there is no old tile and no flash left on screen.
+static void TF_BuildAnchored(int &nOld, int &nFx)
+{
+    const int W = GFX_LINESIZE, H = SCREEN_YSIZE, S = SCREEN_XSIZE, xs = xScrollOffset, ys = yScrollOffset, t = tr.frame, dir = tr.adir;
+    const float B = tr.aband, R = 20.0f, K = 0.30f * S;
+    const int Lf = 10; // flash frames
+    const int Tg = dir > 0 ? xs : -(xs + S); // the screen's trailing edge in g (the screen covers Tg .. Tg + S)
+    if (t == 0) {
+        tfAnchG0 = (float)(Tg + S);
+        tfAnchA0 = (float)Tg - (B + R);
+    }
+    float k  = t >= tr.akick ? 1.0f : (float)t / tr.akick;
+    float x  = t >= tr.adis ? 1.0f : (float)t / tr.adis;
+    float G  = tfAnchG0 - K * (1 - (1 - k) * (1 - k)) - (S + B + R + 16 - K) * powf(x, 2.2f);
+    float A  = t ? -tfAnchNA[t - 1] : tfAnchA0;
+    if (t && (float)Tg < A + B + R)
+        A += 1.5f; // the rear band is on screen (he turned round): it creeps forward
+    if (t && G > tfAnchG[t - 1])
+        G = tfAnchG[t - 1];
+    tfAnchG[t]  = G;
+    tfAnchNA[t] = -A;
+    const int n = t + 1;
+    int tx0 = xs >> 4, ty0 = ys >> 4, tx1 = (xs + W - 1) >> 4, ty1 = (ys + H - 1) >> 4;
+    for (int ty = ty0; ty <= ty1; ++ty) {
+        int y0 = (ty << 4) - ys, y1 = y0 + 16;
+        if (y0 < 0) y0 = 0;
+        if (y1 > H) y1 = H;
+        float w1 = R * VNoise(ty * 0.35f, 61), w2 = R * VNoise(ty * 0.35f, 62); // slow wave down the rows
+        for (int tx = tx0; tx <= tx1; ++tx) {
+            int x0 = (tx << 4) - xs, x1 = x0 + 16;
+            if (x0 < 0) x0 = 0;
+            if (x1 > W) x1 = W;
+            float gc   = (float)(dir * ((tx << 4) + 8));
+            float thr1 = B * Hash01(tx, ty, 77) + w1, thr2 = B * Hash01(tx, ty, 78) + w2;
+            // the frame each condition stopped holding (n = still holds)
+            int f1 = FirstLE(tfAnchG, n, gc + thr1);       // front passed: G - gc <= thr1
+            int f2 = FirstLE(tfAnchNA, n, -(gc - thr2));   // rear edge passed: gc - A <= thr2
+            int f3 = tr.adis + (int)(Hash01(tx, ty, 91) * (tr.acap - tr.adis - Lf - 1)); // the cap's dissolve
+            int ff = f1 < f2 ? f1 : f2;
+            if (f3 < ff)
+                ff = f3;
+            ushort m = ff <= t ? 0 : 0xFFFF;
+            byte fx  = 0;
+            if (!m) {
+                // flash after the flip; at frame 0 only the tiles that start the band (on the leading edge), not the terrain beyond it
+                bool flipped = ff > 0 || (f1 == 0 && tfAnchG0 - gc >= 0 && gc - tfAnchA0 > thr2);
+                int age      = t - ff;
+                if (flipped && age < Lf) {
+                    float a = (float)age / Lf;
+                    fx      = (byte)(200 * (1 - a) * (1 - a));
+                }
+            }
+            if (m) nOld++;
+            if (fx) nFx++;
+            for (int y = y0; y < y1; ++y) {
+                ushort *mr = &tfMask[y * W];
+                byte *fr   = &tfFx[y * W];
+                for (int xx = x0; xx < x1; ++xx) {
+                    mr[xx]  = m;
+                    int bx = (xx + xs) & 15, by = (y + ys) & 15;
+                    bool border = bx == 0 || by == 0 || bx == 15 || by == 15;
+                    fr[xx] = !fx ? 0 : border ? (byte)(fx + 55 > 255 ? 255 : fx + 55) : (byte)(fx >> 1);
+                }
+            }
+        }
+    }
+    if (t > 0 && !nOld && !nFx)
+        tr.adone = true;
+}
+
 static void TF_BuildMask()
 {
     const int W = GFX_LINESIZE, H = SCREEN_YSIZE, xs = xScrollOffset, ys = yScrollOffset;
@@ -685,21 +818,14 @@ static void TF_BuildMask()
 
     switch (tr.style) {
         default:
+        case TF_TRANS_ANCHORED: TF_BuildAnchored(nOld, nFx); break;
+
         case TF_TRANS_SWEEP:
-        case TF_TRANS_ANCHORED:
         case TF_TRANS_TILES: {
             // 16x16 world tiles flip in a hashed order, biased towards Sonic; a flipped tile flashes for a few frames.
             // sweep: the same flip, but ordered by a horizontal sweep in tr.ripDir (world-anchored from the camera at the swap,
             // so scrolling never flips a tile back) with per-tile jitter and a gentle wave down the rows
-            // anchored (#43): the same flip as tiles, but the whole pattern belongs to the map: its origin is Sonic's world position
-            // at the swap (it does not follow him), and only the world area that was on screen at the swap takes part. Everything
-            // the camera reveals after the swap is the new period already, so while he runs the flipping region scrolls away with
-            // the level and gets left behind. The grid is the 16 px map tile grid (world tile tx covers world x 16*tx..16*tx+15;
-            // on screen it starts at 16*tx - xScrollOffset, so the camera's sub-tile offset is part of it). Standing still
-            // (camera unmoved) it is exactly tiles.
             float pe = p * 1.02f;
-            // the screen of the first transition frame, in the world (taken after the load: a swap can move the camera)
-            const int ox0 = tr.ax0, ox1 = tr.ax0 + SCREEN_XSIZE, oy0 = tr.ay0, oy1 = tr.ay0 + H;
             int tx0 = xs >> 4, ty0 = ys >> 4, tx1 = (xs + W - 1) >> 4, ty1 = (ys + H - 1) >> 4;
             for (int ty = ty0; ty <= ty1; ++ty) {
                 int y0 = (ty << 4) - ys, y1 = y0 + 16;
@@ -717,17 +843,6 @@ static void TF_BuildMask()
                         f       = f < 0 ? 0 : (f > 1 ? 1 : f);
                         thr     = 0.68f * f + 0.20f * Hash01(tx, ty, 77) + 0.04f * sinf(ty * 0.55f);
                         if (thr < 0) thr = 0;
-                    }
-                    else if (tr.style == TF_TRANS_ANCHORED) {
-                        int wx = tx << 4, wy = ty << 4;
-                        if (wx + 16 <= ox0 || wx >= ox1 || wy + 16 <= oy0 || wy >= oy1)
-                            thr = -1.0f; // revealed after the swap: new period, no flash
-                        else {
-                            float ddx = (float)(wx + 8 - tr.x0), ddy = (float)(wy + 8 - tr.y0);
-                            float d   = sqrtf(ddx * ddx + ddy * ddy) * invR;
-                            if (d > 1) d = 1;
-                            thr = 0.42f * Hash01(tx, ty, 77) + 0.58f * d;
-                        }
                     }
                     else {
                         float d = sqrtf(SegDist2(sg, (float)((tx << 4) + 8 - xs), (float)((ty << 4) + 8 - ys))) * invR;
@@ -1053,19 +1168,18 @@ void TF_TransFrameBegin()
         TF_TransCancel();
         return;
     }
-    if (tr.frame >= tr.frames) {
-        printf("TF: transition end style=%s %s frames=%d cost avg=%.3f max=%.3f ms/frame\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen",
-               tr.frames, tr.costFrames ? tr.ms / tr.costFrames : 0.0, tr.msMax);
+    if (tr.frame >= tr.frames || (tr.style == TF_TRANS_ANCHORED && tr.adone)) {
+        char extra[0x60] = "";
+        if (tr.style == TF_TRANS_ANCHORED)
+            snprintf(extra, sizeof(extra), " (%s, cap %d)", tr.adone ? "left behind" : "cap reached", tr.acap);
+        printf("TF: transition end style=%s %s frames=%d%s cost avg=%.3f max=%.3f ms/frame\n", TF_TransStyleName(tr.style), tr.live ? "live" : "frozen",
+               tr.frame, extra, tr.costFrames ? tr.ms / tr.costFrames : 0.0, tr.msMax);
         tr.active = false;
         tfDraw    = &tfLiveSet;
         return;
     }
     double t0 = NowMs();
     gLastX = gLastY = -1;
-    if (tr.frame == 0) {
-        tr.ax0 = xScrollOffset;
-        tr.ay0 = yScrollOffset;
-    }
     TF_BuildMask();
     for (int s = 0; s < 4; ++s) tr.ghostDrawn[s] = false;
     tr.gInit = false;

@@ -1,0 +1,6 @@
+# #46 anchored: standing still at the swap facing right (as r11a_trans_still: swap at 1130), then from 1250 runs LEFT (into the old side)
+200 right down
+1000 right up
+1130 F2 down
+1131 F2 up
+1250 left down

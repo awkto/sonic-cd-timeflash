@@ -1,0 +1,6 @@
+# #46 anchored: run right, F2 (Present -> Past) at 860 while running, turn round at 880 and run left (back into the old period's side)
+200 right down
+860 F2 down
+861 F2 up
+880 right up
+880 left down
