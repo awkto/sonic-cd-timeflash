@@ -1,0 +1,13 @@
+# #54: hold right into a wall, then time travel while pushing: Sonic must stay where he is (not climb the wall).
+# R41A (STAGE_POS=20): grounded against the pit's right wall at x 854 from ~frame 550. One swap per 100 frames: Past, Present, Good Future, Bad Future, Present.
+200 right down
+1000 F2 down
+1001 F2 up
+1100 F1 down
+1101 F1 up
+1200 F3 down
+1201 F3 up
+1300 F4 down
+1301 F4 up
+1400 F1 down
+1401 F1 up

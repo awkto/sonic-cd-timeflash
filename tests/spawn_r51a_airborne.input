@@ -1,0 +1,15 @@
+# R51A (STAGE_POS=30): hold right, Past/Present swap every 100 frames (Present->Past at 300, 500, 700). At frame 700 Sonic pushes
+# a wall at 2294,860 and R51B has a low ceiling through his head there: the spawn fix must move him (airborne, below).
+200 right down
+300 F2 down
+301 F2 up
+400 F1 down
+401 F1 up
+500 F2 down
+501 F2 up
+600 F1 down
+601 F1 up
+700 F2 down
+701 F2 up
+800 F1 down
+801 F1 up
