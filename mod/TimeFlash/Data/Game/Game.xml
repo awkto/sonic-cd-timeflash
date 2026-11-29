@@ -68,5 +68,6 @@
     <!-- #32: 1 = jump / Start skips the act end (engine SkipActEnd, pushed on every load and live); Skipping = a skip is running -->
     <variable name="TimeFlash.SkipEnd" value="1" />
     <variable name="TimeFlash.Skipping" value="0" />
+    <variable name="TimeFlash.SkipOpen" value="0" />
   </variables>
 </game>

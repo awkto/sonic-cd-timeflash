@@ -31,7 +31,7 @@ public class SettingsActivity extends Activity {
             + "Free: X / Y / B go to that period; B in a Future switches Good <-> Bad.\n"
             + "Rings: X one period back, B one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
             + "Modern: X / B arm a trip back / forward with a time post credit, then run; the same button cancels.\n"
-            + "Hold >> (top right; gamepad RT / R2) to fast-forward. End of an act: jump or Start skips to the next act.\n"
+            + "Hold >> (top right; gamepad RT / R2) to fast-forward. End of an act: Start skips to the next act.\n"
             + "Keyboard: arrows, Z/X/C jump, Enter start, A / S / D = X / Y / B, hold Tab = fast-forward.";
     private static final int REQ_PICK = 2;
 
@@ -185,7 +185,7 @@ public class SettingsActivity extends Activity {
         }
         seg(card, "Fast-forward", ffTitles, ffHints, ffSel, i -> Prefs.set(this, "ffSpeed", String.valueOf(Prefs.FF_SPEEDS[i])));
         // #32
-        ui.addRow(card, ui.switchRow("Skip act end", "Jump or Start at the sign post, capsule or results: bonuses added, next act at once",
+        ui.addRow(card, ui.switchRow("Skip act end", "Start at the sign post, capsule or results: bonuses added, next act at once",
                 Prefs.skipActEnd(this), on -> Prefs.set(this, "skipActEnd", on ? "true" : "false")));
         ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next Play."));
     }

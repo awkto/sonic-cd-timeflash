@@ -80,7 +80,7 @@
 
 
 sub ObjectMain
-	// TimeFlash #32 (SkipActEnd): jump / Start during the slide-in, the jingle wait, the tally or the final wait (or a skip
+	// TimeFlash #32 (SkipActEnd): Start (#48) during the slide-in, the jingle wait, the tally or the final wait (or a skip
 	// started by the sign post / capsule, TimeFlash.Skipping) adds both bonuses at once (the same total the tally adds, 100 at a
 	// time; StageSetup gives the 1-ups for it over the next frames, as during a tally) and goes straight to a short fade out.
 	// Everything the fade out does (Good Future count, next act, special stage, save) is unchanged.

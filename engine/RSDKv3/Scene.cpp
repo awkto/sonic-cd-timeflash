@@ -275,7 +275,7 @@ void ProcessStage(void)
             lastYSize = -1;
             CheckKeyDown(&keyDown, 0xFF);
             CheckKeyPress(&keyPress, 0xFF);
-            if (pauseEnabled && keyPress.start) {
+            if (pauseEnabled && keyPress.start && !TF_SkipOwnsStart()) {
                 stageMode = STAGEMODE_PAUSED;
                 PauseSound();
             }

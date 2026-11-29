@@ -296,6 +296,7 @@ void TF_FastInitSettings();      // env overrides, after settings.ini
 int TF_FastSteps();              // once per displayed frame, after ProcessEvents: engine steps to run (1 = normal)
 void TF_FastFrameEnd(int steps); // after the steps, before FlipScreen: the >> marker
 void TF_SetFastSpeed(int speed); // live (Android settings, web)
+bool TF_SkipOwnsStart();        // #48: Start is the act-end skip right now (no pause)
 void TF_SetSkipActEnd(int on);   // live
 void TF_FastPushGlobals();       // from TF_PushGlobals: TimeFlash.SkipEnd
 void TF_FastPoll();              // once per frame: Android / web requests
