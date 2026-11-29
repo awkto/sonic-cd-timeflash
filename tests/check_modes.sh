@@ -226,7 +226,10 @@ for st in tiles anchored sweep wind rip warpstrip radial dither blinds; do
   for sp in slow slower; do
     want=$([ $sp = slow ] && echo 80 || echo 120)
     T=shots/md_ts_${st}_$sp; RSDK_TF_GAMEMODE=free RSDK_TRANS_STYLE=$st RSDK_TRANS_SPEED=$sp play $T 440 tests/md_tspeed.input
-    e=$(grep -c "transition end style=$st .*frames=$want " $T/run.log); c=$(grep -c "transition cancelled" $T/run.log)
+    endre="transition end style=$st .*frames=$want "
+    # #46: anchored lasts until Sonic has left the old period behind; TransitionSpeed scales its safety cap (300 / 360 frames)
+    [ $st = anchored ] && { want="<= $([ $sp = slow ] && echo 300 || echo 360)"; endre="transition end style=anchored .*frames=[0-9]+ \((left behind|cap reached), cap $([ $sp = slow ] && echo 300 || echo 360)\)"; }
+    e=$(grep -Ec "$endre" $T/run.log); c=$(grep -c "transition cancelled" $T/run.log)
     same=$([ "$(awk 'NR>1 {print $1,$3,$7,$8,$11,$17}' $T/trace.txt | md5sum)" = "$(awk 'NR>1 {print $1,$3,$7,$8,$11,$17}' $T0/trace.txt | md5sum)" ] && echo y || echo n)
     [ "$e" = 1 ] && [ "$c" = 0 ] && [ $same = y ] && ok "$st $sp: $want frames, ended cleanly, gameplay trace identical to normal speed" || bad "$st $sp: end=$e cancelled=$c same=$same"
   done

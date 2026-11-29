@@ -70,6 +70,7 @@ static struct {
     long long done, total;
 } tfXf = { false, false, false, 0, 0, 0 };
 static bool tfSfxMute = false;
+static bool tfSfxMuteKeepWarp = false; // RSDK_SFX_MUTE=2: mute the game's sound effects but keep the warpstrip slice (#47 test aid)
 static float tfGainA = 1.0f, tfGainB = 1.0f; // gain ramp applied to the active stream for the current mix chunk
 static struct { // what the last LoadMusic did (for the swap log line)
     double seekedSec, seekMs, loadMs, newSec;
@@ -102,6 +103,7 @@ void TF_MusicInitSettings()
         tfMusicFadeMs = 5000;
     e = getenv("RSDK_SFX_MUTE"); // test aid: 1 = mix no sound effects, so an audio dump contains only music
     tfSfxMute = e && atoi(e);
+    tfSfxMuteKeepWarp = e && atoi(e) == 2;
     if (tfSwapOn)
         printf("TF: music sync: %s (fade %d ms)\n", mode == TF_MUSIC_RESTART ? "restart" : mode == TF_MUSIC_SEEK ? "seek" : "crossfade", tfMusicFadeMs);
 }
@@ -204,8 +206,131 @@ void TF_MusicStageLoad()
     tfResume.valid = false;
 }
 
+// ---- warpstrip sound (#47) ----
+// The warpstrip transition plays the start of the vanilla time-warp sound effect (the global SFX the Time Warp object plays,
+// Scripts/Global/TimeWarp.txt: PlaySfx(SFX_G_TIMEWARP)), which the engine has already loaded from the player's Data.rsdk with the
+// other global sounds. Only a short slice is used (full volume, then a fade to silence) and it is mixed on its own voice, so it
+// takes none of the game's four SFX channels and never touches the music (the stage track keeps playing, the swap's music sync
+// works as usual). The slice is copied out of the loaded sound once per play; nothing is written anywhere.
+bool tfWarpSoundCfg = true;
+static struct {
+    Sint16 *buf; // the slice (interleaved, device format)
+    size_t pos, end, fadeStart;
+    bool on;
+} tfWarpSnd = { NULL, 0, 0, 0, false };
+static SDL_atomic_t tfWarpSndDone; // set by the callback when the slice ran out
+static int tfWarpSndId = -2;       // -2 = not looked up yet, -1 = not in the game data
+static double tfWarpSndMs = 0;
+
+static int TF_WarpSoundFind()
+{
+    if (tfWarpSndId != -2 && (tfWarpSndId < 0 || sfxList[tfWarpSndId].loaded))
+        return tfWarpSndId;
+    tfWarpSndId = -1;
+    for (int i = 0; i < globalSFXCount && i < SFX_COUNT; ++i) {
+        if (!sfxList[i].loaded || !sfxList[i].buffer)
+            continue;
+        char low[0x40];
+        int n = 0;
+        for (; sfxList[i].name[n] && n < 0x3F; ++n) low[n] = (char)tolower((unsigned char)sfxList[i].name[n]);
+        low[n] = 0;
+        if (strstr(low, "timewarp")) {
+            tfWarpSndId = i;
+            break;
+        }
+    }
+    return tfWarpSndId;
+}
+
+bool TF_WarpSoundPlay(int ms, int fadeMs)
+{
+#if RETRO_USING_SDL1 || RETRO_USING_SDL2
+    bool want     = tfWarpSoundCfg;
+    const char *e = getenv("RSDK_WARPSTRIP_SOUND");
+    if (e && *e)
+        want = atoi(e) != 0;
+    if (!want || !audioEnabled || !audioDeviceFormat.freq)
+        return false;
+    int id = TF_WarpSoundFind();
+    if (id < 0) {
+        static bool said = false;
+        if (!said)
+            printf("TF: warpstrip sound: no time-warp sound in the game data (no global SFX named *TimeWarp*), silent\n");
+        said = true;
+        return false;
+    }
+    const size_t ch = audioDeviceFormat.channels ? audioDeviceFormat.channels : 2;
+    size_t len      = (size_t)audioDeviceFormat.freq * ms / 1000 * ch;
+    if (len > sfxList[id].length)
+        len = sfxList[id].length;
+    size_t fade = (size_t)audioDeviceFormat.freq * fadeMs / 1000 * ch;
+    if (fade > len)
+        fade = len;
+    Sint16 *buf = (Sint16 *)malloc(len * sizeof(Sint16) + 1);
+    if (!buf)
+        return false;
+    memcpy(buf, sfxList[id].buffer, len * sizeof(Sint16));
+    Sint16 *old;
+    long long at;
+    {
+        AudioLock lock; // #29: scoped
+        old                 = tfWarpSnd.buf;
+        tfWarpSnd.buf       = buf;
+        tfWarpSnd.pos       = 0;
+        tfWarpSnd.end       = len;
+        tfWarpSnd.fadeStart = len - fade;
+        tfWarpSnd.on        = true;
+        SDL_AtomicSet(&tfWarpSndDone, 0);
+        at = tfDumpFrames;
+    }
+    free(old);
+    tfWarpSndMs = MusNowMs();
+    printf("TF: warpstrip sound: %s (global sfx %d, %d ms of it) slice %d ms, fade-out %d ms, music %s audio_frame=%lld\n", sfxList[id].name, id,
+           (int)(sfxList[id].length / ch * 1000 / audioDeviceFormat.freq), (int)(len / ch * 1000 / audioDeviceFormat.freq),
+           (int)(fade / ch * 1000 / audioDeviceFormat.freq),
+           musicStatus == MUSIC_PLAYING ? "playing" : musicStatus == MUSIC_PAUSED ? "paused" : musicStatus == MUSIC_STOPPED ? "stopped" : "loading", at);
+    return true;
+#else
+    (void)ms;
+    (void)fadeMs;
+    return false;
+#endif
+}
+
+#if RETRO_USING_SDL1 || RETRO_USING_SDL2
+// audio callback: mix the slice (sfx volume), full gain, then a quadratic fade to silence
+static void TF_WarpSoundMix(Sint32 *dst, size_t samples)
+{
+    if (!tfWarpSnd.on || !tfWarpSnd.buf)
+        return;
+    const bool mute = tfSfxMute && !tfSfxMuteKeepWarp;
+    const int vol   = sfxVolume > MAX_VOLUME ? MAX_VOLUME : sfxVolume;
+    const float fl  = (float)(tfWarpSnd.end - tfWarpSnd.fadeStart);
+    for (size_t i = 0; i < samples && tfWarpSnd.pos < tfWarpSnd.end; ++i, ++tfWarpSnd.pos) {
+        if (mute || !vol)
+            continue;
+        float g = vol * (0.85f / MAX_VOLUME); // a little under the game's own sounds
+        if (tfWarpSnd.pos >= tfWarpSnd.fadeStart && fl > 0) {
+            float a = (tfWarpSnd.pos - tfWarpSnd.fadeStart) / fl;
+            g *= (1 - a) * (1 - a);
+        }
+        dst[i] += (Sint32)(tfWarpSnd.buf[tfWarpSnd.pos] * g);
+    }
+    if (tfWarpSnd.pos >= tfWarpSnd.end) {
+        tfWarpSnd.on = false;
+        SDL_AtomicSet(&tfWarpSndDone, 1);
+    }
+}
+#endif
+
 void TF_MusicService()
 {
+    if (SDL_AtomicGet(&tfWarpSndDone)) {
+        SDL_AtomicSet(&tfWarpSndDone, 0);
+        printf("TF: warpstrip sound finished after %.0f ms, music %s (track %d)\n", MusNowMs() - tfWarpSndMs,
+               musicStatus == MUSIC_PLAYING ? "playing" : musicStatus == MUSIC_PAUSED ? "paused" : musicStatus == MUSIC_STOPPED ? "stopped" : "loading",
+               trackID);
+    }
     if (tfXf.finished) {
         LockAudioDevice();
         if (tfXf.finished) {
@@ -803,6 +928,10 @@ void ProcessAudioPlayback(void *userdata, Uint8 *stream, int len)
 #endif
             }
         }
+
+#if !RETRO_USE_ORIGINAL_CODE
+        TF_WarpSoundMix(mix_buffer, samples_to_do); // #47
+#endif
 
         // Clamp mixed samples back to 16-bit and write them to the output buffer
         for (size_t i = 0; i < sizeof(mix_buffer) / sizeof(*mix_buffer); ++i) {
