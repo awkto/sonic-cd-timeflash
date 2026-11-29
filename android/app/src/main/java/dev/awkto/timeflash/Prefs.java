@@ -42,7 +42,7 @@ public final class Prefs {
      * TransitionStyle value, written as is into settings.ini).
      */
     public static final String[] TRANSITIONS = { "tiles", "anchored", "sweep", "wind", "rip", "warpstrip", "radial", "dither", "blinds", "instant" };
-    public static final String DEFAULT_TRANSITION = "tiles";
+    public static final String DEFAULT_TRANSITION = "tiles,anchored,sweep"; // #50: a random one of the three
     public static final String[] TRANSITION_TITLES = {
         "Tiles", "Anchored tiles", "Sweep", "Wind", "Rip", "Warp strip", "Radial", "Dither", "Blinds", "Instant (hard cut)",
     };
@@ -201,6 +201,11 @@ public final class Prefs {
         if (!"1".equals(get(c, "styleDefault43", "0"))) {
             set(c, "styleDefault43", "1");
             if ("sweep".equals(get(c, "transition", DEFAULT_TRANSITION))) set(c, "transition", DEFAULT_TRANSITION);
+        }
+        // #50: the default is now the tiles / anchored / sweep pool; a stored "tiles" (the 0.3-0.6 default) moves to it once
+        if (!"1".equals(get(c, "styleDefault50", "0"))) {
+            set(c, "styleDefault50", "1");
+            if ("tiles".equals(get(c, "transition", DEFAULT_TRANSITION))) set(c, "transition", DEFAULT_TRANSITION);
         }
         return android.text.TextUtils.join(",", transitionList(get(c, "transition", DEFAULT_TRANSITION)));
     }

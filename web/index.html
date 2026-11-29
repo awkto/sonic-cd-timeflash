@@ -760,10 +760,12 @@
   // at every start, so it was stored without a choice): move it to tiles once; a choice made after that is kept.
   var curStyle = lsGet("tfStyle");
   if (lsGet("tfStyleDef43") !== "1") { lsSet("tfStyleDef43", "1"); if (curStyle === "sweep") { curStyle = "tiles"; lsSet("tfStyle", curStyle); } }
-  if (!parseChoice(curStyle).length) curStyle = "tiles";
+  // #50: the default is now a random one of tiles / anchored / sweep; a remembered "tiles" (the old default) moves to it once
+  if (lsGet("tfStyleDef50") !== "1") { lsSet("tfStyleDef50", "1"); if (!curStyle || curStyle === "tiles") { curStyle = "tiles,anchored,sweep"; lsSet("tfStyle", curStyle); } }
+  if (!parseChoice(curStyle).length) curStyle = "tiles,anchored,sweep";
   // the pool the button offers after the single styles (the last multi-style choice; all styles until there is one)
   var curPool = parseChoice(lsGet("tfPool"));
-  if (curPool.length < 2) curPool = parseChoice("random");
+  if (curPool.length < 2) curPool = parseChoice("tiles,anchored,sweep"); // #50: the default pool until another is chosen
   function noteChoice(v) {
     var l = parseChoice(v);
     curStyle = l.length > 1 ? l.join(",") : (l[0] || "tiles");

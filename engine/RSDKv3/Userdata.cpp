@@ -519,7 +519,7 @@ void InitUserdata()
         if (!ini.GetString("TimeFlash", "StartStage", tfStartStageCfg))
             StrCopy(tfStartStageCfg, "Title");
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
-            StrCopy(tfTransStyleCfg, "tiles"); // #43
+            StrCopy(tfTransStyleCfg, "tiles,anchored,sweep"); // #43, #50: a random one of tiles / anchored / sweep
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))
             tfTransFramesCfg = 40;
         if (!ini.GetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg))
