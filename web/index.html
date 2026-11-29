@@ -2,194 +2,511 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc429'/%3E%3Cpath d='M16 7v9l6 4' stroke='%230d0f1e' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f1e">
+<meta name="description" content="TimeFlash: instant time travel for Sonic CD, in your browser. Bring your own Data.rsdk; nothing is uploaded.">
 <title>Sonic CD TimeFlash</title>
 <style>
-  :root { --bg:#0b1020; --panel:#151c33; --ink:#e8ecf8; --mute:#93a0c4; --accent:#3b82f6; --line:#26304f; --bad:#f87171; }
-  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg:#eef1f8; --panel:#fff; --ink:#111827; --mute:#5b6786; --line:#d5dbea; } }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
-  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 20px; margin: 4px 0 12px; }
-  /* #34: the page sizes the stage and the canvas (tfLayout): the game keeps its pixel aspect, black bars around it, never stretched */
-  #stage { position:relative; background:#000; border:1px solid var(--line); border-radius:8px; overflow:hidden; aspect-ratio: 530 / 240; width:100%; }
-  #stage.sized { aspect-ratio:auto; }
-  canvas#canvas { display:block; width:100%; height:100%; image-rendering: pixelated; outline:none; }
-  #stage.sized canvas#canvas { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); }
+  /* palette shared with the Android app (Ui.java): deep night blue, Sonic CD gold, time-warp blue */
+  :root { color-scheme: dark;
+    --bg:#0d0f1e; --bg2:#11142a; --surface:#181b32; --surface-hi:#222646; --line:#30355c; --line-soft:#252a4a;
+    --ink:#f0f1fa; --dim:#969bbe; --faint:#6c7199; --accent:#ffc429; --accent-deep:#ff8c1a; --on-accent:#221600;
+    --blue:#4d8dff; --bad:#ff6b6b; --good:#6be29a; --rec:#ef4444;
+    --radius:14px; --radius-sm:10px; --gutter:16px;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font:15px/1.5 var(--font); overflow-x:hidden;
+         background-image: radial-gradient(1200px 500px at 50% -180px, rgba(77,141,255,.16), transparent 70%),
+                           radial-gradient(900px 400px at 85% 110%, rgba(255,196,41,.07), transparent 70%);
+         background-attachment: fixed; }
+  a { color:var(--blue); }
+  button, select, input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  .sr { position:absolute !important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  kbd { display:inline-block; min-width:1.7em; text-align:center; background:var(--bg2); border:1px solid var(--line); border-bottom-width:2px;
+        border-radius:5px; padding:0 5px; font:600 12px/1.6 var(--mono); color:var(--ink); }
+  code { font:12.5px var(--mono); background:var(--bg2); border:1px solid var(--line-soft); border-radius:4px; padding:0 4px; }
+
+  /* ---------- header ---------- */
+  .top { display:flex; align-items:center; gap:12px; padding:calc(10px + env(safe-area-inset-top)) var(--gutter) 10px; max-width:1440px; margin:0 auto; }
+  .brand { display:flex; flex-direction:column; line-height:1; text-decoration:none; user-select:none; }
+  .brand .k { font:700 10px/1 var(--font); letter-spacing:.5em; color:var(--blue); margin-left:2px; }
+  .brand .t { font:italic 800 24px/1.05 var(--font); letter-spacing:.01em;
+              background:linear-gradient(180deg,#ffec8c 0%,var(--accent) 50%,var(--accent-deep) 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .ver { font:600 11px/1 var(--font); color:var(--dim); border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:4px 8px; }
+  .top .grow { flex:1; }
+  .navlink { display:inline-flex; align-items:center; gap:6px; color:var(--dim); text-decoration:none; font-weight:600; font-size:14px;
+             padding:8px 12px; border-radius:var(--radius-sm); border:1px solid transparent; }
+  .navlink:hover { color:var(--ink); border-color:var(--line); background:var(--surface); }
+  .iconbtn { display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:var(--radius-sm);
+             background:var(--surface); border:1px solid var(--line); color:var(--ink); padding:0; }
+  .iconbtn:hover { border-color:var(--dim); }
+  svg.i { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+  main { max-width:1440px; margin:0 auto; padding:0 var(--gutter) 24px; }
+
+  /* ---------- front screen (first run / before Play) ---------- */
+  .front { display:flex; justify-content:center; padding:12px 0 8px; }
+  .card { background:linear-gradient(180deg, rgba(34,38,70,.55), rgba(24,27,50,.92)); border:1px solid var(--line); border-radius:22px;
+          box-shadow:0 24px 60px -24px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.04); }
+  .front-card { width:100%; max-width:560px; padding:28px 26px 22px; }
+  .hero { text-align:center; margin-bottom:22px; }
+  .hero .k { font:700 13px/1 var(--font); letter-spacing:.6em; color:var(--blue); margin-left:.6em; }
+  .hero .t { font:italic 900 clamp(40px, 11vw, 60px)/1 var(--font); letter-spacing:.01em; margin:6px 0 0;
+             background:linear-gradient(180deg,#ffec8c 0%,var(--accent) 52%,var(--accent-deep) 100%); -webkit-background-clip:text; background-clip:text; color:transparent;
+             filter:drop-shadow(0 6px 18px rgba(255,140,26,.25)); }
+  .hero .speed { height:3px; width:min(240px,60%); margin:10px auto 0; border-radius:2px;
+                 background:linear-gradient(90deg, transparent, var(--blue), var(--accent), transparent); }
+  .hero p { margin:10px 0 0; color:var(--dim); }
+  #loading { text-align:center; padding:8px 0 4px; }
+  #status { color:var(--dim); min-height:1.5em; font-size:14px; }
+  progress { -webkit-appearance:none; appearance:none; width:100%; height:6px; border:0; border-radius:3px; background:var(--bg2); overflow:hidden; margin-top:10px; }
+  progress::-webkit-progress-bar { background:var(--bg2); }
+  progress::-webkit-progress-value { background:linear-gradient(90deg,var(--blue),var(--accent)); border-radius:3px; }
+  progress::-moz-progress-bar { background:linear-gradient(90deg,var(--blue),var(--accent)); }
+  #err { color:var(--bad); white-space:pre-wrap; font-size:14px; }
+  #err:empty { display:none; }
+  #err:not(:empty) { margin-top:14px; padding:10px 12px; border:1px solid rgba(255,107,107,.4); background:rgba(255,107,107,.08); border-radius:var(--radius-sm); }
+
+  .drop { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; padding:26px 18px 22px;
+          border:2px dashed var(--line); border-radius:18px; background:rgba(13,15,30,.45); transition:border-color .15s, background .15s; }
+  body.dragging .drop { border-color:var(--accent); background:rgba(255,196,41,.07); }
+  .drop .disk { width:56px; height:56px; border-radius:16px; display:grid; place-items:center; color:var(--accent);
+                background:rgba(255,196,41,.1); border:1px solid rgba(255,196,41,.3); }
+  .drop .disk svg.i { width:28px; height:28px; }
+  .drop h2 { margin:4px 0 0; font-size:22px; letter-spacing:-.01em; }
+  .drop p { margin:0; color:var(--dim); max-width:420px; }
+  .drop .or { font-size:13px; color:var(--faint); }
+  .facts { list-style:none; margin:16px 0 0; padding:0; display:grid; gap:8px; font-size:14px; color:var(--dim); }
+  .facts li { display:flex; gap:10px; align-items:flex-start; }
+  .facts svg.i { width:18px; height:18px; margin-top:2px; color:var(--good); }
+  details.where { margin-top:14px; font-size:14px; color:var(--dim); border-top:1px solid var(--line-soft); padding-top:12px; }
+  details.where summary { cursor:pointer; color:var(--ink); font-weight:600; }
+  details.where p { margin:8px 0 0; }
+
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:12px; padding:12px 22px; font-weight:700;
+         background:linear-gradient(180deg,#ffd45a,var(--accent) 45%,#f5a623); color:var(--on-accent); box-shadow:0 8px 24px -10px rgba(255,170,30,.6); }
+  .btn:hover { filter:brightness(1.05); }
+  .btn:active { transform:translateY(1px); }
+  .btn.big { width:100%; min-height:60px; font-size:20px; letter-spacing:.08em; border-radius:16px; }
+  .btn.ghost { background:var(--surface); color:var(--ink); border:1px solid var(--line); box-shadow:none; font-weight:600; }
+  .btn.ghost:hover { border-color:var(--dim); }
+  .btn.danger { background:transparent; color:var(--bad); border:1px solid rgba(255,107,107,.45); box-shadow:none; font-weight:600; }
+  .linkbtn { background:none; border:0; padding:4px 2px; color:var(--dim); text-decoration:underline; text-underline-offset:3px; font-size:13px; }
+  .linkbtn:hover { color:var(--ink); }
+
+  .label { font:700 11px/1 var(--font); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; }
+  .modes { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .modes button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:12px 6px; border-radius:12px; background:var(--surface);
+                  border:1px solid var(--line); color:var(--ink); font-weight:700; font-size:15px; transition:border-color .15s, background .15s; }
+  .modes button small { font-weight:500; font-size:12px; color:var(--dim); }
+  .modes button:hover { border-color:var(--dim); }
+  .modes button[aria-pressed="true"] { border-color:var(--accent); background:linear-gradient(180deg, rgba(255,196,41,.16), rgba(255,196,41,.05)); }
+  .modes button[aria-pressed="true"] small { color:var(--accent); }
+  .modehint { text-align:center; color:var(--dim); font-size:14px; margin:10px 0 0; min-height:1.5em; }
+  .picks { margin-top:18px; border:1px solid var(--line); border-radius:var(--radius); background:rgba(13,15,30,.35); }
+  .pickrow { display:flex; align-items:center; gap:12px; padding:10px 14px; min-height:54px; }
+  .pickrow + .pickrow { border-top:1px solid var(--line-soft); }
+  .pickrow > span { flex:none; font-weight:600; width:92px; }
+  .pickrow .val { flex:1; min-width:0; }
+  .rowbtn { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; background:none; border:0; padding:6px 0; color:var(--ink); text-align:right; }
+  .rowbtn b { font-weight:600; flex:1; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rowbtn svg.i { color:var(--dim); width:18px; height:18px; }
+  select { -webkit-appearance:none; appearance:none; width:100%; max-width:100%; background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23969bbe' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px;
+           border:1px solid var(--line); border-radius:var(--radius-sm); padding:9px 34px 9px 12px; min-height:42px; }
+  select:hover { border-color:var(--dim); }
+  select option { background:var(--surface); color:var(--ink); }
+  .playwrap { margin-top:20px; }
+  .frontfoot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 14px; margin-top:14px; font-size:13px; color:var(--faint); }
+  .frontfoot .keys { color:var(--dim); }
+
+  /* ---------- the game ---------- */
+  #gamewrap { display:flex; justify-content:center; }
+  /* #34: the page sizes the stage and the canvas (layout()): the game keeps its pixel aspect, never stretched */
+  #stage { position:relative; background:#000; border-radius:12px; overflow:hidden; max-width:100%;
+           box-shadow:0 0 0 1px var(--line), 0 30px 80px -30px rgba(77,141,255,.35), 0 20px 50px -20px rgba(0,0,0,.8); }
+  canvas#canvas { display:block; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); image-rendering:pixelated; outline:none; }
   #stage.smooth canvas#canvas { image-rendering:auto; }
-  body.fitwin main { max-width:none; }
-  #rec { position:absolute; right:8px; bottom:6px; font:600 13px system-ui, sans-serif; color:#fff; background:rgba(180,0,0,.8); padding:2px 8px; border-radius:5px; pointer-events:none; }
-  #rec[hidden] { display:none; }
-  button.sec.recording { border-color:#ef4444; color:#ef4444; }
-  #overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
-             background:rgba(5,8,20,.88); text-align:center; padding:16px; color:#e8ecf8; }
-  #overlay[hidden] { display:none; }
-  button, .btn { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:10px 22px; font:inherit; font-weight:600; cursor:pointer; }
-  button.link { background:none; color:var(--mute); padding:2px; font-weight:400; text-decoration:underline; }
-  progress { width:min(420px,80%); height:10px; }
-  #status { color:var(--mute); min-height:1.4em; }
-  #err { color:var(--bad); white-space:pre-wrap; max-width:90%; }
-  #fps { position:absolute; right:8px; top:6px; font:12px monospace; color:#9f9; text-shadow:0 0 3px #000; display:none; }
-  .legend { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:12px; }
-  .legend section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
-  .legend h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 6px; }
-  kbd { background:var(--bg); border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 6px; font:12px monospace; }
-  .legend section { min-width:0; }
-  table { border-collapse:collapse; width:100%; table-layout:fixed; } td { padding:2px 0; overflow-wrap:anywhere; vertical-align:top; } td:first-child { white-space:nowrap; padding-right:12px; width:8.2em; } td[colspan] { white-space:normal; width:auto; }
-  small { color:var(--mute); }
-  #toast { position:absolute; left:50%; top:10px; transform:translateX(-50%); background:rgba(0,0,0,.7); color:#fff; font:13px sans-serif;
-           padding:4px 12px; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .3s; }
-  #toast.on { opacity:1; }
-  .bar2 { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; }
-  button.sec { background:var(--panel); color:var(--ink); border:1px solid var(--line); padding:7px 14px; font-weight:600; }
-  button.sec:hover { border-color:var(--accent); }
-  #startrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; }
-  #ffbtn { touch-action:none; user-select:none; -webkit-user-select:none; } #ffbtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  #startrow[hidden] { display:none; }
-  #trpool { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
-  #trpool label { display:inline-flex; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:14px;
-                  padding:3px 10px; font-size:13px; cursor:pointer; user-select:none; }
-  #trpool label.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 22%, var(--panel)); }
-  #trpool input { margin:0; accent-color:var(--accent); }
-  select { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; max-width:100%; }
+  #gamewrap:fullscreen { background:#000; align-items:center; width:100%; height:100%; }
+  #gamewrap:fullscreen #stage { border-radius:0; box-shadow:none; }
+  #fps { position:absolute; right:8px; top:6px; font:12px var(--mono); color:#9f9; text-shadow:0 0 3px #000; display:none; pointer-events:none; }
+  #rec { position:absolute; right:10px; bottom:8px; font:700 12px/1 var(--font); letter-spacing:.04em; color:#fff; background:rgba(200,0,0,.85);
+         padding:5px 9px; border-radius:6px; pointer-events:none; }
+  #toast { position:absolute; left:50%; top:12px; transform:translate(-50%,-4px); background:rgba(13,15,30,.86); color:#fff; font:600 13px var(--font);
+           padding:6px 14px; border-radius:999px; border:1px solid rgba(255,255,255,.12); pointer-events:none; opacity:0; transition:opacity .25s, transform .25s;
+           max-width:calc(100% - 24px); text-align:center; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:14px auto 0; max-width:100%; }
+  .tgroup { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .tb { display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:0 13px; border-radius:var(--radius-sm); background:var(--surface);
+        border:1px solid var(--line); color:var(--ink); font-weight:600; font-size:14px; white-space:nowrap; user-select:none; -webkit-user-select:none; }
+  .tb:hover { border-color:var(--dim); }
+  .tb .v { color:var(--accent); font-weight:700; }
+  .tb .lbl { color:var(--dim); font-weight:600; }
+  .tb.icon { width:42px; padding:0; justify-content:center; }
+  #ffbtn { touch-action:none; }
+  #ffbtn.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  #recbtn .dot { width:10px; height:10px; border-radius:50%; background:var(--rec); }
+  #recbtn.recording { border-color:var(--rec); color:#ffb4b4; }
+  #recbtn.recording .dot { border-radius:2px; animation:blink 1s infinite; }
+  @keyframes blink { 50% { opacity:.3; } }
+
+  /* ---------- help card ---------- */
+  details.help { margin:18px auto 0; max-width:1100px; border:1px solid var(--line); border-radius:var(--radius); background:rgba(24,27,50,.7); }
+  details.help > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:14px 16px; cursor:pointer; font-weight:700; }
+  details.help > summary::-webkit-details-marker { display:none; }
+  details.help > summary .sub { color:var(--dim); font-weight:500; font-size:13px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  details.help > summary svg.i { transition:transform .2s; color:var(--dim); }
+  details.help[open] > summary svg.i { transform:rotate(180deg); }
+  .helpgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px 22px; padding:0 16px 16px; }
+  .helpgrid h3 { font:700 11px/1 var(--font); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:10px 0 8px; }
+  .helpgrid dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:0; font-size:14px; }
+  .helpgrid dt { white-space:nowrap; }
+  .helpgrid dd { margin:0; color:var(--dim); min-width:0; overflow-wrap:anywhere; }
+  .helpgrid dd b { color:var(--ink); font-weight:600; }
+  .helpgrid p { margin:6px 0; font-size:13.5px; color:var(--dim); }
+
+  footer.credits { max-width:1100px; margin:22px auto 0; padding:16px var(--gutter) calc(16px + env(safe-area-inset-bottom)); text-align:center; font-size:12.5px; color:var(--faint); }
+  footer.credits p { margin:4px 0; }
+  footer.credits a { color:var(--dim); }
+
+  /* ---------- settings slide-over ---------- */
+  #scrim { position:fixed; inset:0; background:rgba(4,6,16,.55); backdrop-filter:blur(2px); opacity:0; pointer-events:none; transition:opacity .2s; z-index:40; }
+  #scrim.on { opacity:1; pointer-events:auto; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(440px, 100%); z-index:41; display:flex; flex-direction:column;
+            background:var(--bg); border-left:1px solid var(--line); box-shadow:-30px 0 60px -30px rgba(0,0,0,.8);
+            transform:translateX(102%); visibility:hidden; transition:transform .25s ease, visibility 0s linear .25s; }
+  .drawer.on { transform:none; visibility:visible; transition:transform .25s ease; }
+  .drawer > header { display:flex; align-items:center; gap:10px; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom:1px solid var(--line-soft); }
+  .drawer > header h2 { margin:0; font-size:19px; flex:1; }
+  .drawer .body { flex:1; overflow-y:auto; overscroll-behavior:contain; padding:6px 16px 20px; }
+  .drawer > .foot { padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line-soft); display:flex; align-items:center; gap:12px; }
+  .drawer > .foot small { flex:1; color:var(--dim); font-size:12.5px; }
+  .group { margin-top:16px; }
+  .group > h3 { display:flex; align-items:center; gap:8px; font:700 11px/1 var(--font); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 8px 2px; }
+  .group > h3 svg.i { width:15px; height:15px; color:var(--accent); }
+  .gcard { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); }
+  .row { padding:12px 14px; }
+  .row + .row { border-top:1px solid var(--line-soft); }
+  .row > .name { display:flex; align-items:baseline; justify-content:space-between; gap:10px; font-weight:600; margin-bottom:8px; }
+  .row > .name .cur { color:var(--dim); font-weight:500; font-size:13px; text-align:right; }
+  .hint { color:var(--dim); font-size:13px; margin:8px 0 0; }
+  .seg { display:flex; flex-wrap:wrap; gap:4px; padding:3px; background:var(--bg2); border:1px solid var(--line-soft); border-radius:11px; }
+  .seg button { flex:1 1 0; min-width:max-content; min-height:36px; padding:0 10px; border:0; border-radius:8px; background:transparent; color:var(--dim); font-weight:600; font-size:13.5px; }
+  .seg button:hover { color:var(--ink); }
+  .seg button[aria-pressed="true"] { background:var(--surface-hi); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line), 0 1px 0 rgba(255,255,255,.04); }
+  .seg button[aria-pressed="true"]::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent); margin-right:6px; vertical-align:2px; }
+  .switch { position:relative; display:flex; align-items:center; gap:12px; cursor:pointer; }
+  .switch .txt { flex:1; min-width:0; }
+  .switch .txt b { display:block; font-weight:600; }
+  .switch .txt small { display:block; color:var(--dim); font-size:13px; }
+  .switch input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+  .switch .track { flex:none; width:44px; height:26px; border-radius:13px; background:var(--bg2); border:1px solid var(--line); position:relative; transition:background .15s; }
+  .switch .track::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:var(--dim); transition:transform .15s, background .15s; }
+  .switch input:checked + .track { background:rgba(255,196,41,.25); border-color:var(--accent); }
+  .switch input:checked + .track::after { transform:translateX(18px); background:var(--accent); }
+  .switch input:focus-visible + .track { outline:2px solid var(--blue); outline-offset:2px; }
+  #trpool { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
+  #trpool label { position:relative; display:flex; align-items:center; gap:8px; padding:9px 10px; border-radius:10px; background:var(--bg2); border:1px solid var(--line-soft);
+                  font-size:13.5px; font-weight:600; color:var(--dim); cursor:pointer; user-select:none; min-width:0; }
+  #trpool label .box { flex:none; width:16px; height:16px; border-radius:4px; border:1.5px solid var(--line); display:grid; place-items:center; }
+  #trpool label.on { color:var(--ink); border-color:rgba(255,196,41,.55); background:linear-gradient(180deg, rgba(255,196,41,.12), rgba(255,196,41,.04)); }
+  #trpool label.on .box { background:var(--accent); border-color:var(--accent); }
+  #trpool label.on .box::after { content:""; width:8px; height:4px; border:2px solid var(--on-accent); border-top:0; border-right:0; transform:rotate(-45deg) translate(1px,-1px); }
+  #trpool input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+  #trpool label span.n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .datainfo { display:flex; align-items:center; gap:10px; }
+  .datainfo .disk { width:38px; height:38px; flex:none; border-radius:10px; display:grid; place-items:center; color:var(--accent); background:rgba(255,196,41,.1); }
+  .datainfo b { display:block; }
+  .datainfo small { color:var(--dim); font-size:13px; }
+  .btnrow { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .btnrow .btn { padding:9px 14px; font-size:14px; }
+  .about { font-size:13px; color:var(--dim); }
+  .about p { margin:0 0 8px; }
+
+  /* ---------- small screens ---------- */
+  @media (max-width: 720px) {
+    .tb .lbl, .tb .txt { display:none; }
+    .toolbar { justify-content:center; }
+    .navlink span { display:none; }
+  }
+  @media (max-width: 480px) {
+    .front-card { padding:22px 16px 18px; border-radius:18px; }
+    .modes { grid-template-columns:repeat(2, 1fr); }
+    .pickrow > span { width:74px; }
+    .brand .t { font-size:21px; }
+    #trpool { grid-template-columns:1fr 1fr; }
+    .hero p { font-size:14px; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></symbol>
+  <symbol id="i-ff" viewBox="0 0 24 24"><path d="M4 6v12l7-6-7-6zM13 6v12l7-6-7-6z" fill="currentColor"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8L7 4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3M15 12h.01M18 13h.01"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+  <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="Sonic CD TimeFlash"><span class="k">SONIC CD</span><span class="t">TIMEFLASH</span></a>
+  <span class="ver" id="ver" hidden></span>
+  <span class="grow"></span>
+  <a class="navlink" href="map.html" title="Browse every zone, act and time period without playing"><svg class="i"><use href="#i-map"/></svg><span>Level maps</span></a>
+  <button id="gearbtn" class="iconbtn" type="button" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
+</header>
+
 <main>
-  <h1>Sonic CD &mdash; TimeFlash <small>instant time travel (fan mod, runs the RSDKv3 decompilation in WebAssembly)</small></h1>
-  <div id="stage">
-    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
-    <div id="fps"></div>
-    <div id="rec" hidden>&#9679; REC 0:00</div>
-    <div id="toast"></div>
-    <div id="overlay">
-      <div id="status">Loading&hellip;</div>
-      <progress id="bar" value="0" max="100"></progress>
+  <!-- front screen: loading, first run (choose Data.rsdk), then mode / transition / start at and Play -->
+  <section id="overlay" class="front">
+    <div class="card front-card">
+      <div class="hero" id="hero">
+        <div class="k">SONIC CD</div>
+        <div class="t">TIMEFLASH</div>
+        <div class="speed"></div>
+        <p>Instant time travel for Sonic CD, right in your browser.</p>
+      </div>
+
+      <div id="loading">
+        <div id="status">Loading&hellip;</div>
+        <progress id="bar" value="0" max="100"></progress>
+      </div>
+
       <div id="pick" hidden>
-        <p>This page does not include the game. Pick the <b>Data.rsdk</b> from your own copy of Sonic CD (2011).<br>
-           <small>It stays in this browser (IndexedDB) and is never uploaded.</small></p>
-        <input id="file" type="file" accept=".rsdk,application/octet-stream" hidden>
-        <button id="pickbtn">Choose Data.rsdk&hellip;</button>
+        <div class="drop" id="drop">
+          <div class="disk"><svg class="i"><use href="#i-disk"/></svg></div>
+          <h2>Choose your Data.rsdk</h2>
+          <p>TimeFlash runs on the game data from <b>your own copy</b> of Sonic&nbsp;CD (2011). Pick the file once and you are set.</p>
+          <input id="file" type="file" accept=".rsdk,application/octet-stream" class="sr" tabindex="-1">
+          <button id="pickbtn" class="btn" type="button">Choose Data.rsdk&hellip;</button>
+          <div class="or">or drop the file anywhere on this page</div>
+        </div>
+        <ul class="facts">
+          <li><svg class="i"><use href="#i-check"/></svg><span><b style="color:var(--ink)">Nothing is uploaded.</b> The file stays in this browser (IndexedDB) and the game runs on your device.</span></li>
+          <li><svg class="i"><use href="#i-check"/></svg><span>Works with the 2011 remaster: Steam / PC, Android or iOS release.</span></li>
+          <li><svg class="i"><use href="#i-check"/></svg><span>Remembered for next time; &ldquo;Forget&rdquo; in Settings removes it.</span></li>
+        </ul>
+        <details class="where">
+          <summary>Where do I find it?</summary>
+          <p><b>Steam:</b> right-click Sonic CD &rarr; Manage &rarr; Browse local files; <code>Data.rsdk</code> is in that folder.<br>
+             <b>Android / iOS:</b> it is inside the app package (the <code>.apk</code> / <code>.ipa</code>, under <code>assets</code>); copy it out with a file manager or a zip tool.<br>
+             This page contains no game data and never downloads any.</p>
+        </details>
       </div>
+
       <div id="startrow" hidden>
-        <label>Start at <select id="startat"></select></label>
-        <label>Mode <select id="mode">
-          <option value="rings">Rings (10 rings, any time)</option>
-          <option value="free">Free (any time)</option>
-          <option value="modern">Modern (posts are credits)</option>
-          <option value="classic">Classic (time posts)</option>
-          <option value="debug">Debug (vanilla warp cutscene)</option>
-        </select></label>
-        <label title="1-4 jump to Present / Past / Good Future / Bad Future at any time"><input type="checkbox" id="debugkeys"> Debug keys 1&ndash;4</label>
-        <label title="Hold down + jump. Modern: tap jump to rev (Sonic 2). Classic: the Sega CD original">Spindash <select id="spindash">
-          <option value="0">Modern (Sonic 2)</option>
-          <option value="1">Classic (Sega CD)</option>
-        </select></label>
-        <label>Soundtrack <select id="ost">
-          <option value="jp">JP / EU</option>
-          <option value="us">US</option>
-        </select></label>
-        <label title="How long the time travel transition plays (any style)">Transition speed <select id="tspeed">
-          <option value="normal">Normal</option>
-          <option value="slow" selected>Slow</option>
-          <option value="slower">Slower</option>
-        </select></label>
-        <label title="Classic: the Sonic CD camera. Mania: jumps and small drops do not move the camera, it eases back after a landing">Camera <select id="camera">
-          <option value="classic" selected>Classic (CD)</option>
-          <option value="mania">Mania</option>
-        </select></label>
-        <label title="Hold Tab (or the Fast-forward button under the game) to run the game this many times as fast">Fast-forward <select id="ffspeed">
-          <option value="2">2x</option><option value="3">3x</option><option value="4" selected>4x</option><option value="6">6x</option>
-        </select></label>
-        <label title="Jump or Enter at the sign post, the capsule or the results: the bonuses are added at once and the next act starts"><input type="checkbox" id="skipend" checked> Skip act end</label>
-        <button id="play" hidden>Play</button>
+        <div class="label">Mode</div>
+        <div class="modes" id="modecards" role="group" aria-label="Play mode"></div>
+        <p class="modehint" id="modehint"></p>
+        <div class="picks">
+          <div class="pickrow"><span>Transition</span>
+            <div class="val"><button type="button" class="rowbtn" id="trrow"><b id="trrowv">Tiles</b><svg class="i"><use href="#i-right"/></svg></button></div></div>
+          <label class="pickrow"><span>Start at</span><div class="val"><select id="startat"></select></div></label>
+        </div>
+        <div class="playwrap"><button id="play" class="btn big" type="button" hidden><svg class="i"><use href="#i-play"/></svg>PLAY</button></div>
+        <div class="frontfoot">
+          <span class="keys"><kbd>Z</kbd> jump &middot; <kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future</span>
+          <button type="button" class="linkbtn" id="moreset">All settings</button>
+        </div>
       </div>
-      <button id="forget" class="link" hidden>Forget stored Data.rsdk</button>
-      <div id="err"></div>
+      <div id="err" role="alert"></div>
     </div>
-  </div>
+  </section>
 
-  <div class="bar2">
-    <button id="modebtn" class="sec" type="button" title="Next play mode (5)">Mode: rings &#9656;</button>
-    <button id="trbtn" class="sec" type="button" title="Next transition (9)">Transition: tiles &#9656;</button>
-    <button id="restart" class="sec" type="button" title="Restart from scratch at the stage chosen in Start at">Restart at level</button>
-    <button id="mapbtn" class="sec" type="button" title="Level map of the act you are in, all four time periods (M)">Map</button>
-    <button id="recbtn" class="sec" type="button" title="Record 60 fps video with sound, saved as a .webm file (R)">&#9679; Record</button>
-    <label title="Screen shape. The game is drawn wider or narrower (more or less of the level is visible); it is never stretched. Changes live">Aspect <select id="aspect">
-      <option value="320">4:3 (320&times;240)</option>
-      <option value="384">16:10 (384&times;240)</option>
-      <option value="424">16:9 (424&times;240)</option>
-      <option value="530">Wide 2.2:1 (530&times;240)</option>
-      <option value="560">21:9 (560&times;240)</option>
-      <option value="fit">Fit window</option>
-    </select></label>
-    <label title="Sharp: fill the space with square pixels. Integer: whole multiples only (every pixel the same size, bigger black bars). Smooth: fill, blurred">Scale <select id="scale">
-      <option value="sharp">Sharp fit</option>
-      <option value="integer">Integer</option>
-      <option value="smooth">Smooth fit</option>
-    </select></label>
-    <button id="ffbtn" class="sec" type="button" title="Fast-forward while held (or hold Tab)">&#9656;&#9656; Hold: fast-forward</button>
-    <a href="map.html" class="sec" style="color:var(--mute);font-size:13px" title="Browse every zone, act and time period without playing">All level maps</a>
-    <small><kbd>A</kbd> Past &middot; <kbd>S</kbd> Present &middot; <kbd>D</kbd> Future (Rings / Free / Modern) &middot; <kbd>5</kbd> next mode &middot; <kbd>9</kbd> next transition &middot; <kbd>M</kbd> map &middot; <kbd>R</kbd> record &middot; hold <kbd>Tab</kbd> fast-forward<span id="dkhint"> &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> debug time travel</span></small>
-  </div>
-  <div id="trpool" title="Tick one style, or several: then every time travel picks one of them at random (never the same twice in a row)">
-    <small>Transitions (tick several for a random one each time):</small>
-  </div>
+  <!-- the game: canvas first, a compact toolbar under it -->
+  <section id="game" hidden>
+    <div id="gamewrap">
+      <div id="stage">
+        <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+        <div id="fps"></div>
+        <div id="rec" hidden>&#9679; REC 0:00</div>
+        <div id="toast"></div>
+      </div>
+    </div>
+    <div class="toolbar" id="toolbar">
+      <div class="tgroup">
+        <button id="modebtn" class="tb" type="button" title="Next play mode (5)"><span class="lbl">Mode</span> <span class="v">Rings</span></button>
+        <button id="trbtn" class="tb" type="button" title="Next transition (9)"><span class="lbl">Transition</span> <span class="v">Tiles</span></button>
+        <button id="restart" class="tb" type="button" title="Restart from scratch at the stage chosen in Start at"><svg class="i"><use href="#i-restart"/></svg><span class="txt">Restart</span></button>
+      </div>
+      <div class="tgroup">
+        <button id="ffbtn" class="tb" type="button" title="Fast-forward while held (or hold Tab)"><svg class="i"><use href="#i-ff"/></svg><span class="txt">Hold</span></button>
+        <button id="mapbtn" class="tb" type="button" title="Level map of the act you are in, all four time periods (M)"><svg class="i"><use href="#i-map"/></svg><span class="txt">Map</span></button>
+        <button id="recbtn" class="tb" type="button" title="Record 60 fps video with sound, saved as a .webm file (R)"><span class="dot"></span><span class="txt">Record</span></button>
+        <button id="fsbtn" class="tb icon" type="button" title="Full screen (Esc leaves)" aria-label="Full screen"><svg class="i"><use href="#i-full"/></svg></button>
+        <button id="gearbtn2" class="tb icon" type="button" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
+      </div>
+    </div>
+  </section>
 
-  <div class="legend">
-    <section><h2>Move</h2>
-      <table>
-        <tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Run</td></tr>
-        <tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Look up / duck</td></tr>
-        <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></td><td>Jump</td></tr>
-        <tr><td><kbd>Enter</kbd></td><td>Start / pause</td></tr>
-        <tr><td><kbd>Tab</kbd> (hold)</td><td>Fast-forward (the speed is next to Play; gamepad: right trigger). End of an act: <kbd>Enter</kbd> (Start) skips the tally</td></tr>
-        <tr><td><small>Moves</small></td><td><small>Hold &darr; + jump: Spin Dash &middot; hold &uarr; + jump: Super Peel Out</small></td></tr>
-        <tr><td><small>Gamepad</small></td><td><small>works if your browser sees it: A jump, X / Y / B = Past / Present / Future (they do not jump in Rings / Free / Modern)</small></td></tr>
-      </table></section>
-    <section><h2>Play modes</h2>
-      <table>
-        <tr><td><b>Rings</b></td><td>One press travels for <b>10 rings</b>: <kbd>A</kbd> one period back (Present &rarr; Past, Future &rarr; Present), <kbd>D</kbd> one forward (Past &rarr; Present, Present &rarr; Future: the <b>Good</b> Future only if you destroyed the Past machine, as in the original). <kbd>S</kbd> is unused. Not enough rings or a bad moment (hurt, tube, ...) = tired sound, nothing paid. Time posts are scenery.</td></tr>
-        <tr><td><b>Free</b></td><td>One press, any time, no cost: <kbd>A</kbd> Past, <kbd>S</kbd> Present, <kbd>D</kbd> Future (the Good one first; <kbd>D</kbd> again switches Good &harr; Bad). The period you are in = tired sound.</td></tr>
-        <tr><td><b>Modern</b></td><td>Every time post you touch is <b>one credit</b> (&times;N next to the sign; the posts say TIME), for either direction. <kbd>A</kbd> / <kbd>D</kbd> arm a trip back / forward (the sign goes solid), then run at top speed for 1.5 s. The same key again cancels, the other one re-targets; the credit is only spent when you arrive.</td></tr>
-        <tr><td><b>Classic</b></td><td>Vanilla Sonic CD: touch a Past / Future post, then keep running at top speed. The warp is the live in-place transition, no cutscene.</td></tr>
-        <tr><td><small>HUD</small></td><td><small>Rings / Free: the time post sign next to the lives flashes the way you went (Past = back, Future = forward). Modern: solid = armed, flickering = charging. Act 3 has only the Futures: there Free <kbd>D</kbd> switches them, everything else is refused. Gamepad: X / Y / B.</small></td></tr>
-        <tr><td><kbd>5</kbd></td><td>Next mode (or the Mode button / dropdown)</td></tr>
-        <tr><td><kbd>M</kbd></td><td>Level map (or the Map button): the game pauses; drag / pinch / wheel to look around, Present / Past / Good Future / Bad Future at the top, <kbd>[</kbd> <kbd>]</kbd> switch period, &#9776; for the object groups. <kbd>M</kbd>, <kbd>Esc</kbd> or &#10005; returns to the game.</td></tr>
-      </table></section>
-    <section><h2>Debug time travel</h2>
-      <table>
-        <tr><td colspan="2"><small>With <b>Debug keys</b> ticked (default on this page, or <code>?debugkeys=1</code>), in any mode:</small></td></tr>
-        <tr><td><kbd>1</kbd> or <kbd>F1</kbd></td><td>Present</td></tr>
-        <tr><td><kbd>2</kbd> or <kbd>F2</kbd></td><td>Past</td></tr>
-        <tr><td><kbd>3</kbd> or <kbd>F3</kbd></td><td>Good Future</td></tr>
-        <tr><td><kbd>4</kbd> or <kbd>F4</kbd></td><td>Bad Future</td></tr>
-        <tr><td><kbd>9</kbd> or <kbd>F6</kbd></td><td>Next transition (or use the button): instant, tiles, anchored (tiles fixed to the map), sweep, wind, rip, warpstrip (a strip of the original time warp), radial, dither, blinds, then Random (the ticked styles)</td></tr>
-        <tr><td colspan="2" style="padding-top:4px"><small>Only while a stage is running. Act 3 only has Good / Bad Future. The level switches at once; the transition is only visual (about 2/3 of a second).</small></td></tr>
-      </table></section>
-    <section><h2>Notes</h2>
-      <small>Progress is saved in this browser. Cutscene videos are skipped in the web build.
-      Click the game once if the keys do nothing.
-      Pick the stage to boot into with <b>Start at</b> and the play <b>Mode</b> next to Play (Start at skips the title, menu and character select; Sonic, 3 lives, nothing is saved). Both are remembered in this browser; <code>?mode=modern</code> picks the mode from the URL.
-      Direct stage start for testing: <code>?list=1&amp;pos=0</code> (Palmtree Panic 1 Present). <code>?fps=1</code> shows an fps counter.<br>
-      <b>Aspect</b> sets how wide the game screen is (240 lines high): 4:3 is the original 320 view, wider ones show more of the level; the picture is never stretched (black bars fill the rest).
-      <b>Fit window</b> makes the game as wide as your window and uses all of it. <code>?aspect=4:3</code> / <code>16:10</code> / <code>16:9</code> / <code>wide</code> / <code>21:9</code> / <code>fit</code> (or a width, 320&ndash;640) and <code>?scale=integer</code> set them from the URL.<br>
-      <b>Record</b> (or <kbd>R</kbd>) saves the gameplay as a 60 fps WebM video with the game sound, frame by frame as the game draws it (WebCodecs; Chrome / Edge / Firefox 130+). Press again to stop; the file downloads as <code>timeflash-&lt;date&gt;-&lt;time&gt;.webm</code>.</small></section>
-  </div>
-
-  <div class="legend">
-    <section><h2>You need your own copy of the game</h2>
-      <small>This page contains <b>no game data</b>. You need Sonic CD (2011) and its <code>Data.rsdk</code>, from the Steam, mobile (iOS/Android) or console release.
-      On Steam it is in the game folder (Steam &rarr; right-click Sonic CD &rarr; Manage &rarr; Browse local files). Pick it once; it is stored in this browser
-      (IndexedDB) and never uploaded anywhere. &ldquo;Forget stored Data.rsdk&rdquo; removes it.</small></section>
-    <section><h2>Credits and license</h2>
-      <small>TimeFlash is a fan mod built on the RSDKv3 decompilation by Rubberduckycooly and st&times;tic, of the Retro Engine by Christian &ldquo;Taxman&rdquo; Whitehead.
-      The web port idea follows RSDKv3-Decompilation PR #197. Sonic CD is &copy; SEGA; this project is not affiliated with SEGA.
-      <b>Non-commercial use only</b>, under the decompilation&rsquo;s license (<a href="LICENSE.md" style="color:var(--accent)">LICENSE.md</a>).
-      No game assets are distributed, and the Plus DLC code is not included.</small></section>
-  </div>
+  <details class="help" id="help">
+    <summary><svg class="i" style="transform:none;color:var(--accent)"><use href="#i-kbd"/></svg>Controls &amp; play modes
+      <span class="sub">arrows run &middot; Z jump &middot; A / S / D time travel &middot; M map &middot; R record &middot; hold Tab fast-forward</span>
+      <svg class="i"><use href="#i-chev"/></svg></summary>
+    <div class="helpgrid">
+      <div><h3>Move</h3>
+        <dl>
+          <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>Run</dd>
+          <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>Look up / duck</dd>
+          <dt><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></dt><dd>Jump</dd>
+          <dt><kbd>Enter</kbd></dt><dd>Start / pause. At the end of an act it skips the tally</dd>
+          <dt><kbd>Tab</kbd> hold</dt><dd>Fast-forward (speed in Settings; gamepad: right trigger)</dd>
+          <dt><small>Moves</small></dt><dd>Hold &darr; + jump: Spin Dash &middot; hold &uarr; + jump: Super Peel Out</dd>
+          <dt><small>Gamepad</small></dt><dd>If the browser sees it: A jump, X / Y / B = Past / Present / Future</dd>
+        </dl></div>
+      <div><h3>Time travel</h3>
+        <dl>
+          <dt><b>Rings</b></dt><dd>One press travels for <b>10 rings</b>: <kbd>A</kbd> one period back, <kbd>D</kbd> one forward (the <b>Good</b> Future only if you destroyed the Past machine). Not enough rings or a bad moment = tired sound, nothing paid.</dd>
+          <dt><b>Free</b></dt><dd><kbd>A</kbd> Past, <kbd>S</kbd> Present, <kbd>D</kbd> Future (again = Good &harr; Bad), any time, no cost.</dd>
+          <dt><b>Modern</b></dt><dd>Every time post is <b>one credit</b>. <kbd>A</kbd> / <kbd>D</kbd> arm a trip, then run at top speed for 1.5 s. The same key cancels.</dd>
+          <dt><b>Classic</b></dt><dd>Vanilla: touch a Past / Future post, keep running at top speed. The warp plays in place, no cutscene.</dd>
+          <dt><small>HUD</small></dt><dd>The time post sign next to the lives flashes the way you went; in Modern solid = armed, flickering = charging. Act 3 has only the Futures.</dd>
+        </dl></div>
+      <div><h3>Shortcuts</h3>
+        <dl>
+          <dt><kbd>5</kbd></dt><dd>Next play mode</dd>
+          <dt><kbd>9</kbd> <kbd>F6</kbd></dt><dd>Next transition, then Random (the ticked styles)</dd>
+          <dt><kbd>M</kbd></dt><dd>Level map: the game pauses; drag / pinch / wheel, <kbd>[</kbd> <kbd>]</kbd> switch period, <kbd>M</kbd> or <kbd>Esc</kbd> returns</dd>
+          <dt><kbd>R</kbd></dt><dd>Record a 60 fps WebM with sound; again to stop and download</dd>
+          <dt id="dkhint"><kbd>1</kbd>&ndash;<kbd>4</kbd></dt><dd>Debug keys: Present / Past / Good Future / Bad Future (also <kbd>F1</kbd>&ndash;<kbd>F4</kbd>)</dd>
+        </dl>
+        <p>Click the game once if the keys do nothing. Progress is saved in this browser; cutscene videos are skipped.
+           URL options: <code>?mode=</code>, <code>?aspect=4:3|16:9|wide|fit</code>, <code>?scale=integer</code>, <code>?fps=1</code>, <code>?list=1&amp;pos=0</code>.</p></div>
+    </div>
+  </details>
 </main>
+
+<footer class="credits">
+  <p>TimeFlash is a non-commercial fan mod on the <a href="https://github.com/RSDKModding/RSDKv3-Decompilation">RSDKv3 decompilation</a> by Rubberduckycooly and st&times;tic,
+     of the Retro Engine by Christian &ldquo;Taxman&rdquo; Whitehead. Web port idea after RSDKv3-Decompilation PR #197.</p>
+  <p>Sonic CD is &copy; SEGA. This project is not affiliated with or endorsed by SEGA. No game assets are distributed and the Plus DLC code is not included.
+     <a href="LICENSE.md">License</a></p>
+</footer>
+
+<!-- settings slide-over, grouped like the Android settings page -->
+<div id="scrim"></div>
+<aside id="settings" class="drawer" role="dialog" aria-modal="true" aria-labelledby="settitle" aria-hidden="true">
+  <header><h2 id="settitle">Settings</h2><button type="button" class="iconbtn" id="setclose" aria-label="Close settings"><svg class="i"><use href="#i-close"/></svg></button></header>
+  <div class="body" id="setbody">
+    <section class="group" id="g-game"><h3><svg class="i"><use href="#i-flag"/></svg>Game</h3>
+      <div class="gcard">
+        <div class="row"><div class="name">Mode</div>
+          <select id="mode" class="sr" tabindex="-1">
+            <option value="rings" data-hint="A one period back, D one forward, 10 rings a trip">Rings</option>
+            <option value="free" data-hint="A Past, S Present, D Future, as often as you like">Free</option>
+            <option value="modern" data-hint="Time posts give credits; A / D arm a trip, then run">Modern</option>
+            <option value="classic" data-hint="Vanilla time posts: hit one, keep running at top speed">Classic</option>
+            <option value="debug" data-hint="Vanilla warp cutscene (for testing)">Debug</option>
+          </select></div>
+        <label class="row" style="display:block" id="startrow2" hidden><div class="name">Start at</div><div id="startat-slot"></div>
+          <p class="hint">Skips the title, menu and character select (Sonic, 3 lives, nothing saved). Used at Play and by Restart.</p></label>
+        <div class="row"><label class="switch"><span class="txt"><b>Skip act end</b><small>Jump or Enter at the sign post, capsule or results: bonuses added, next act at once</small></span>
+          <input type="checkbox" id="skipend" checked><span class="track"></span></label></div>
+        <div class="row"><label class="switch"><span class="txt"><b>Debug keys 1&ndash;4</b><small>Jump to Present / Past / Good Future / Bad Future at any time, in any mode</small></span>
+          <input type="checkbox" id="debugkeys"><span class="track"></span></label></div>
+      </div></section>
+
+    <section class="group" id="g-time"><h3><svg class="i"><use href="#i-clock"/></svg>Time travel</h3>
+      <div class="gcard">
+        <div class="row"><div class="name">Transition <span class="cur" id="trcur"></span></div>
+          <div id="trpool" title="Tick one style, or several: then every time travel picks one of them at random (never the same twice in a row)"></div>
+          <p class="hint" id="trhint"></p></div>
+        <div class="row"><div class="name">Transition speed</div>
+          <select id="tspeed" class="sr" tabindex="-1">
+            <option value="normal" data-hint="0.7 s &middot; the picture only, the level switches at once">Normal</option>
+            <option value="slow" data-hint="1.3 s (default) &middot; the picture only" selected>Slow</option>
+            <option value="slower" data-hint="2 s &middot; the picture only, the level switches at once">Slower</option>
+          </select></div>
+      </div></section>
+
+    <section class="group" id="g-controls"><h3><svg class="i"><use href="#i-pad"/></svg>Controls &amp; camera</h3>
+      <div class="gcard">
+        <div class="row"><div class="name">Spindash</div>
+          <select id="spindash" class="sr" tabindex="-1">
+            <option value="0" data-hint="Sonic 2 style: hold down, tap jump to rev, let go (default)">Modern</option>
+            <option value="1" data-hint="Hold down + jump, let go; original air speed cap and camera">Sega CD</option>
+          </select></div>
+        <div class="row"><div class="name">Camera</div>
+          <select id="camera" class="sr" tabindex="-1">
+            <option value="classic" data-hint="Sonic CD: the camera keeps Sonic near the middle (default)" selected>Classic</option>
+            <option value="mania" data-hint="Sonic Mania: jumps and small drops do not move the camera, it eases back after landing">Mania</option>
+          </select></div>
+        <div class="row"><div class="name">Fast-forward</div>
+          <select id="ffspeed" class="sr" tabindex="-1">
+            <option value="2" data-hint="While you hold Tab or the fast-forward button: 2 times as fast">2&times;</option>
+            <option value="3" data-hint="While you hold Tab or the fast-forward button: 3 times as fast">3&times;</option>
+            <option value="4" data-hint="While you hold Tab or the fast-forward button: 4 times as fast (default)" selected>4&times;</option>
+            <option value="6" data-hint="While you hold Tab or the fast-forward button: 6 times as fast">6&times;</option>
+          </select></div>
+      </div></section>
+
+    <section class="group" id="g-audio"><h3><svg class="i"><use href="#i-note"/></svg>Audio</h3>
+      <div class="gcard">
+        <div class="row"><div class="name">Soundtrack</div>
+          <select id="ost" class="sr" tabindex="-1">
+            <option value="jp" data-hint="The original score (default)">JP / EU</option>
+            <option value="us" data-hint="The North American score; the Past is the same in both">US</option>
+          </select></div>
+      </div></section>
+
+    <section class="group" id="g-display"><h3><svg class="i"><use href="#i-screen"/></svg>Display</h3>
+      <div class="gcard">
+        <div class="row"><div class="name">Aspect</div>
+          <select id="aspect" class="sr" tabindex="-1">
+            <option value="320" data-hint="320&times;240, the original view">4:3</option>
+            <option value="384" data-hint="384&times;240">16:10</option>
+            <option value="424" data-hint="424&times;240, the 2011 widescreen">16:9</option>
+            <option value="530" data-hint="530&times;240 (default): more of the level, never stretched">Wide</option>
+            <option value="560" data-hint="560&times;240">21:9</option>
+            <option value="fit" data-hint="As wide as your window (320&ndash;640), uses all of it">Fit</option>
+          </select></div>
+        <div class="row"><div class="name">Scale</div>
+          <select id="scale" class="sr" tabindex="-1">
+            <option value="sharp" data-hint="As big as fits, square pixels">Sharp</option>
+            <option value="integer" data-hint="Whole multiples only: every pixel the same size, bigger black bars">Integer</option>
+            <option value="smooth" data-hint="As big as fits, smoothed">Smooth</option>
+          </select></div>
+      </div></section>
+
+    <section class="group" id="g-data"><h3><svg class="i"><use href="#i-disk"/></svg>Game data</h3>
+      <div class="gcard">
+        <div class="row">
+          <div class="datainfo"><div class="disk"><svg class="i"><use href="#i-disk"/></svg></div>
+            <div><b id="datatitle">Data.rsdk</b><small id="datasub">Not loaded yet</small></div></div>
+          <div class="btnrow" id="databtns">
+            <button type="button" class="btn ghost" id="replacebtn" hidden>Use another file&hellip;</button>
+            <button type="button" class="btn danger" id="forget" hidden>Forget stored Data.rsdk</button>
+          </div></div>
+      </div></section>
+
+    <section class="group"><h3><svg class="i"><use href="#i-info"/></svg>About</h3>
+      <div class="gcard"><div class="row about">
+        <p>Sonic CD TimeFlash <span id="aboutver"></span>: instant, realtime time travel for Sonic CD. A fan mod on the RSDKv3 decompilation (Rubberduckycooly and st&times;tic) of the Retro Engine by Christian Whitehead, running in WebAssembly.</p>
+        <p>Sonic CD &copy; SEGA. Not affiliated with SEGA. Non-commercial, no game assets distributed. <a href="LICENSE.md">License</a></p>
+      </div></div></section>
+  </div>
+  <div class="foot"><small id="setnote">Used from the next Play.</small><button type="button" class="btn" id="setdone">Done</button></div>
+</aside>
 
 <script src="config.js"></script>
 <script src="tfmap.js"></script>
@@ -205,13 +522,16 @@
 
   function setStatus(t, pct) { statusEl.textContent = t; if (pct == null) { bar.removeAttribute("value"); } else { bar.value = pct; } }
   function fail(msg) { errEl.textContent += msg + "\n"; console.error(msg); }
+  function softError(msg) { errEl.textContent = msg; } // a problem the user can fix (wrong file): shown, not logged as an error
   window.addEventListener("error", function (e) { fail("Error: " + e.message); });
   window.addEventListener("unhandledrejection", function (e) { fail("Error: " + (e.reason && e.reason.message || e.reason)); });
+  if (CFG.version) { $("ver").textContent = CFG.version; $("ver").hidden = false; $("aboutver").textContent = CFG.version; }
 
   // ---- browser keys: stop F1-F4 (help / search / etc.), arrows and space from doing page things ----
   var grab = { F1: 1, F2: 1, F3: 1, F4: 1, F6: 1, F7: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, " ": 1, Enter: 1 };
+  var interactive = function (t) { return t && t.closest && t.closest("input, button, select, textarea, summary, a, .drawer"); };
   window.addEventListener("keydown", function (e) {
-    if (grab[e.key] && e.target.tagName !== "INPUT" && e.target.tagName !== "BUTTON") e.preventDefault();
+    if (grab[e.key] && !interactive(e.target)) e.preventDefault();
   }, true);
   window.addEventListener("keyup", function (e) { if (/^F[1-467]$/.test(e.key)) e.preventDefault(); }, true);
 
@@ -239,7 +559,36 @@
   var kvPut = function (k, v) { return idb("readwrite", function (s) { return s.put(v, k); }); };
   var kvDel = function (k) { return idb("readwrite", function (s) { return s.delete(k); }); };
 
+  // ---- checking a chosen file: a Retro Engine v3 data pack (Sonic CD 2011) ----
+  // Data.rsdk (v3): u32 header size, u16 directory count, then per directory: u8 length, the name XORed with ~length, u32 offset.
+  // The directory table ends exactly at the header size. Newer engines (v4 / v5: Sonic 1, 2, Mania) start with "RSDK".
+  function checkRsdk(file) {
+    var mb = (file.size / 1048576).toFixed(1) + " MB";
+    if (file.size < 1048576) return Promise.reject(new Error("“" + file.name + "” is too small to be Sonic CD's Data.rsdk (" + Math.round(file.size / 1024) + " KB). Pick the Data.rsdk from the game folder."));
+    return file.slice(0, 65536).arrayBuffer().then(function (ab) {
+      var b = new Uint8Array(ab), dv = new DataView(ab);
+      if (b[0] === 0x52 && b[1] === 0x53 && b[2] === 0x44 && b[3] === 0x4B)
+        throw new Error("“" + file.name + "” is a data file for a newer Retro Engine game (Sonic 1, Sonic 2 or Sonic Mania). TimeFlash needs the Data.rsdk of Sonic CD (2011).");
+      var notRsdk = new Error("“" + file.name + "” (" + mb + ") is not a Sonic CD Data.rsdk: its header is not a Retro Engine data pack. Pick the Data.rsdk from your Sonic CD (2011) game folder.");
+      if (b.length < 16) throw notRsdk;
+      var hs = dv.getUint32(0, true), n = dv.getUint16(4, true), p = 6, names = [];
+      if (hs < 16 || hs > file.size || n < 1 || n > 4096) throw notRsdk;
+      for (var i = 0; i < n && p < b.length; i++) {
+        var len = b[p++], s = "";
+        if (!len || p + len + 4 > b.length) break;
+        for (var j = 0; j < len; j++) s += String.fromCharCode(b[p + j] ^ (255 - len));
+        p += len + 4;
+        names.push(s);
+      }
+      if (!names.length || !/^data\//i.test(names[0]) || (hs <= b.length && names.length === n && p !== hs)) throw notRsdk;
+      if (names.length === n && !names.some(function (x) { return /^data\/stages\/r1[1-8][a-d]\/$/i.test(x); }))
+        throw new Error("“" + file.name + "” is a Retro Engine v3 data pack, but not Sonic CD (no Palmtree Panic stages in it).");
+      return file;
+    });
+  }
+
   // ---- getting Data.rsdk ----
+  var dataBlob = null, dataStored = false, started = false;
   function fetchData(url) {
     return fetch(url).then(function (r) {
       if (!r.ok) throw new Error("Could not download " + url + " (" + r.status + ")");
@@ -255,26 +604,78 @@
       })();
     });
   }
+  // one handler for the file input and drag-and-drop: while asking, it answers the question; later (front screen, not
+  // playing yet) it replaces the stored file and reloads
+  var fileWaiter = null;
+  function takeFile(f) {
+    if (!f || CFG.bundled) return;
+    softError("");
+    checkRsdk(f).then(function (ok) {
+      if (fileWaiter) { var w = fileWaiter; fileWaiter = null; w(ok); return; }
+      if (started && !confirm("Use " + ok.name + " from now on? The page reloads and the game stops.")) return;
+      setStatus("Storing in this browser", null);
+      kvPut("Data.rsdk", ok).then(function () { location.reload(); }, function (e) { dataError("Could not store the file in this browser: " + (e && e.message || e)); });
+    }, function (e) { dataError(e.message); });
+  }
+  // a bad file: on the first-run screen the message goes under the picker; from Settings it is a toast as well
+  function dataError(m) {
+    softError(m);
+    if (started || drawerOpen()) { $("datasub").textContent = m; if (started) Module.tfToast("That file is not a Sonic CD Data.rsdk"); }
+  }
+  $("file").onchange = function () { var f = this.files[0]; this.value = ""; takeFile(f); };
+  $("pickbtn").onclick = function () { $("file").click(); };
+  $("replacebtn").onclick = function () { $("file").click(); };
+  // drag-and-drop anywhere on the page (bring-your-own builds, before Play)
+  var dragDepth = 0;
+  function dropOk(e) { return !CFG.bundled && !started && e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
+  window.addEventListener("dragenter", function (e) { if (!dropOk(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+  window.addEventListener("dragover", function (e) { if (!dropOk(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  window.addEventListener("dragleave", function () { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+  window.addEventListener("drop", function (e) {
+    dragDepth = 0; document.body.classList.remove("dragging");
+    if (!dropOk(e)) return;
+    e.preventDefault();
+    takeFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+
   function askForFile() {
     return new Promise(function (resolve) {
-      setStatus("Game data needed", 0); bar.hidden = true; $("pick").hidden = false;
-      $("pickbtn").onclick = function () { $("file").click(); };
-      $("file").onchange = function () { if (this.files[0]) { $("pick").hidden = true; bar.hidden = false; resolve(this.files[0]); } };
+      setStatus("Game data needed", 0); $("loading").hidden = true; $("pick").hidden = false; layout();
+      fileWaiter = function (f) { $("pick").hidden = true; $("loading").hidden = false; resolve(f); };
     });
   }
+  function showData(blob, how) {
+    $("datatitle").textContent = "Data.rsdk · " + (blob.size / 1048576).toFixed(0) + " MB";
+    $("datasub").textContent = how;
+  }
   function getData() {
-    if (CFG.bundled) return fetchData(CFG.dataUrl || "Data.rsdk");
+    if (CFG.bundled) {
+      $("datasub").textContent = "Served by this site";
+      return fetchData(CFG.dataUrl || "Data.rsdk").then(function (b) { showData(b, "Served by this site (local build)"); return b; });
+    }
     setStatus("Looking for stored game data", null);
     return kvGet("Data.rsdk").then(function (blob) {
-      if (blob) { $("forget").hidden = false; return blob; }
+      if (blob) { dataStored = true; showData(blob, "Stored in this browser, never uploaded"); $("forget").hidden = false; $("replacebtn").hidden = false; return blob; }
+      $("datasub").textContent = "Not chosen yet";
       return askForFile().then(function (f) {
-        if (f.size < 20 * 1048576) throw new Error("That file is too small to be Sonic CD's Data.rsdk (" + f.size + " bytes).");
         setStatus("Storing in this browser", null);
-        return kvPut("Data.rsdk", f).then(function () { $("forget").hidden = false; return f; });
+        return kvPut("Data.rsdk", f).then(function () {
+          dataStored = true; showData(f, "Stored in this browser, never uploaded"); $("forget").hidden = false; $("replacebtn").hidden = false;
+          try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
+          return f;
+        }, function (e) {
+          // private window / no quota: play from the file anyway, it just is not remembered
+          console.warn("could not store Data.rsdk:", e);
+          showData(f, "Not stored (this browser refused); you will be asked again next time");
+          return f;
+        });
       });
     });
   }
-  $("forget").onclick = function () { kvDel("Data.rsdk").then(function () { location.reload(); }); };
+  $("forget").onclick = function () {
+    if (started && !confirm("Forget the stored Data.rsdk? The page reloads and the game stops.")) return;
+    kvDel("Data.rsdk").then(function () { location.reload(); });
+  };
 
   // ---- the engine ----
   var Module = window.Module = {
@@ -283,11 +684,11 @@
     printErr: function (t) { console.warn(t); },
     setStatus: function (t) {
       var m = /^(.*) \((\d+)\/(\d+)\)$/.exec(t);
+      if (m && !dataBlob && !$("pick").hidden) return; // the picker is up: keep its status line
       if (m) setStatus("Loading engine and mod " + Math.round(+m[2] * 100 / +m[3]) + "%", +m[2] * 100 / +m[3]);
     },
     onAbort: function (w) { fail("Engine aborted: " + w); },
     onRuntimeInitialized: function () { runtimeReady = true; boot(); },
-    // the engine calls this when the transition effect changes (9 / F6, 0 / F7)
     // the engine tells the page the current transition (at start and on every change: 9 / F6, the button)
     tfStyle: function (name) { noteChoice(name); },
     // the engine tells the page the play mode (5 / F5, the Mode button)
@@ -297,7 +698,36 @@
       clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove("on"); }, 1500);
     }
   };
-  var runtimeReady = false, dataBlob = null;
+  var runtimeReady = false;
+
+  // ---- segmented controls: each one mirrors a (visually hidden) <select>, so the select stays the source of truth ----
+  var segs = [];
+  function segmented(sel) {
+    var box = document.createElement("div"), hint = document.createElement("p");
+    box.className = "seg"; box.setAttribute("role", "group"); hint.className = "hint";
+    function build() {
+      box.innerHTML = "";
+      [].forEach.call(sel.options, function (o) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = o.textContent; b.dataset.value = o.value; b.title = o.dataset.hint || "";
+        b.onclick = function () {
+          if (sel.value === o.value) return;
+          sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        box.appendChild(b);
+      });
+      sync();
+    }
+    function sync() {
+      [].forEach.call(box.children, function (b) { b.setAttribute("aria-pressed", b.dataset.value === sel.value ? "true" : "false"); });
+      var o = sel.options[sel.selectedIndex]; hint.textContent = o && o.dataset.hint ? o.dataset.hint : ""; hint.hidden = !hint.textContent;
+    }
+    sel.addEventListener("change", sync);
+    sel.parentNode.insertBefore(box, sel.nextSibling); box.parentNode.insertBefore(hint, box.nextSibling);
+    var s = { build: build, sync: sync }; segs.push(s); build();
+    return s;
+  }
+  function syncSegs() { segs.forEach(function (s) { s.sync(); }); }
 
   // ---- transition button, start-at dropdown (choices are remembered in localStorage, which may be unavailable) ----
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -305,6 +735,13 @@
   var STYLES = ["instant", "tiles", "anchored", "sweep", "wind", "rip", "warpstrip", "radial", "dither", "blinds"]; // the engine's cycle order
   // engine ids (TFTransStyle): the bit numbers of a pool sent as Module.tfReq = 20000 + bits (#44)
   var ENGINE = ["instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "anchored", "warpstrip"];
+  // titles and one line each, in the picker order of the Android app (Prefs.TRANSITIONS)
+  var TR_INFO = [["tiles", "Tiles", "Tiles flip, nearest Sonic first"], ["anchored", "Anchored", "Like tiles, but fixed to the map: they stay behind when you run"],
+    ["sweep", "Sweep", "A ragged column of tiles sweeps across"], ["wind", "Wind", "Tiles blown away by a gust"], ["rip", "Rip", "A torn-paper edge sweeps across"],
+    ["warpstrip", "Warp strip", "A strip of the original time warp slides across"], ["radial", "Radial", "A bubble grows from Sonic"],
+    ["dither", "Dither", "A dissolve spreading from Sonic"], ["blinds", "Blinds", "Blinds open, near Sonic first"], ["instant", "Instant", "The old hard cut"]];
+  var TR_TITLE = {}, TR_HINT = {};
+  TR_INFO.forEach(function (t) { TR_TITLE[t[0]] = t[1]; TR_HINT[t[0]] = t[2]; });
   // #44: the choice is one style or a pool (comma list, the TransitionStyle value; "random" = every style but instant)
   function parseChoice(v) {
     var out = [];
@@ -332,9 +769,10 @@
     showStyle();
   }
   var poolBox = $("trpool");
-  STYLES.forEach(function (s) {
-    var lb = document.createElement("label"), cb = document.createElement("input");
-    cb.type = "checkbox"; cb.value = s; lb.appendChild(cb); lb.appendChild(document.createTextNode(s)); poolBox.appendChild(lb);
+  TR_INFO.forEach(function (t) {
+    var s = t[0], lb = document.createElement("label"), cb = document.createElement("input"), box = document.createElement("span"), n = document.createElement("span");
+    cb.type = "checkbox"; cb.value = s; box.className = "box"; n.className = "n"; n.textContent = t[1]; lb.title = t[2];
+    lb.appendChild(cb); lb.appendChild(box); lb.appendChild(n); poolBox.appendChild(lb);
     cb.onchange = function () {
       var ticked = [].slice.call(poolBox.querySelectorAll("input:checked")).map(function (c) { return c.value; });
       if (!ticked.length) { cb.checked = true; return; } // keep at least one
@@ -342,10 +780,13 @@
       noteChoice(ticked.join(","));
     };
   });
+  function styleLabel(l) { return l.length > 1 ? "Random (" + l.length + ")" : TR_TITLE[l[0]]; }
   function showStyle() {
-    var l = parseChoice(curStyle);
-    $("trbtn").innerHTML = "Transition: " + (l.length > 1 ? "Random (" + l.length + ")" : l[0]) + " &#9656;";
+    var l = parseChoice(curStyle), lab = styleLabel(l);
+    $("trbtn").querySelector(".v").textContent = lab;
     $("trbtn").title = l.length > 1 ? "Random from: " + l.join(", ") + " (9 = next transition)" : "Next transition (9)";
+    $("trrowv").textContent = lab; $("trcur").textContent = lab;
+    $("trhint").textContent = l.length > 1 ? "Random: every time travel picks one of the ticked styles, never the same twice in a row." : TR_HINT[l[0]] + ". Tick several for a random one each time.";
     [].forEach.call(poolBox.querySelectorAll("input"), function (c) { c.checked = l.indexOf(c.value) >= 0; c.parentNode.classList.toggle("on", c.checked); });
   }
   showStyle();
@@ -358,23 +799,44 @@
     noteChoice(next);
     $("canvas").focus();
   };
-  // ---- play mode (#20): dropdown before Play, button + key 5 while playing; debug keys checkbox. ?mode= / ?debugkeys= win. ----
+  $("trrow").onclick = function () { openSettings("g-time"); };
+
+  // ---- play mode (#20): mode cards before Play, button + key 5 while playing, the Settings select. ?mode= / ?debugkeys= win. ----
   var MODES = ["debug", "classic", "modern", "free", "rings"]; // engine order (TFGameMode): the engine takes 100 + index
   var CYCLE = ["classic", "modern", "free", "rings"];          // same as F5 / 5 in the engine
+  var CARDS = [["rings", "Rings", "10 rings"], ["free", "Free", "no cost"], ["modern", "Modern", "post credits"], ["classic", "Classic", "vanilla"]];
   var curMode = qs.get("mode") || lsGet("tfMode"); if (MODES.indexOf(curMode) < 0) curMode = "rings";
   var modeSel = $("mode"), dkBox = $("debugkeys");
-  function showMode() { modeSel.value = curMode; $("modebtn").innerHTML = "Mode: " + curMode + " &#9656;"; }
+  CARDS.forEach(function (c) {
+    var b = document.createElement("button"); b.type = "button"; b.dataset.mode = c[0];
+    b.innerHTML = c[1] + "<small>" + c[2] + "</small>";
+    b.onclick = function () { setMode(c[0]); };
+    $("modecards").appendChild(b);
+  });
+  function modeTitle(m) { var o = modeSel.querySelector('option[value="' + m + '"]'); return o ? o.textContent : m; }
+  function showMode() {
+    modeSel.value = curMode;
+    $("modebtn").querySelector(".v").textContent = modeTitle(curMode);
+    [].forEach.call($("modecards").children, function (b) { b.setAttribute("aria-pressed", b.dataset.mode === curMode ? "true" : "false"); });
+    var o = modeSel.options[modeSel.selectedIndex]; $("modehint").textContent = o ? o.dataset.hint : "";
+    syncSegs();
+  }
+  // before Play: the choice for settings.ini; while playing: live (the engine switches and calls tfMode back)
+  function setMode(m) {
+    if (window.__tfStarted) Module.tfReq = 100 + MODES.indexOf(m);
+    else { curMode = m; lsSet("tfMode", curMode); showMode(); }
+  }
+  modeSel.onchange = function () { setMode(modeSel.value); if (window.__tfStarted) modeSel.value = curMode; };
+  segmented(modeSel);
   showMode();
-  modeSel.onchange = function () { curMode = modeSel.value; lsSet("tfMode", curMode); showMode(); };
   $("modebtn").onclick = function () {
     var i = CYCLE.indexOf(curMode), next = CYCLE[(i + 1) % CYCLE.length];
-    if (window.__tfStarted) Module.tfReq = 100 + MODES.indexOf(next); // the engine switches and calls tfMode back
-    else { curMode = next; lsSet("tfMode", curMode); showMode(); }
+    setMode(next);
     $("canvas").focus();
   };
   var dk = qs.get("debugkeys"); if (dk === null) dk = lsGet("tfDebugKeys");
   dkBox.checked = dk === null ? true : dk === "1" || dk === "true"; // default on for this test page
-  function showDk() { $("dkhint").hidden = !dkBox.checked; }
+  function showDk() { $("dkhint").hidden = !dkBox.checked; $("dkhint").nextElementSibling.hidden = !dkBox.checked; }
   showDk();
   dkBox.onchange = function () { lsSet("tfDebugKeys", dkBox.checked ? "1" : "0"); showDk(); };
 
@@ -406,44 +868,60 @@
   }
   (function () {
     var v = aspectValue(qs.get("aspect")) || aspectValue(lsGet("tfAspect")) || "530";
-    if (!aspSel.querySelector('option[value="' + v + '"]')) { var o = document.createElement("option"); o.value = v; o.textContent = v + "\u00d7240"; aspSel.appendChild(o); }
+    if (!aspSel.querySelector('option[value="' + v + '"]')) { var o = document.createElement("option"); o.value = v; o.textContent = v; o.dataset.hint = v + "×240 (from the URL)"; aspSel.appendChild(o); }
     aspSel.value = v;
     var sc = qs.get("scale") || lsGet("tfScale"); scSel.value = SCALES.indexOf(sc) >= 0 ? sc : "sharp";
   })();
+  // the room the game may use: the page column (or the whole screen in full screen), minus the header and the toolbar
   function availBox() {
-    var main = $("stage").parentNode, cs = getComputedStyle(main);
-    return { w: Math.max(160, main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2),
-             h: Math.max(240, window.innerHeight - 20) };
+    var wrap = $("gamewrap");
+    if (document.fullscreenElement === wrap) return { w: Math.max(160, wrap.clientWidth), h: Math.max(120, wrap.clientHeight) };
+    var mainEl = document.querySelector("main"), cs = getComputedStyle(mainEl);
+    var w = mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var used = document.querySelector(".top").offsetHeight + ($("toolbar").offsetHeight || 44) + 14 + 16;
+    return { w: Math.max(160, w), h: Math.max(180, window.innerHeight - used) };
   }
   function wantWidth() {
-    document.body.classList.toggle("fitwin", aspSel.value === "fit");
     if (aspSel.value !== "fit") return +aspSel.value;
     var b = availBox();
     return Math.max(320, Math.min(640, Math.round(240 * b.w / b.h))) & ~1;
   }
-  // the canvas gets an exact CSS size with the game's aspect (sharp / smooth: as big as fits; integer: whole device pixels per game pixel)
+  // the canvas gets an exact CSS size with the game's aspect (sharp / smooth: as big as fits; integer: whole device pixels per game pixel);
+  // the stage is the canvas' size (black bars only in full screen or with Integer)
   function layout() {
     var st = $("stage"), cv = $("canvas"), b = availBox(), dpr = window.devicePixelRatio || 1;
     var s = Math.min(b.w / curWidth, b.h / 240);
+    var exact = s;
     if (scSel.value === "integer" && Math.floor(s * dpr) >= 1) s = Math.floor(s * dpr) / dpr;
     var cw = curWidth * s, ch = 240 * s;
     st.classList.add("sized"); st.classList.toggle("smooth", scSel.value === "smooth");
-    var h = aspSel.value === "fit" ? b.h : Math.ceil(ch);
-    if (!overlay.hidden) { st.style.height = "auto"; var kids = Array.prototype.filter.call(overlay.children, function (k) { return k.offsetHeight > 0; });
-      h = Math.max(h, kids.reduce(function (t, k) { return t + k.offsetHeight + 12; }, 32)); } // the menu before Play needs its room (phones)
-    st.style.height = h + "px";
+    var full = document.fullscreenElement === $("gamewrap");
+    // Integer keeps the stage at the "as big as fits" size so the frame does not jump around; the picture is centred in it
+    var sw = full ? b.w : Math.floor(scSel.value === "integer" ? curWidth * exact : cw), sh = full ? b.h : Math.floor(scSel.value === "integer" ? 240 * exact : ch);
+    st.style.width = sw + "px"; st.style.height = sh + "px";
     cv.style.width = cw + "px"; cv.style.height = ch + "px";
+    $("toolbar").style.width = Math.max(sw, Math.min(b.w, 360)) + "px";
     window.__tfLayout = { width: curWidth, cssW: cw, cssH: ch, scale: s, dpr: dpr };
   }
   function setWidth(w) {
     if (w !== curWidth) { curWidth = w; if (window.__tfStarted) Module.tfReq = 30000 + w; } // the engine resizes at its next frame
     layout();
   }
+  segmented(aspSel); segmented(scSel);
+  segmented(tsSel); segmented(sdSel); segmented(camSel); segmented(ostSel);
   curWidth = wantWidth(); layout();
-  aspSel.onchange = function () { lsSet("tfAspect", aspSel.value); setWidth(wantWidth()); $("canvas").focus(); };
-  scSel.onchange = function () { lsSet("tfScale", scSel.value); layout(); $("canvas").focus(); };
+  aspSel.onchange = function () { lsSet("tfAspect", aspSel.value); setWidth(wantWidth()); if (!drawerOpen()) $("canvas").focus(); };
+  scSel.onchange = function () { lsSet("tfScale", scSel.value); layout(); if (!drawerOpen()) $("canvas").focus(); };
   var resizeT = 0;
   window.addEventListener("resize", function () { clearTimeout(resizeT); resizeT = setTimeout(function () { setWidth(wantWidth()); }, 150); });
+  document.addEventListener("fullscreenchange", function () { setWidth(wantWidth()); setTimeout(function () { setWidth(wantWidth()); }, 200); $("canvas").focus(); });
+  // full screen: the game alone, black around it (the keys keep working; Esc leaves)
+  if (!document.fullscreenEnabled) $("fsbtn").hidden = true;
+  $("fsbtn").onclick = function () {
+    var w = $("gamewrap");
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (w.requestFullscreen) w.requestFullscreen().catch(function (e) { Module.tfToast("Full screen refused: " + e.message); });
+  };
   // #33 fast-forward while held (Tab, gamepad RT, or the button: Module.tfFF), speed remembered (Module.tfFFSpeed live);
   // #32 skip the act end (Module.tfSkip live). Both are written into settings.ini at Play.
   var ffSel = $("ffspeed"), skBox = $("skipend"), FFS = ["2", "3", "4", "6"];
@@ -451,9 +929,12 @@
     var v = qs.get("ff") || lsGet("tfFFSpeed"); ffSel.value = FFS.indexOf(v) >= 0 ? v : "4";
     var k = qs.get("skipend"); if (k === null) k = lsGet("tfSkipEnd");
     skBox.checked = k === null ? true : k === "1" || k === "true";
-    ffSel.onchange = function () { lsSet("tfFFSpeed", ffSel.value); if (window.__tfStarted) Module.tfFFSpeed = +ffSel.value; };
+    ffSel.onchange = function () { lsSet("tfFFSpeed", ffSel.value); showFF(); if (window.__tfStarted) Module.tfFFSpeed = +ffSel.value; };
     skBox.onchange = function () { lsSet("tfSkipEnd", skBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfSkip = skBox.checked ? 1 : 0; };
+    segmented(ffSel);
     var btn = $("ffbtn");
+    function showFF() { btn.querySelector(".txt").textContent = "Hold " + ffSel.value + "×"; btn.title = "Fast-forward " + ffSel.value + "× while held (or hold Tab)"; }
+    showFF();
     function hold(on) { Module.tfFF = on ? 1 : 0; btn.classList.toggle("on", !!on); }
     btn.addEventListener("pointerdown", function (e) { e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } hold(true); });
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) {
@@ -462,7 +943,9 @@
     btn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     window.addEventListener("blur", function () { hold(false); });
     // Tab is the fast-forward key (the engine reads it through SDL): keep the browser from moving the focus away from the game
-    window.addEventListener("keydown", function (e) { if (e.key === "Tab" && window.__tfStarted && e.target.tagName !== "SELECT" && e.target.tagName !== "INPUT") e.preventDefault(); }, true);
+    window.addEventListener("keydown", function (e) {
+      if (e.key === "Tab" && window.__tfStarted && !drawerOpen() && e.target.tagName !== "SELECT" && e.target.tagName !== "INPUT") e.preventDefault();
+    }, true);
   })();
 
   // stage lists: [name, stage folder, position in stage list 1]; Present for acts 1-2, Good Future for act 3 (it has no Present)
@@ -472,14 +955,16 @@
   (function () {
     var o = document.createElement("option"); o.value = "Title"; o.textContent = "Title screen (normal)"; startSel.appendChild(o);
     ZONES.forEach(function (z) {
+      var grp = document.createElement("optgroup"); grp.label = z[0];
       for (var act = 1; act <= 3; act++) {
         var folder = z[1] + act + (act === 3 ? "C" : "A"), pos = z[2] + (act - 1) * 4;
         if (act === 3) pos = z[2] + 8;
         STARTS[folder] = pos;
         var op = document.createElement("option"); op.value = folder;
         op.textContent = z[0] + " " + act + (act === 3 ? " (Good Future)" : "");
-        startSel.appendChild(op);
+        grp.appendChild(op);
       }
+      startSel.appendChild(grp);
     });
     var saved = lsGet("tfStart"); startSel.value = STARTS[saved] !== undefined || saved === "Title" ? saved : "R11A";
     startSel.onchange = function () { lsSet("tfStart", startSel.value); };
@@ -488,6 +973,38 @@
     if (window.__tfStarted) { var f = startSel.value; Module.tfReq = 10000 + 1000 + (STARTS[f] !== undefined ? STARTS[f] : 0); }
     $("canvas").focus();
   };
+
+  // ---- settings slide-over. The Start at select lives on the front screen before Play and moves into Settings after it. ----
+  var drawer = $("settings"), scrim = $("scrim"), lastFocus = null;
+  function drawerOpen() { return drawer.classList.contains("on"); }
+  function openSettings(section) {
+    if (window.__tfMap) return;
+    syncSegs(); showStyle(); showMode();
+    lastFocus = document.activeElement;
+    drawer.classList.add("on"); scrim.classList.add("on"); drawer.setAttribute("aria-hidden", "false");
+    $("setnote").textContent = window.__tfStarted ? "Changes apply right away (Start at: at Restart)." : "Used from the next Play.";
+    var sec = section && $(section);
+    $("setbody").scrollTop = sec ? sec.offsetTop - 8 : 0;
+    setTimeout(function () { $("setclose").focus(); }, 30);
+  }
+  function closeSettings() {
+    if (!drawerOpen()) return;
+    drawer.classList.remove("on"); scrim.classList.remove("on"); drawer.setAttribute("aria-hidden", "true");
+    if (window.__tfStarted) $("canvas").focus(); else if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  window.tfSettings = function (on, section) { if (on) openSettings(section); else closeSettings(); };
+  $("gearbtn").onclick = function () { openSettings(); };
+  $("gearbtn2").onclick = function () { openSettings(); };
+  $("moreset").onclick = function () { openSettings(); };
+  $("setclose").onclick = closeSettings; $("setdone").onclick = closeSettings; scrim.onclick = closeSettings;
+  window.addEventListener("keydown", function (e) { if (e.key === "Escape" && drawerOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeSettings(); } }, true);
+
+  // the help card: remembered open / closed
+  (function () {
+    var h = $("help"), v = lsGet("tfHelpOpen");
+    h.open = v === "1";
+    h.addEventListener("toggle", function () { lsSet("tfHelpOpen", h.open ? "1" : "0"); });
+  })();
 
   function loadEngine() {
     setStatus("Loading engine and mod", 0);
@@ -511,8 +1028,8 @@
       if (qs.has("pos")) ini = ini.replace(/^StartingScene=.*$/m, "StartingScene=" + (parseInt(qs.get("pos"), 10) || 0));
       FS.writeFile("settings.ini", ini);
       setStatus("Ready", 100);
-      bar.hidden = true;
-      var play = $("play"); $("startrow").hidden = false; play.hidden = false; layout(); play.focus();
+      $("loading").hidden = true; $("hero").querySelector("p").textContent = "Pick a mode and go.";
+      var play = $("play"); $("startrow").hidden = false; play.hidden = false; play.focus();
       play.onclick = start;
       window.__tfReady = true;
     }).catch(function (e) { fail(e.message || String(e)); });
@@ -529,7 +1046,11 @@
       ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
-    overlay.hidden = true; layout(); $("canvas").focus();
+    started = true;
+    closeSettings();
+    $("startat-slot").appendChild(startSel); $("startrow2").hidden = false; // Start at now belongs to Settings (used by Restart)
+    overlay.hidden = true; $("game").hidden = false; $("gearbtn").hidden = true;
+    curWidth = wantWidth(); layout(); $("canvas").focus();
     if (qs.get("fps")) { $("fps").style.display = "block"; fpsLoop(); }
     window.__tfStarted = true;
     saveLoop();
@@ -567,6 +1088,8 @@
   function openMap() {
     if (!window.__tfStarted || mapView || !Module._tf_map_in_stage) return;
     if (!Module._tf_map_in_stage()) { Module.tfToast("The map works inside a zone"); return; }
+    closeSettings();
+    if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
     Module._tf_map_pause(1);
     mapView = new TFMapView({ M: Module, onClose: function () { mapView = null; window.__tfMap = null; Module._tf_map_pause(0); $("canvas").focus(); } });
     window.__tfMap = mapView;
@@ -581,7 +1104,7 @@
       else mapView.key(e);
       return;
     }
-    if ((e.key === "m" || e.key === "M") && window.__tfStarted && e.target.tagName !== "INPUT" && e.target.tagName !== "SELECT") {
+    if ((e.key === "m" || e.key === "M") && window.__tfStarted && !drawerOpen() && e.target.tagName !== "INPUT" && e.target.tagName !== "SELECT") {
       e.stopImmediatePropagation(); e.preventDefault(); openMap();
     }
   }, true);
@@ -590,14 +1113,15 @@
   // ---- #35: 60 fps recording (tfrec.js): Record button / R ----
   var recorder = window.TFRecorder && TFRecorder.supported() ? new TFRecorder({ M: Module, canvas: $("canvas"), onState: recState }) : null, recTimer = 0;
   window.__tfRecorder = recorder;
-  function recShow() { var t = recorder.seconds(); $("rec").textContent = "\u25cf REC " + Math.floor(t / 60) + ":" + ("0" + Math.floor(t % 60)).slice(-2); }
+  function recShow() { var t = recorder.seconds(); $("rec").textContent = "● REC " + Math.floor(t / 60) + ":" + ("0" + Math.floor(t % 60)).slice(-2); }
+  function recLabel(t) { $("recbtn").querySelector(".txt").textContent = t; }
   function recState(state, x) {
     var b = $("recbtn");
     b.classList.toggle("recording", state === "recording");
-    if (state === "recording") { b.innerHTML = "&#9632; Stop"; $("rec").hidden = false; recShow(); recTimer = setInterval(recShow, 250); return; }
+    if (state === "recording") { recLabel("Stop"); $("rec").hidden = false; recShow(); recTimer = setInterval(recShow, 250); return; }
     clearInterval(recTimer);
-    if (state === "starting" || state === "stopping") { b.textContent = state === "starting" ? "Starting\u2026" : "Saving\u2026"; return; }
-    $("rec").hidden = true; b.innerHTML = "&#9679; Record";
+    if (state === "starting" || state === "stopping") { recLabel(state === "starting" ? "Starting…" : "Saving…"); return; }
+    $("rec").hidden = true; recLabel("Record");
     if (state === "saved") {
       window.__tfRecStats = x;
       Module.tfToast("Saved " + x.name + " (" + (x.frames ? (x.frames / 60).toFixed(1) : x.wallSeconds.toFixed(1)) + " s" +
@@ -612,7 +1136,7 @@
   }
   $("recbtn").onclick = function () { toggleRec(); $("canvas").focus(); };
   window.addEventListener("keydown", function (e) {
-    if ((e.key === "r" || e.key === "R") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && window.__tfStarted &&
+    if ((e.key === "r" || e.key === "R") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && window.__tfStarted && !drawerOpen() &&
         !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); toggleRec(); }
   });
 

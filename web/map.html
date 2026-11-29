@@ -7,21 +7,40 @@
 <link rel="icon" href="data:,">
 <title>TimeFlash Level Maps</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0b0b10; color: #e8e8f0; font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }
+  /* same palette as the game page and the Android app */
+  :root { color-scheme: dark; --bg:#0d0f1e; --surface:#181b32; --line:#30355c; --ink:#f0f1fa; --dim:#969bbe; --accent:#ffc429; --accent-deep:#ff8c1a; --blue:#4d8dff; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
   #enginebox { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-  #gate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: #0b0b10; z-index: 60; }
-  #gate .card { max-width: 440px; background: #15151d; border: 1px solid #2a2a38; border-radius: 14px; padding: 20px; }
-  #gate a { color: #8c96e6; }
-  #boot { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); color: #9a9ab0; z-index: 40; }
-  .tfm select { background: #22222e; color: #e8e8f0; border: 1px solid #2a2a38; border-radius: 8px; padding: 6px 8px; font: inherit; min-height: 34px; max-width: 46vw; }
-  .tfm a.back { color: #8c96e6; text-decoration: none; font-weight: 700; padding: 0 4px; white-space: nowrap; }
+  #gate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
+          background: radial-gradient(1000px 420px at 50% -160px, rgba(77,141,255,.16), transparent 70%), var(--bg); }
+  #gate .card { max-width: 460px; width: 100%; background: linear-gradient(180deg, rgba(34,38,70,.55), rgba(24,27,50,.92)); border: 1px solid var(--line);
+                border-radius: 20px; padding: 26px 24px; text-align: center; box-shadow: 0 24px 60px -24px rgba(0,0,0,.7); }
+  #gate h2 { margin: 14px 0 8px; font-size: 21px; }
+  #gate p { color: var(--dim); margin: 0 0 18px; font-size: 15px; }
+  #gate a.btn { display: inline-block; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; color: #221600;
+                background: linear-gradient(180deg, #ffd45a, var(--accent) 45%, #f5a623); }
+  .brand { display: inline-flex; flex-direction: column; line-height: 1; }
+  .brand .k { font-size: 10px; letter-spacing: .5em; color: var(--blue); font-weight: 700; }
+  .brand .t { font-size: 30px; font-weight: 900; font-style: italic; background: linear-gradient(180deg, #ffec8c, var(--accent) 50%, var(--accent-deep));
+              -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #boot { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); color: var(--dim); z-index: 40; display: flex; align-items: center; gap: 10px; }
+  #boot::before { content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  #boot:empty::before { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tfm select { -webkit-appearance: none; appearance: none; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23969bbe' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center / 14px;
+                color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 28px 6px 10px; font: inherit; font-weight: 600; min-height: 36px; max-width: 46vw; }
+  .tfm select option { background: var(--surface); }
+  .tfm a.back { color: var(--accent); text-decoration: none; font-weight: 800; font-style: italic; padding: 0 6px; white-space: nowrap; }
 </style>
 </head>
 <body>
 <div id="boot">Starting&hellip;</div>
-<div id="gate"><div class="card"><h2 style="margin-top:0">No game data yet</h2>
-  <p>The map reads the <b>Data.rsdk</b> that the game page stored in this browser. Open the <a href="./">game page</a>, choose your
-  Data.rsdk once, then come back. Nothing is uploaded; the maps are drawn here from your own copy.</p></div></div>
+<div id="gate"><div class="card">
+  <div class="brand"><span class="k">SONIC CD</span><span class="t">TIMEFLASH</span></div>
+  <h2>Level maps need your game data</h2>
+  <p>The maps are drawn from the <b>Data.rsdk</b> that the game page keeps in this browser. Choose it there once, then come back.
+     Nothing is uploaded.</p>
+  <a class="btn" href="./">Open the game page</a></div></div>
 <div id="enginebox"><canvas id="engine"></canvas></div>
 <script src="config.js"></script>
 <script src="tfmap.js"></script>
@@ -109,7 +128,7 @@
       show(p);
     };
     const back = document.createElement('a');
-    back.href = './'; back.className = 'back'; back.textContent = '◀ Game';
+    back.href = './'; back.className = 'back'; back.textContent = '‹ TimeFlash';
     const box = document.createElement('span');
     box.style.display = 'contents';
     box.appendChild(back); box.appendChild(sel);

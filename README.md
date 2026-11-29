@@ -3,6 +3,12 @@
 Experiments in **realtime / instant time travel** for Sonic CD (2011) on the RSDKv3 decompilation.
 See [PLAN.md](PLAN.md). Issues live at gitlab.dnsif.ca/github/sonic-cd-timeflash.
 
+## Play in your browser
+**https://awkto.github.io/sonic-cd-timeflash/** (GitHub Pages, built from `main`). Bring your own `Data.rsdk` from Sonic CD (2011:
+Steam / PC, Android or iOS): choose it (or drop it on the page) once; it is checked, kept in your browser's IndexedDB and never uploaded.
+Settings (gear) has the mode, start stage, transitions, controls, soundtrack and screen shape; "Forget stored Data.rsdk" removes the file.
+Android APK and Linux / Windows builds: see Releases below.
+
 ```
 tools/setup.sh /path/to/Data.rsdk   # your own copy of the game data; never committed
 tools/run.sh 8 shots/smoke          # headless run under Xvfb -> shots/smoke-final.png + .log
@@ -652,12 +658,12 @@ software renderer is used (SDL_Renderer on WebGL), the loop is `emscripten_set_m
 skipped), and the Plus code is off. Output (plain static files):
 - `dist/web/`: `index.html`, `config.js`, `RSDKv3.{js,wasm,data}`. **No game data.** The page asks for your own `Data.rsdk` once and keeps it
   in IndexedDB (never uploaded). This is the build for GitHub Pages (#11).
-  Live at https://awkto.github.io/sonic-cd-timeflash/ (`.github/workflows/pages.yml`: builds on push to main/`v*` tags, guards that no `.rsdk`/game asset is in
-  the site, deploys). **Bring your own Data.rsdk** (Sonic CD 2011, Steam/mobile/console); it stays in your browser and nothing game-related is hosted.
+  Live at https://awkto.github.io/sonic-cd-timeflash/ (`.github/workflows/pages.yml`: builds on push to main and `v*` tags and on PRs, guards that no `.rsdk`/game asset is in
+  the site; only `main` deploys, as the `github-pages` environment allows only the default branch). **Bring your own Data.rsdk** (Sonic CD 2011, Steam/mobile/console); it stays in your browser and nothing game-related is hosted.
   License note: non-commercial use only, Plus DLC code off, original authors credited (`engine/LICENSE.md`, copied to the site).
 - `dist/web-bundled/`: the same plus `Data.rsdk` next to it (`config.js` says `bundled`). **Never publish this one** (#12, LAN only).
 - `RSDKv3.data` holds `settings.ini` (`web/settings.web.ini`: DevMenu off, GameMode=rings, DebugKeys on), `mods/TimeFlash` and `modconfig.ini`.
-- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), R (or the Record button) record video (#35), hold Tab (or the Hold: fast-forward button) fast-forward (#33; speed and Skip act end next to Play, #32), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). The page also has "Start at" (stage to boot into), "Mode", "Spindash", "Soundtrack" and "Transition speed" dropdowns and a "Debug keys" checkbox next to Play (remembered in localStorage, written into settings.ini at Play; while playing the page can switch them with `Module.tfReq` 200-202 / 210-211 / 220-221), and a "Restart at level" button.
+- Controls: arrows, Z/X/C jump, Enter start. A / S / D (or gamepad X / Y / B) = Past / Present / Future in the Rings, Free and Modern modes (#27), 5 (or the Mode button) next play mode, M (or the Map button) level map (#26), R (or the Record button) record video (#35), hold Tab (or the Hold: fast-forward button) fast-forward (#33; speed and Skip act end next to Play, #32), F1-F4 or 1-4 debug time travel with the current transition (Debug keys checkbox, default on), 9 (or the Transition button) next transition, 0 live/frozen (F-keys are `preventDefault`ed by the page). Page layout (#49): a front screen (first run: "Choose your Data.rsdk" with drag-and-drop and a file check; then the mode cards, Transition, Start at and Play), then the game canvas with a toolbar (Mode, Transition, Restart, hold fast-forward, Map, Record, full screen, Settings) and a folding controls card. Settings is a slide-over grouped like the Android app: Game (mode, start at, skip act end, debug keys), Time travel (transition styles, speed), Controls & camera (spindash, camera, fast-forward speed), Audio (soundtrack), Display (aspect, scale), Game data (replace / forget). All choices are remembered in localStorage, written into settings.ini at Play, and switched live while playing (`Module.tfReq` 100+ mode, 200-202 / 210-211 / 220-221 / 230-231, 20000+ pool, 30000+ width).
 - Saves (`SData.bin`, `SGame.bin`) are copied to IndexedDB when the game rewrites them. `?list=1&pos=4` boots straight into a stage
   (StartingCategory/StartingScene), `?fps=1` shows an engine fps counter.
 - Audio: `SDL_Init(SDL_INIT_EVERYTHING)` fails in the Emscripten build ("SDL not built with haptic support") before the audio subsystem is initialised, which left the
