@@ -166,6 +166,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
 
     private void openMap() {
         if (mapOverlay != null) return;
+        if (!MapNative.nativeInStage()) return; // #51: only inside a zone (not a special stage, title, intro or continue screen)
         if (controls != null) controls.release();
         mapOverlay = new MapOverlayView(this, () -> {
             mapOverlay = null;

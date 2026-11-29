@@ -9,6 +9,7 @@ final class MapNative {
     private MapNative() {}
 
     static native boolean nativePause(boolean on);
+    static native boolean nativeInStage();                  // #51: a zone is running (not the title, intro, continue, special stage)
     static native String nativeOpen();                      // stage, periods, player, Good Future flags (JSON)
     static native String nativePeriod(int stageListPos);    // layers + objects of that period (JSON)
     static native String nativeCapture(int first, int count); // object stamps for objects [first, first + count) (JSON)

@@ -1318,6 +1318,7 @@ void TF_MapSelfTest(const char *arg)
 extern "C" {
 #define MAPJNI(ret, name) JNIEXPORT ret JNICALL Java_dev_awkto_timeflash_MapNative_##name
 MAPJNI(jboolean, nativePause)(JNIEnv *, jclass, jboolean on) { return tf_map_pause(on) ? JNI_TRUE : JNI_FALSE; }
+MAPJNI(jboolean, nativeInStage)(JNIEnv *, jclass) { return tf_map_in_stage() ? JNI_TRUE : JNI_FALSE; } // #51
 MAPJNI(jstring, nativeOpen)(JNIEnv *env, jclass) { return env->NewStringUTF(tf_map_open()); }
 MAPJNI(jstring, nativePeriod)(JNIEnv *env, jclass, jint pos) { return env->NewStringUTF(tf_map_period(pos)); }
 MAPJNI(jstring, nativeCapture)(JNIEnv *env, jclass, jint first, jint count) { return env->NewStringUTF(tf_map_capture(first, count)); }
