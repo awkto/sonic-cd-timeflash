@@ -5,7 +5,7 @@
 #        GOLDEN=write tests/check_camera.sh                only on a build of main: rewrites tests/check_camera.golden
 # Classic: trace (it has xscroll / yscroll, columns 14 / 15) and screenshots of every scenario must be byte-identical to
 # tests/check_camera.golden, which was written by the main build before #42 (same Data.rsdk), with CameraStyle=classic and
-# with no CameraStyle at all. Mania: Sonic stays in Mania's window across jumps, falls, slopes, tubes, water, the act 3 boss and
+# with no CameraStyle at all (#54 rewrote the push lines: tests/swap_sweep.input lands beside a pipe instead of on top of it). Mania: Sonic stays in Mania's window across jumps, falls, slopes, tubes, water, the act 3 boss and
 # time travel; special stages and the title are untouched; the live switch does not jump.
 # Trace columns: 1 frame 2 list 4 stage 7 px 8 py 13 player state 15 yscroll 20 ... 32 grav (1 = air). Sonic's screen row = py - yscroll.
 set -u
