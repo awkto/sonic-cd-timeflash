@@ -480,6 +480,17 @@ static void WriteShot(int frame)
     }
     int w = SCREEN_XSIZE, h = SCREEN_YSIZE;
     std::vector<byte> raw;
+    // #36: while the front end is up, the shot is the UI layer over the frame buffer at RSDK_UI_SHOT_SCALE (default 3) x the game size
+    unsigned char *ui = NULL;
+    const char *us    = getenv("RSDK_UI_SHOT_SCALE");
+    if (TFUI_CompositeShot(us && atoi(us) > 0 ? atoi(us) : 3, &w, &h, &ui)) {
+        raw.reserve((size_t)(w * 3 + 1) * h);
+        for (int y = 0; y < h; ++y) {
+            raw.push_back(0);
+            raw.insert(raw.end(), ui + (size_t)y * w * 3, ui + (size_t)(y + 1) * w * 3);
+        }
+    }
+    else {
     raw.reserve((size_t)(w * 3 + 1) * h);
     for (int y = 0; y < h; ++y) {
         raw.push_back(0); // filter none
@@ -491,6 +502,7 @@ static void WriteShot(int frame)
             raw.push_back((g << 2) | (g >> 4));
             raw.push_back((b << 3) | (b >> 2));
         }
+    }
     }
     // zlib stream made of stored (uncompressed) deflate blocks
     std::vector<byte> z = { 0x78, 0x01 };

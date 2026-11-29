@@ -440,6 +440,8 @@
           </select></div>
         <div class="row"><label class="switch"><span class="txt"><b>Warp strip sound</b><small>Warp strip transition: a short fading slice of the original time-warp sound <span id="wsnote"></span></small></span>
           <input type="checkbox" id="warpsound" checked><span class="track"></span></label></div>
+        <div class="row"><label class="switch"><span class="txt"><b>Classic menus</b><small>Boot into the original Sega logo, title and menus instead of the TimeFlash title (from the next Play)</small></span>
+          <input type="checkbox" id="classicmenus"><span class="track"></span></label></div>
       </div></section>
 
     <section class="group" id="g-controls"><h3><svg class="i"><use href="#i-pad"/></svg>Controls &amp; camera</h3>
@@ -521,7 +523,7 @@
   var qs = new URLSearchParams(location.search);
   var $ = function (id) { return document.getElementById(id); };
   var overlay = $("overlay"), statusEl = $("status"), bar = $("bar"), errEl = $("err");
-  var SAVES = ["SData.bin", "SGame.bin"];
+  var SAVES = ["SData.bin", "SGame.bin", "TimeFlashSaves.ini"]; // #36: the save slots' TimeFlash fields (mode, play time)
 
   function setStatus(t, pct) { statusEl.textContent = t; if (pct == null) { bar.removeAttribute("value"); } else { bar.value = pct; } }
   function fail(msg) { errEl.textContent += msg + "\n"; console.error(msg); }
@@ -696,6 +698,8 @@
     tfStyle: function (name) { noteChoice(name); },
     // the engine tells the page the play mode (5 / F5, the Mode button)
     tfMode: function (name) { if (MODES.indexOf(name) >= 0) { curMode = name; lsSet("tfMode", name); showMode(); } },
+    // #36: Extras > Classic menus was switched on in the game
+    tfClassic: function (on) { lsSet("tfClassic", on ? "1" : "0"); var b = document.getElementById("classicmenus"); if (b) b.checked = !!on; },
     tfToast: function (t) {
       var el = $("toast"); el.textContent = t; el.classList.add("on");
       clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove("on"); }, 1500);
@@ -939,6 +943,10 @@
     var wsBox = $("warpsound"), w = qs.get("warpsound"); if (w === null) w = lsGet("tfWarpSound");
     wsBox.checked = w === null ? true : w === "1" || w === "true";
     wsBox.onchange = function () { lsSet("tfWarpSound", wsBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfToast("Warp strip sound: from the next Play"); };
+    // #36: the original title and menus instead of ours (settings.ini ClassicMenus; the in-game Extras switch reports back through Module.tfClassic)
+    var cmBox = $("classicmenus"), cm = qs.get("classicmenus"); if (cm === null) cm = lsGet("tfClassic");
+    cmBox.checked = cm === "1" || cm === "true";
+    cmBox.onchange = function () { lsSet("tfClassic", cmBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfToast("Classic menus: from the next Play"); };
     skBox.onchange = function () { lsSet("tfSkipEnd", skBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfSkip = skBox.checked ? 1 : 0; };
     segmented(ffSel);
     var btn = $("ffbtn");
@@ -962,7 +970,8 @@
                ["Wacky Workbench", "R6", 40], ["Stardust Speedway", "R7", 50], ["Metallic Madness", "R8", 60]];
   var startSel = $("startat"), STARTS = {};
   (function () {
-    var o = document.createElement("option"); o.value = "Title"; o.textContent = "Title screen (normal)"; startSel.appendChild(o);
+    // #36: "Title" = the TimeFlash title with the save slots (new game / continue / load); a level = quick play in the mode above, no save
+    var o = document.createElement("option"); o.value = "Title"; o.textContent = "Title (save slots)"; startSel.appendChild(o);
     ZONES.forEach(function (z) {
       var grp = document.createElement("optgroup"); grp.label = z[0];
       for (var act = 1; act <= 3; act++) {
@@ -975,11 +984,11 @@
       }
       startSel.appendChild(grp);
     });
-    var saved = lsGet("tfStart"); startSel.value = STARTS[saved] !== undefined || saved === "Title" ? saved : "R11A";
+    var saved = lsGet("tfStart"); startSel.value = STARTS[saved] !== undefined || saved === "Title" ? saved : "Title";
     startSel.onchange = function () { lsSet("tfStart", startSel.value); };
   })();
   $("restart").onclick = function () {
-    if (window.__tfStarted) { var f = startSel.value; Module.tfReq = 10000 + 1000 + (STARTS[f] !== undefined ? STARTS[f] : 0); }
+    if (window.__tfStarted) { var f = startSel.value; Module.tfReq = f === "Title" ? 10000 : 10000 + 1000 + (STARTS[f] !== undefined ? STARTS[f] : 0); } // 10000 = the title (#36)
     $("canvas").focus();
   };
 
@@ -1054,6 +1063,7 @@
                .replace(/^ScreenWidth=.*$/m, "ScreenWidth=" + curWidth);
       ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
       ini = ini.replace(/^WarpStripSound=.*$/m, "WarpStripSound=" + ($("warpsound").checked ? "true" : "false")); // #47
+      ini = ini.replace(/^ClassicMenus=.*$/m, "ClassicMenus=" + ($("classicmenus").checked ? "true" : "false")); // #36
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
     started = true;
@@ -1085,7 +1095,7 @@
           var st = Module.FS.stat("/game/" + n), key = st.mtime.getTime() + ":" + st.size;
           if (seen[n] !== undefined && seen[n] !== key) kvPut(n, Module.FS.readFile("/game/" + n).slice());
           seen[n] = key;
-        } catch (e) { /* not created yet */ }
+        } catch (e) { seen[n] = "none"; } // not created yet: its creation counts as a change (#36: the first save was not kept)
       });
     }
     setInterval(sync, 2000);

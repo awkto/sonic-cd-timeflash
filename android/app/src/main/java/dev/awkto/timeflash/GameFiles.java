@@ -134,6 +134,7 @@ public final class GameFiles {
         set.put("CameraStyle", Prefs.camera(c)); // #42
         set.put("FastForwardSpeed", String.valueOf(Prefs.ffSpeed(c))); // #33
         set.put("SkipActEnd", Prefs.skipActEnd(c) ? "true" : "false"); // #32
+        set.put("ClassicMenus", Prefs.classicMenus(c) ? "true" : "false"); // #36
         for (Map.Entry<String, String> e : set.entrySet()) ini = setKey(ini, e.getKey(), e.getValue());
         File tmp = new File(out.getPath() + ".tmp");
         try (OutputStream o = new FileOutputStream(tmp)) {

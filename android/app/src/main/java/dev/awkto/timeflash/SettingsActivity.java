@@ -187,6 +187,9 @@ public class SettingsActivity extends Activity {
         // #32
         ui.addRow(card, ui.switchRow("Skip act end", "Start at the sign post, capsule or results: bonuses added, next act at once",
                 Prefs.skipActEnd(this), on -> Prefs.set(this, "skipActEnd", on ? "true" : "false")));
+        // #36
+        ui.addRow(card, ui.switchRow("Classic menus", "Boot into the original Sega logo, title and menus instead of the TimeFlash title (next start)",
+                Prefs.classicMenus(this), on -> Prefs.set(this, "classicMenus", on ? "true" : "false")));
         ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next Play."));
     }
 

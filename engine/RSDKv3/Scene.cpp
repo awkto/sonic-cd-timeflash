@@ -258,6 +258,10 @@ void ProcessStage(void)
 
     switch (stageMode) {
         case STAGEMODE_LOAD: // Startup
+#if !RETRO_USE_ORIGINAL_CODE
+            if (TF_FrontInterceptLoad()) // #36: the original title / main menu -> our front end
+                break;
+#endif
             ProcessStageLoad();
             break;
 
