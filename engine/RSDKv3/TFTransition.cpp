@@ -322,7 +322,7 @@ void TF_TransSetPool(unsigned mask)
 }
 
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
-// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 10000 + list * 1000 + pos = restart at that stage,
+// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 240-242 zoom #52, 10000 + list * 1000 + pos = restart at that stage,
 // 20000 + style bits = transition choice / pool #44, 30000 + width = screen width #34);
 // polled once per frame
 void TF_TransWebPoll()
@@ -331,6 +331,8 @@ void TF_TransWebPoll()
     int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
     if (r >= 30000 && r <= 30000 + TF_SCREEN_XSIZE_MAX)
         TF_ResizeScreen(r - 30000); // #34 aspect ratio: 30000 + screen width (320-640)
+    else if (r >= 240 && r < 240 + TF_ZOOM_COUNT)
+        TF_SetZoom(r - 240, true); // #52 zoom: 240 default, 241 zoom 1, 242 zoom 2
     else if (r >= 20000 && r < 20000 + (1 << TF_TRANS_COUNT))
         TF_TransSetPool((unsigned)(r - 20000)); // #44: the page's ticked styles (1 = that style, 2+ = random from them)
     else if (r >= 10000)
@@ -404,7 +406,7 @@ static ushort (*gPal)[PALETTE_SIZE]         = NULL;
 static PaletteEntry (*gPal32)[PALETTE_SIZE] = NULL;
 static LineScroll gH, gV;
 static byte gActive[4], gMid;
-static byte gLine[SCREEN_YSIZE]; // old period's per-scanline palette bank (gfxLineBuffer)
+static byte gLine[SCREEN_YSIZE_MAX]; // old period's per-scanline palette bank (gfxLineBuffer)
 static int gLastX, gLastY;
 static TFDrawSet tfGhostSet;
 
@@ -660,11 +662,11 @@ struct FlyTile {
     float cs, sn, sc; // rotation and scale
     float dens;       // fraction of its pixels still alive (it thins out)
 };
-static FlyTile tfFly[640];
+static FlyTile tfFly[2048]; // 640 at the default size; #52 zoomed screens have more tiles
 static int tfFlyCount = 0;
 
 // ---- masks ----
-static short tfStripLead[SCREEN_YSIZE]; // warpstrip: leading edge per row, in sweep coordinates (u = x for ltr, S - 1 - x for rtl)
+static short tfStripLead[SCREEN_YSIZE_MAX]; // warpstrip: leading edge per row, in sweep coordinates (u = x for ltr, S - 1 - x for rtl)
 static inline unsigned Hash2(int x, int y, unsigned seed = 0)
 {
     unsigned h = (unsigned)x * 0x8DA6B343u ^ (unsigned)y * 0xD8163841u ^ seed * 0xCB1AB31Fu;
@@ -1079,7 +1081,7 @@ static void TF_BuildMask()
                         ushort *mr = &tfMask[y * W];
                         for (int x = x0; x < x1; ++x) mr[x] = m;
                     }
-                    if (t >= 0 && t < L && nFly < 640) {
+                    if (t >= 0 && t < L && nFly < (SCREEN_YSIZE > SCREEN_YSIZE_BASE ? 2048 : 640)) {
                         float n   = t / L;
                         float h1 = Hash01(tx, ty, 41), h2 = Hash01(tx, ty, 42), h3 = Hash01(tx, ty, 43), h4 = Hash01(tx, ty, 44);
                         float sf  = 0.8f + 0.5f * h3;
@@ -1216,7 +1218,7 @@ void TF_TransPreLayer(int slot)
         tfDraw                 = &tfGhostSet;
         // the layer functions pick each scanline's palette bank through gfxLineBuffer, which the NEW period's scripts have
         // changed (e.g. a bank that is empty in the old palettes): draw with the old period's line banks
-        byte liveLine[SCREEN_YSIZE];
+        byte liveLine[SCREEN_YSIZE_MAX];
         memcpy(liveLine, gfxLineBuffer, sizeof(liveLine));
         memcpy(gfxLineBuffer, gLine, sizeof(liveLine));
         if (gLayouts[g].type == LAYER_HSCROLL)

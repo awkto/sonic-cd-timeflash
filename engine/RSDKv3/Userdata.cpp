@@ -324,6 +324,9 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetInteger("TimeFlash", "PadFastForward", tfFFPad);
     ini.SetComment("TimeFlash", "TFSkipComment", "Skip the act end (#32): Start (#48: not jump) during the sign post spin, the capsule run-out or the results adds the bonuses at once and goes to the next act");
     ini.SetBool("TimeFlash", "SkipActEnd", tfSkipActEndCfg != 0);
+    ini.SetComment("TimeFlash", "TFZoomComment", "Zoom out (#52), zone stages only: 0 = default view | 1 = 1.25x more of the level (300 lines) | 2 = 1.5x (360 lines). KeyZoom = SDL scancode of the cycle key (25 V; Shift+V back; -1 none)");
+    ini.SetInteger("TimeFlash", "Zoom", tfZoomCfg);
+    ini.SetInteger("TimeFlash", "KeyZoom", tfZoomKey);
 }
 #endif
 
@@ -601,6 +604,11 @@ void InitUserdata()
             bool sk = true;
             tfSkipActEndCfg = ini.GetBool("TimeFlash", "SkipActEnd", &sk) ? (int)sk : 1;
         }
+        // #52 zoom out
+        if (!ini.GetInteger("TimeFlash", "Zoom", &tfZoomCfg))
+            tfZoomCfg = 0;
+        if (!ini.GetInteger("TimeFlash", "KeyZoom", &tfZoomKey))
+            tfZoomKey = 25; // V
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))

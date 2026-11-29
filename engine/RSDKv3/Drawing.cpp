@@ -24,6 +24,7 @@ ushort tintLookupTable[0x10000];
 #define minVal(a, b) (a <= b ? a : b)
 
 int SCREEN_XSIZE        = 424;
+int SCREEN_YSIZE        = SCREEN_YSIZE_BASE; // #52: variable (zoom)
 int SCREEN_CENTERX      = 424 / 2;
 int SCREEN_XSIZE_CONFIG = 424;
 
@@ -1250,7 +1251,7 @@ void SetFullScreen(bool fs)
         Engine.useFBTexture = Engine.scalingMode;
 #if RETRO_USING_SDL2
         SDL_SetWindowFullscreen(Engine.window, SDL_FALSE);
-        SDL_SetWindowSize(Engine.window, SCREEN_XSIZE_CONFIG * Engine.windowScale, SCREEN_YSIZE * Engine.windowScale);
+        SDL_SetWindowSize(Engine.window, SCREEN_XSIZE_CONFIG * Engine.windowScale, SCREEN_YSIZE_BASE * Engine.windowScale); // #52: the unzoomed size
         SDL_SetWindowPosition(Engine.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         SDL_RestoreWindow(Engine.window);
 #if RETRO_USING_OPENGL
@@ -1441,7 +1442,20 @@ bool TF_ResizeScreen(int width)
         width = 320;
     if (width > TF_SCREEN_XSIZE_MAX)
         width = TF_SCREEN_XSIZE_MAX;
-    if (renderType != RENDER_SW || !Engine.window || !Engine.renderer || width == SCREEN_XSIZE)
+    if (renderType != RENDER_SW || !Engine.window || !Engine.renderer)
+        return false;
+    if (TF_ZoomApplied()) {
+        // #52: zoomed in a zone: the page's width is the unzoomed one; the window follows it and the zoomed size is made again
+        if (width == TF_ZoomBaseWidth())
+            return false;
+        SCREEN_XSIZE_CONFIG = width;
+        if (!Engine.isFullScreen)
+            SDL_SetWindowSize(Engine.window, width * Engine.windowScale, SCREEN_YSIZE_BASE * Engine.windowScale);
+        TF_ZoomBaseChanged(width);
+        printf("TF: screen width %d (zoomed %dx%d)\n", width, SCREEN_XSIZE, SCREEN_YSIZE);
+        return true;
+    }
+    if (width == SCREEN_XSIZE)
         return false;
 
     SCREEN_XSIZE        = width;
@@ -1474,6 +1488,69 @@ bool TF_ResizeScreen(int width)
         memset(Engine.frameBuffer2x, 0, GFX_LINESIZE_DOUBLE * (SCREEN_YSIZE * 2) * sizeof(ushort));
     }
     printf("TF: screen width %d (line %d)\n", SCREEN_XSIZE, GFX_LINESIZE);
+    return true;
+}
+#endif
+#if !RETRO_USE_ORIGINAL_CODE
+// #52 zoom: a new game size (w x h) shown in the same window / canvas / surface: the picture is scaled into it, so a taller
+// size shows more of the level. The window is not touched. Frame buffers, the screen textures (SDL renderer) or the GL retro
+// buffers are made again at the new size. Called between engine steps only (TFZoom.cpp); the aspect ratio is kept by the caller.
+bool TF_ScreenSetSize(int w, int h)
+{
+    w &= ~1;
+    if (h < 1 || h > SCREEN_YSIZE_MAX || w < 2 || w > TF_ZOOM_XSIZE_MAX)
+        return false;
+    if (renderType != RENDER_SW || !Engine.window || !Engine.frameBuffer)
+        return false;
+    if (w == SCREEN_XSIZE && h == SCREEN_YSIZE)
+        return false;
+#if RETRO_USING_SDL2 && !RETRO_USING_OPENGL
+    if (!Engine.renderer)
+        return false;
+#endif
+    int oldH = SCREEN_YSIZE;
+
+    delete[] Engine.frameBuffer;
+    delete[] Engine.frameBuffer2x;
+    Engine.frameBuffer   = nullptr;
+    Engine.frameBuffer2x = nullptr;
+
+    SCREEN_YSIZE     = h;
+    OBJECT_BORDER_Y2 = h + 0x100;
+#if RETRO_USING_OPENGL
+    // the viewport (window / full screen area) stays; the retro buffers follow the new size
+    int vw = viewWidth, vh = viewHeight;
+    SetScreenDimensions(w, h, vw, vh);
+    delete[] Engine.texBuffer;
+    delete[] Engine.texBuffer2x;
+    Engine.texBuffer   = new uint[SCREEN_XSIZE * SCREEN_YSIZE];
+    Engine.texBuffer2x = new uint[(SCREEN_XSIZE * 2) * (SCREEN_YSIZE * 2)];
+    memset(Engine.texBuffer, 0, (SCREEN_XSIZE * SCREEN_YSIZE) * sizeof(uint));
+    memset(Engine.texBuffer2x, 0, (SCREEN_XSIZE * 2) * (SCREEN_YSIZE * 2) * sizeof(uint));
+#elif RETRO_USING_SDL2
+    if (Engine.screenBuffer)
+        SDL_DestroyTexture(Engine.screenBuffer);
+    if (Engine.screenBuffer2x)
+        SDL_DestroyTexture(Engine.screenBuffer2x);
+    Engine.screenBuffer   = NULL;
+    Engine.screenBuffer2x = NULL;
+    SetScreenSize(w, (w + 9) & -0x8); // the view size (window / touch mapping) is unchanged: same aspect ratio
+    SDL_RenderSetLogicalSize(Engine.renderer, SCREEN_XSIZE, SCREEN_YSIZE);
+    Engine.screenBuffer = SDL_CreateTexture(Engine.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, SCREEN_XSIZE, SCREEN_YSIZE);
+    if (Engine.useHQModes)
+        Engine.screenBuffer2x =
+            SDL_CreateTexture(Engine.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, SCREEN_XSIZE * 2, SCREEN_YSIZE * 2);
+#else
+    SetScreenSize(w, (w + 9) & -0x8);
+#endif
+    Engine.frameBuffer = new ushort[GFX_LINESIZE * SCREEN_YSIZE];
+    memset(Engine.frameBuffer, 0, (GFX_LINESIZE * SCREEN_YSIZE) * sizeof(ushort));
+    if (Engine.useHQModes) {
+        Engine.frameBuffer2x = new ushort[GFX_LINESIZE_DOUBLE * (SCREEN_YSIZE * 2)];
+        memset(Engine.frameBuffer2x, 0, GFX_LINESIZE_DOUBLE * (SCREEN_YSIZE * 2) * sizeof(ushort));
+    }
+    // new scanlines below the old bottom take the bottom line's palette bank until a script sets them
+    for (int y = oldH; y < SCREEN_YSIZE; ++y) gfxLineBuffer[y] = gfxLineBuffer[oldH - 1];
     return true;
 }
 #endif
@@ -2039,13 +2116,22 @@ void DrawObjectList(int Layer)
 
         if (type) {
             activePlayer = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_ZoomDrawObject(type); // #52: zoomed, some overlays' screen-space draws are re-anchored
+#endif
             if (scriptCode[objectScriptList[type].subDraw.scriptCodePtr] > 0)
                 ProcessScript(objectScriptList[type].subDraw.scriptCodePtr, objectScriptList[type].subDraw.jumpTablePtr, SUB_DRAW);
         }
     }
+#if !RETRO_USE_ORIGINAL_CODE
+    tfZoomAnchor = TF_ZOOM_ANCHOR_NONE;
+#endif
 }
 void DrawStageGFX()
 {
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_ZoomDrawBegin(); // #52: deformation tables long enough for a zoomed screen
+#endif
     waterDrawPos = waterLevel - yScrollOffset;
 
     if (renderType == RENDER_SW) {

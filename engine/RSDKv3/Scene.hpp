@@ -3,7 +3,8 @@
 
 #define LAYER_COUNT    (9)
 #define DEFORM_STORE   (256)
-#define DEFORM_SIZE    (320)
+#define DEFORM_SIZE    (1024) // 320 in RSDKv3; #52 zoom: room for 480 scanlines / 1024 columns after a 255 start (the scripts fill 576)
+#define DEFORM_SIZE_V3 (320)
 #define DEFORM_COUNT   (DEFORM_STORE + DEFORM_SIZE)
 #define PARALLAX_COUNT (0x100)
 

@@ -248,6 +248,25 @@ void TF_SetCameraStyle(int style, bool notify); // live (Android settings, web, 
 void TF_CameraStageLoad();                      // start of every stage load (a swap keeps the camera state)
 struct Player;
 bool TF_CameraManiaY(Player *player);           // the vertical camera for CameraStyle=mania; false = run the classic code
+// ---- Zoom out (#52): [TimeFlash] Zoom=0|1|2 (env RSDK_TF_ZOOM), TFZoom.cpp ----
+// 0 = the default view, 1 / 2 = a 1.25x / 1.5x larger screen (300 / 360 lines, same aspect ratio) scaled into the same window, zones only.
+enum { TF_ZOOM_COUNT = 3 };
+enum { TF_ZOOM_ANCHOR_NONE, TF_ZOOM_ANCHOR_CENTRE, TF_ZOOM_ANCHOR_HUD };
+extern int tfZoomLevel, tfZoomCfg, tfZoomKey, tfZoomAnchor;
+void TF_ZoomInitSettings();
+void TF_SetZoom(int level, bool notify); // live (key, Android, web, harness `tfset zoom`)
+void TF_ZoomCycle(int dir);              // the zoom key: Default -> Zoom 1 -> Zoom 2 (dir -1 = back)
+bool TF_ZoomApplied();                   // the screen is zoomed now
+int TF_ZoomBaseWidth();                  // the unzoomed screen width
+int TF_ZoomHeight(int level);
+void TF_ZoomBaseChanged(int width);      // #34 width change while zoomed
+void TF_ZoomStep();                      // every engine step: live changes, leaving a zone
+void TF_ZoomStageLoad();                 // start of a stage load
+void TF_ZoomDrawObject(int type);        // DrawObjectList: the anchor of this object's screen-space draws
+int TF_ZoomScreenY(int y);               // screen-space y of a 240-line layout for the object being drawn
+void TF_ZoomScreenRect(int &y, int &h);
+void TF_ZoomDrawBegin();                 // start of DrawStageGFX
+void TF_CameraReset();                   // TFCamera.cpp: the Mania camera starts again from the picture
 extern char tfStartStageCfg[0x100]; // settings.ini [TimeFlash] StartStage (R11A, ... or Title)
 void TF_RestartAt(int list, int pos); // web: restart at a stage from scratch
 void TF_ResolveStartStage();   // StartStage -> starting stage list / position, with a clean new-game state

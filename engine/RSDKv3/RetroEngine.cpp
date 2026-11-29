@@ -143,6 +143,9 @@ bool ProcessEvents()
 #if RETRO_USING_SDL2
                 if (!Engine.sdlEvents.key.repeat)
                     TF_KeyLatch(Engine.sdlEvents.key.keysym.scancode);
+                // #52 zoom out: KeyZoom (V) cycles Default -> Zoom 1 -> Zoom 2, Shift goes back (any play mode; zones only show it)
+                if (!Engine.sdlEvents.key.repeat && tfZoomKey > 0 && (int)Engine.sdlEvents.key.keysym.scancode == tfZoomKey && !TF_FrontActive())
+                    TF_ZoomCycle((Engine.sdlEvents.key.keysym.mod & KMOD_SHIFT) ? -1 : 1);
 #endif
                 switch (Engine.sdlEvents.key.keysym.sym) {
                     default: break;
@@ -561,6 +564,7 @@ void RetroEngine::Run()
                         break;
                     }
                 }
+                TF_ZoomStep(); // #52 zoom: size changes happen between engine steps only
 #endif
                 ProcessInput();
 

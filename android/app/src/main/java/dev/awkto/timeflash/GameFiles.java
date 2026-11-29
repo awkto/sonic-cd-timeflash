@@ -132,6 +132,7 @@ public final class GameFiles {
         set.put("OriginalControls", "classic".equals(Prefs.spindash(c)) ? "1" : "0");
         set.put("FullScreen", Prefs.fullscreen(c) ? "true" : "false");
         set.put("CameraStyle", Prefs.camera(c)); // #42
+        set.put("Zoom", String.valueOf(Prefs.zoom(c))); // #52
         set.put("FastForwardSpeed", String.valueOf(Prefs.ffSpeed(c))); // #33
         set.put("SkipActEnd", Prefs.skipActEnd(c) ? "true" : "false"); // #32
         set.put("ClassicMenus", Prefs.classicMenus(c) ? "true" : "false"); // #36

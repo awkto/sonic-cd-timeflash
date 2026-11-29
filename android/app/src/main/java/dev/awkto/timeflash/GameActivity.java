@@ -38,6 +38,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetCameraStyle(int mania);       // #42: 0 classic, 1 mania
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
+    public static native void nativeSetZoom(int level);              // #52: 0 default, 1 (1.25x), 2 (1.5x); zones only
 
     /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;
@@ -47,7 +48,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private TouchControlsView controls;
     private InputManager inputManager;
     private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash, appliedCamera;
-    private int appliedFF;
+    private int appliedFF, appliedZoom;
     private boolean appliedSkip;
     private boolean appliedFullscreen;
 
@@ -87,6 +88,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         appliedSpindash = Prefs.spindash(this);
         appliedCamera = Prefs.camera(this);
         appliedFF = Prefs.ffSpeed(this);
+        appliedZoom = Prefs.zoom(this); // the engine starts with [TimeFlash] Zoom from settings.ini (GameFiles)
         appliedSkip = Prefs.skipActEnd(this);
         appliedFullscreen = Prefs.fullscreen(this); // the engine starts with [Window] FullScreen from settings.ini (GameFiles)
 
@@ -158,6 +160,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         controls.setOpenMap(this::openMap);
+        controls.setZoom(appliedZoom, this::cycleZoom);
         if (mSurface != null) mSurface.requestFocus();
     }
 
@@ -176,6 +179,19 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         mapOverlay.requestFocus();
         mapOverlay.requestApplyInsets();
+    }
+
+    /** #52: the magnifier button next to the map button: Default -> Zoom 1 -> Zoom 2 -> Default, remembered like the settings page */
+    private void cycleZoom() {
+        int z = (Prefs.zoom(this) + 1) % Prefs.ZOOM_TITLES.length;
+        Prefs.set(this, "zoom", String.valueOf(z));
+        try {
+            nativeSetZoom(z);
+        } catch (UnsatisfiedLinkError e) {
+            Log.e(TAG, "engine bridge missing", e);
+        }
+        appliedZoom = z;
+        if (controls != null) controls.setZoom(z, this::cycleZoom);
     }
 
     /** the engine reads settings.ini, saves and the mods folder from here (Userdata.cpp, RETRO_ANDROID) */
@@ -257,6 +273,10 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             int ff = Prefs.ffSpeed(this);
             boolean skip = Prefs.skipActEnd(this);
             if (ff != appliedFF) nativeSetFastForwardSpeed(ff);
+            int zoom = Prefs.zoom(this);
+            if (zoom != appliedZoom) nativeSetZoom(zoom);
+            appliedZoom = zoom;
+            controls.setZoom(zoom, this::cycleZoom);
             if (skip != appliedSkip) nativeSetSkipActEnd(skip ? 1 : 0);
             appliedFF = ff;
             appliedSkip = skip;

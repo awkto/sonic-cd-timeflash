@@ -210,6 +210,60 @@ moves faster than 24 px a frame for a while (teleport, the spawn fix moving him 
   special stage and title identical to classic, the same arena picture as classic at the R13C boss, the live switch without a jump.
   Media: `tests/issue42_media.sh` (side by side classic | mania).
 
+### Zoom out (issue #52): Default | Zoom 1 | Zoom 2
+See more of the level while playing. The game renders a larger part of the world into a taller game screen and the picture is
+scaled into the same window / canvas / Android surface, so everything gets smaller and more of the act fits.
+
+| Level | Game screen (web/desktop 530 wide, Android portrait 320, landscape 424) | Factor |
+|---|---|---|
+| `0` Default | 530x240 (320x240, 424x240) | the game's own view |
+| `1` Zoom 1 | 662x300 (400x300, 530x300) | 1.25x in both directions (1.56x the area) |
+| `2` Zoom 2 | 794x360 (480x360, 636x360) | 1.5x in both directions (2.25x the area) |
+
+- **Why 1.25x / 1.5x**: the height is a whole number of lines (300 / 360) and the width grows by the same factor, so the aspect ratio
+  and square pixels are kept; 360 lines is exactly 2x on a 720p screen and 3x on 1080p. 1.5x is about the most before Sonic (a 40 px sprite)
+  and the HUD get small on a phone screen, and more zoom would show more of what lies beyond boss arenas and other camera-locked spots
+  (the acts were laid out for 320-424 x 224-240).
+- **Setting**: `[TimeFlash] Zoom=0|1|2` (shipped default `0` in all three ini files; env `RSDK_TF_ZOOM`). **Live** in a running zone:
+  keyboard **V** (desktop and web; `KeyZoom=25`, an SDL scancode, `-1` = none) cycles Default -> Zoom 1 -> Zoom 2 -> Default, **Shift+V**
+  goes back; web toolbar **Zoom** button (shows the level) and Settings > Display > Zoom (`?zoom=0|1|2`, remembered as `tfZoom`,
+  `Module.tfReq` 240-242, the page follows the V key through `Module.tfZoom`); Android: the **magnifier button** next to the map button
+  (`controls_layout.json` `zoom`, two dots show the level) and Settings > Screen > Zoom (`nativeSetZoom`); harness `tfset zoom N` /
+  `tfset zoomcycle 1|-1`. A short notice says "ZOOM 1" etc.
+- **Only zone stages** (ENGINE_MAINGAME, `STAGELIST_REGULAR`, the TimeFlash front end not shown). Special stages, the title, the menus and
+  the front end, the dev menu, videos, the intro and the continue screen run at the default size; the level map always draws at 240 lines.
+- **When it applies**: **at once** in a running zone, between two engine steps; the camera keeps the centre of the picture (Sonic does
+  not move on the screen; the next camera update applies the level boundaries). It **waits** while the game is paused (the paused stage
+  does not redraw its tile layers), during a time travel transition and while the level map is open, and applies on the first normal
+  frame after. A stage load (next act, death, a time travel's load) picks the size before anything of the new stage runs.
+- **Engine** (`engine/RSDKv3/TFZoom.cpp`): `SCREEN_YSIZE` is now a variable (240 by default; `SCREEN_YSIZE_MAX` 480 for the per-scanline
+  tables), `TF_ScreenSetSize` makes the frame buffers and the SDL screen textures (or the GL retro buffers of the dev build) again at the
+  new size without touching the window, and everything that already followed the screen size follows the height too: camera
+  (`SCREEN_SCROLL_*`), object activation (`OBJECT_BORDER_X2` / `Y2`), tile layers, parallax, water, sprite clipping, the transition
+  buffers (wind keeps up to 2048 flying tiles when zoomed), the scripts' `Screen.XSize / YSize / CenterX / CenterY`. Fixes for 240-line
+  assumptions: palette line banks written "to the bottom" as 240 or 256 lines reach the zoomed bottom; the background deformation
+  tables (periodic, 256 lines; the scripts fill 576 entries) are extended before each zoomed draw.
+- **Overlays laid out for 240 lines** (only while zoomed, so the default level is untouched): title cards, act results, the pause menu and
+  game over / time over are centred vertically (`TitleCard`, `ActFinish`, `PauseMenu`, `DeathEvent`; a rectangle covering the 240-line
+  height is stretched to the full height); the HUD stays in the top left and its lower half (lives, the time travel sign, coins) is
+  anchored to the bottom. The pause menu script tiles its edge and its white cover over the whole height (`Global/PauseMenu.txt`, the same
+  pixels at the default size). The HUD keeps its pixel size, so it is smaller on the screen (1/1.25, 1/1.5).
+- **Determinism**: at `Zoom=0` nothing changes: `tests/check_zoom.sh` with `BASE=<main build>` compares R11A and R31A (title card, HUD,
+  pause, a tiles transition to the Past) with main byte for byte, and the whole regression suite passes. Zoomed, the game runs the same
+  code, but a bigger screen means what a wider `ScreenWidth` means: more objects inside the activation range (badniks 128 px beyond the
+  new edge already move), a different camera clamp near level edges, and the title card / results slide a little longer (their text
+  travels from the screen edge), so traces differ from the default level.
+- **Test**: `tests/check_zoom.sh` (R11A and R31A at each level: no crash, screen size, HUD SCORE top left and lives bottom left by pixel
+  match, edge objects active (the two R11A Mosqui badniks beyond the default range move at Zoom 1 / 2, none at Default), pause menu,
+  Free mode travel to the Past with the tiles transition; live switches 0 -> 1 -> 2 -> 0 -> 2 keep Sonic at the picture centre; a change
+  while paused waits; act end at Zoom 2 (results, R12A zoomed); special stage at Zoom 2 stays 240 lines; Zoom 0 vs main). Web:
+  `tools/zoom-web-test.js` (headless Chrome: `?zoom=1`, settings.ini at Play, V, the toolbar button, Shift+V, the canvas keeps its size,
+  a travel at Zoom 2, console errors). Screenshots: `results/issue52/` (outside the repo).
+- Known gaps: Zoom 1 is not an integer scale of common screens (300 lines into 720 / 1080: nearest-neighbour rows of uneven height
+  unless ScalingMode is sharp / smooth); the title card's red bar (200 px) does not reach the top / bottom at Zoom 2; boss arenas and other
+  camera-locked spots show what lies beyond their walls; the touch pad of the original mobile HUD (`HUD_DrawMobile`, `TouchControls`) is not
+  re-anchored (the TimeFlash Android app draws its own controls).
+
 ### Fast-forward while held (issue #33) and skipping the act end (issue #32)
 | Setting | Values (shipped default first) | Where | Live |
 |---|---|---|---|

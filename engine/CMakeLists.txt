@@ -49,6 +49,7 @@ set(RETRO_FILES
     RSDKv3/TFAndroid.cpp
     RSDKv3/TFMap.cpp
     RSDKv3/TFFast.cpp
+    RSDKv3/TFZoom.cpp
     RSDKv3/TFUI.cpp
     RSDKv3/TFFront.cpp
     RSDKv3/String.cpp
