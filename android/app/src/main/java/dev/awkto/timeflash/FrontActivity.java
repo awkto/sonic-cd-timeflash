@@ -2,99 +2,96 @@ package dev.awkto.timeflash;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Launcher. Without data: asks once for Data.rsdk and copies it in. With data it starts the game straight away, which opens on
- * the in-game TimeFlash title with the save slots (the mode is picked per slot there; the transition, a quick play stage and the
- * rest are on the settings page). It stays below the game in the task only to come back to: when the game ends (Quit on the
- * title, Back on the title, "Quit game" in the settings) it closes too, so the app is gone; "Restart game now" starts it again.
+ * Launcher and the app's own title: the 8 save slots, native Android. Without data it first asks once for Data.rsdk.
+ *
+ * The game never shows a menu of its own here: the engine runs in its native front mode ([TimeFlash] NativeFront, written by
+ * GameFiles) and starts exactly what this screen picked ([TimeFlash] NativeStart: continue / new game / level select in a
+ * slot, the original intro, or the classic menus). Where the game would go back to its title (the pause menu's Exit, game
+ * over, the end of the credits) the engine quits, the game activity closes and this screen shows again with fresh slot cards.
+ * Slots are read and changed by SaveSlots (the same files and rules as the engine's front end).
  */
 public class FrontActivity extends Activity {
     private static final int REQ_PICK = 1;
-    private static final String STATE_LAUNCHED = "launched";
+    static final String EXTRA_START = "nativeStart";
     private TextView status;
     private ProgressBar progress;
     private TextView pick;
-    /** the game was started from here; coming back means it ended */
-    private boolean launched = false;
+    private Ui ui;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        if (savedInstanceState != null) launched = savedInstanceState.getBoolean(STATE_LAUNCHED, false);
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        out.putBoolean(STATE_LAUNCHED, launched);
-    }
+    /** engine mode colours of the front end (TFFront.cpp ModeColor), by Prefs.MODES order */
+    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255) };
 
     @Override
     protected void onResume() {
         super.onResume();
         if (progress != null && progress.getVisibility() == View.VISIBLE) return; // an import is running
-        // "Restart game now" on the in-game settings page: the game process ended, start it again with the new settings
-        boolean relaunch = "1".equals(Prefs.get(this, "relaunch", "0"));
-        if (relaunch) Prefs.set(this, "relaunch", "0");
-        if (Prefs.hasData(this)) {
-            if (launched && !relaunch && !starting) {
-                finish(); // the game ended: close the app
+        // "Restart game now" on the in-game settings page: the game process ended, start the same game again
+        if ("1".equals(Prefs.get(this, "relaunch", "0"))) {
+            Prefs.set(this, "relaunch", "0");
+            String again = Prefs.get(this, "lastStart", "");
+            if (Prefs.hasData(this) && !again.isEmpty()) {
+                play(again);
                 return;
             }
-            showSplash();
-            play();
-        } else {
-            show();
         }
-    }
-
-    /** the logo on the app's background while the game starts (no flash of an empty window) */
-    private void showSplash() {
-        Ui ui = new Ui(this);
-        LinearLayout page = ui.column();
-        page.setBackgroundColor(Ui.BG);
-        page.setGravity(android.view.Gravity.CENTER);
-        page.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
-        page.addView(ui.titleBlock("Instant time travel for Sonic CD", 1f));
-        setContentView(page);
+        show(); // rebuilt every time: the game may have saved, the settings page may have changed things
     }
 
     private void show() {
-        Ui ui = new Ui(this);
+        ui = new Ui(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
         scroll.setFillViewport(true);
         LinearLayout page = ui.column();
-        page.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(20));
-        scroll.addView(page, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(24));
+        scroll.addView(ui.centered(page, 640), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // top bar: the version
+        // top bar: the version on the left, the settings gear on the right (once data is in)
         LinearLayout bar = ui.row();
         TextView ver = ui.text("v" + BuildConfig.VERSION_NAME, 12, Ui.DIM, true);
         ver.setBackground(Ui.rounded(Ui.SURFACE, ui.dp(10), ui.dp(1), Ui.OUTLINE));
         ver.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
         bar.addView(ver);
-        bar.setMinimumHeight(ui.dp(48));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (Prefs.hasData(this)) {
+            ImageButton gear = ui.iconButton(R.drawable.ic_gear, "Settings", v -> startActivity(new Intent(this, SettingsActivity.class)));
+            bar.addView(gear, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+        } else {
+            bar.setMinimumHeight(ui.dp(48));
+        }
         page.addView(bar);
 
-        page.addView(spacer(1f));
-        page.addView(ui.titleBlock("Instant time travel for Sonic CD", 1f));
-        page.addView(spacer(1f));
-        buildImport(ui, page);
+        if (Prefs.hasData(this)) {
+            page.addView(ui.titleBlock(null, 0.72f), ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(4)));
+            buildSlots(page);
+        } else {
+            page.addView(spacer(1f));
+            page.addView(ui.titleBlock("Instant time travel for Sonic CD", 1f));
+            page.addView(spacer(1f));
+            buildImport(page);
+        }
         setContentView(scroll);
     }
 
@@ -105,8 +102,248 @@ public class FrontActivity extends Activity {
         return v;
     }
 
+    // ---- the save slots
+    private void buildSlots(LinearLayout page) {
+        SaveSlots saves = SaveSlots.read(Prefs.gameDir(this));
+        if (saves.lastSlot >= 1) {
+            SaveSlots.Slot last = saves.slot(saves.lastSlot);
+            if (last.used) {
+                TextView cont = ui.button("▶  Continue", Ui.PRIMARY, v -> play("continue " + last.index));
+                LinearLayout c = ui.column();
+                c.addView(cont, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(64)));
+                TextView sub = ui.text("Slot " + last.index + " · " + last.title() + " · " + modeTitle(last.mode), 13, Ui.DIM, false);
+                sub.setGravity(Gravity.CENTER);
+                c.addView(sub, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(6)));
+                page.addView(c, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(18)));
+            }
+        }
+        page.addView(ui.label("Save slots"), ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(20)));
+        for (int r = 0; r < SaveSlots.SLOTS / 2; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int k = 0; k < 2; k++) {
+                SaveSlots.Slot s = saves.slot(r * 2 + k + 1);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                if (k > 0) p.leftMargin = ui.dp(10);
+                row.addView(slotCard(s, s.index == saves.lastSlot), p);
+            }
+            page.addView(row, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, r == 0 ? 0 : ui.dp(10)));
+        }
+        TextView help = ui.text("Tap a slot. Each slot keeps the play mode it was started in. In game: gear or Back = settings, "
+                + "pause > Exit = back here.", 12, Ui.DIM, false);
+        help.setGravity(Gravity.CENTER);
+        page.addView(help, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(12)));
+        buildExtras(page);
+    }
+
+    private View slotCard(SaveSlots.Slot s, boolean last) {
+        LinearLayout c = ui.column();
+        float r = ui.dp(14);
+        c.setBackground(Ui.ripple(Ui.rounded(s.used ? Ui.SURFACE : Ui.BG, r, ui.dp(last ? 2 : 1), last ? Ui.ACCENT : Ui.OUTLINE),
+                Ui.rounded(Color.WHITE, r, 0, 0)));
+        c.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        c.setMinimumHeight(ui.dp(118));
+        LinearLayout head = ui.row();
+        TextView no = ui.text("SLOT " + s.index, 11, Ui.DIM, true);
+        no.setLetterSpacing(0.12f);
+        head.addView(no, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (s.used) head.addView(modeChip(s.mode));
+        c.addView(head);
+        if (!s.used) {
+            TextView e = ui.text("Empty", 16, Ui.DIM, true);
+            c.addView(e, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(10)));
+            c.addView(ui.text("+ New game", 14, Ui.ACCENT, true), ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(4)));
+            c.setOnClickListener(v -> newGame(s.index));
+            c.setContentDescription("Slot " + s.index + ", empty");
+            return c;
+        }
+        TextView t = ui.text(s.title() + (s.special ? " ★" : ""), 15, Ui.TEXT, true);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        c.addView(t, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(6)));
+        // the 7 time stones
+        StringBuilder st = new StringBuilder();
+        for (int i = 0; i < 7; i++) st.append(((s.stoneBits >> i) & 1) != 0 ? "◆" : "◇");
+        TextView stones = ui.text(st.toString(), 13, s.stones > 0 ? Ui.BLUE : Ui.OUTLINE, false);
+        stones.setLetterSpacing(0.15f);
+        c.addView(stones, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(4)));
+        c.addView(ui.text(s.goodCount + " Good Future" + (s.goodCount == 1 ? "" : "s") + " · ×" + s.lives, 12, Ui.DIM, false),
+                ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(4)));
+        c.addView(ui.text(score(s.score) + " · " + time(s.secs) + (s.completed ? " · ✓" : ""), 12, Ui.DIM, false),
+                ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(2)));
+        c.setOnClickListener(v -> slotMenu(s));
+        c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode));
+        return c;
+    }
+
+    private TextView modeChip(String mode) {
+        int i = mode == null ? -1 : Prefs.modeIndexOrNeg(mode);
+        int col = i >= 0 ? MODE_COLORS[i] : Ui.DIM;
+        TextView chip = ui.text(modeTitle(mode).toUpperCase(Locale.US), 10, col, true);
+        chip.setLetterSpacing(0.08f);
+        chip.setBackground(Ui.rounded(Color.TRANSPARENT, ui.dp(8), ui.dp(1), col));
+        chip.setPadding(ui.dp(7), ui.dp(1), ui.dp(7), ui.dp(1));
+        return chip;
+    }
+
+    static String modeTitle(String mode) {
+        if (mode == null) return "Not set";
+        int i = Prefs.modeIndexOrNeg(mode);
+        return i >= 0 ? Prefs.MODE_TITLES[i] : "Debug";
+    }
+
+    private static String score(int sc) { return String.format(Locale.US, "%,d", Math.max(0, sc)); }
+
+    private static String time(int secs) {
+        return secs >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", secs / 3600, (secs / 60) % 60, secs % 60)
+                            : String.format(Locale.US, "%d:%02d", secs / 60, secs % 60);
+    }
+
+    // ---- dialogs: a list of options, each with a hint line
+    private interface OnChoice { void on(int index); }
+
+    private void choose(String title, String message, String[] titles, String[] hints, boolean[] enabled, int[] colors, OnChoice pick) {
+        LinearLayout list = ui.column();
+        list.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
+        if (message != null) {
+            TextView m = ui.text(message, 13, Ui.DIM, false);
+            m.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8));
+            list.addView(m);
+        }
+        AlertDialog[] dlg = new AlertDialog[1];
+        for (int i = 0; i < titles.length; i++) {
+            boolean on = enabled == null || enabled[i];
+            LinearLayout row = ui.column();
+            float r = ui.dp(12);
+            row.setBackground(Ui.ripple(Ui.rounded(Ui.SURFACE_HI, r, ui.dp(1), colors != null && colors[i] != 0 ? colors[i] : Ui.OUTLINE),
+                    Ui.rounded(Color.WHITE, r, 0, 0)));
+            row.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+            row.addView(ui.text(titles[i], 16, on ? (colors != null && colors[i] != 0 ? colors[i] : Ui.TEXT) : Ui.DIM, true));
+            if (hints != null && hints[i] != null) row.addView(ui.text(hints[i], 12, Ui.DIM, false));
+            row.setAlpha(on ? 1f : 0.5f);
+            final int idx = i;
+            if (on) row.setOnClickListener(v -> {
+                dlg[0].dismiss();
+                pick.on(idx);
+            });
+            row.setContentDescription(titles[i]);
+            list.addView(row, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, i == 0 ? 0 : ui.dp(8)));
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(list);
+        dlg[0] = new AlertDialog.Builder(this, R.style.TfDialog).setTitle(title).setView(sv).setNegativeButton("Cancel", null).show();
+    }
+
+    private void confirm(String title, String body, String ok, Runnable yes) {
+        new AlertDialog.Builder(this, R.style.TfDialog).setTitle(title).setMessage(body)
+                .setPositiveButton(ok, (d, w) -> yes.run()).setNegativeButton("Cancel", null).show();
+    }
+
+    /** the four modes, the hint line of each */
+    private void pickMode(String title, String message, String current, OnChoice pick) {
+        String[] t = new String[Prefs.MODES.length];
+        for (int i = 0; i < t.length; i++) t[i] = Prefs.MODE_TITLES[i] + (Prefs.MODES[i].equals(current) ? "  (now)" : "");
+        choose(title, message, t, Prefs.MODE_HINTS, null, MODE_COLORS, pick);
+    }
+
+    private void pickLevel(String title, String message, OnChoice pick) {
+        List<Prefs.Stage> st = levels();
+        String[] t = new String[st.size()];
+        for (int i = 0; i < t.length; i++) t[i] = st.get(i).title;
+        choose(title, message, t, null, null, null, pick);
+    }
+
+    /** the zones and acts of the level select (Prefs.stages without the title) */
+    static List<Prefs.Stage> levels() {
+        List<Prefs.Stage> out = new ArrayList<>();
+        for (Prefs.Stage s : Prefs.stages()) if (!"Title".equals(s.folder)) out.add(s);
+        return out;
+    }
+
+    private void newGame(int slot) {
+        pickMode("New game · slot " + slot, "Pick how time travel works. The slot keeps this mode.", null, i -> {
+            String mode = Prefs.MODES[i];
+            if ("free".equals(mode)) {
+                // Free mode: any level right away
+                pickLevel("Start at", "Free mode can start anywhere.", li -> {
+                    String folder = levels().get(li).folder;
+                    play(li == 0 ? "new " + slot + " free" : "newlevel " + slot + " free " + folder);
+                });
+            } else {
+                play("new " + slot + " " + mode);
+            }
+        });
+    }
+
+    private void slotMenu(SaveSlots.Slot s) {
+        boolean levelOk = "free".equals(s.mode) || s.completed;
+        String[] titles = { "Continue", "Level select", "Change mode", "New game here", "Delete" };
+        String[] hints = { s.title() + " · " + modeTitle(s.mode),
+                           levelOk ? "Play any act with this slot's lives, stones and Good Futures"
+                                   : "Unlocked once the game in this slot is finished (Free mode: always)",
+                           "Now " + modeTitle(s.mode), "Start over in this slot", "Remove this save" };
+        boolean[] on = { true, levelOk, true, true, true };
+        int[] colors = { Ui.ACCENT, 0, 0, 0, Ui.DANGER };
+        choose("Slot " + s.index, null, titles, hints, on, colors, i -> {
+            switch (i) {
+                case 0: play("continue " + s.index); break;
+                case 1:
+                    pickLevel("Level select · slot " + s.index, null, li -> play("level " + s.index + " " + levels().get(li).folder));
+                    break;
+                case 2:
+                    pickMode("Change mode · slot " + s.index, "This save is " + modeTitle(s.mode) + ".", s.mode, mi -> {
+                        String m = Prefs.MODES[mi];
+                        if (m.equals(s.mode)) return;
+                        confirm("Switch slot " + s.index + " to " + Prefs.MODE_TITLES[mi] + "?",
+                                "This save is " + modeTitle(s.mode) + ". From now on it plays as " + Prefs.MODE_TITLES[mi] + " (you can switch back here).",
+                                "Switch", () -> {
+                                    SaveSlots.read(Prefs.gameDir(this)).setMode(s.index, m);
+                                    show();
+                                });
+                    });
+                    break;
+                case 3:
+                    confirm("Overwrite slot " + s.index + "?", s.title() + ", " + s.stones + " time stone" + (s.stones == 1 ? "" : "s") + " and "
+                            + s.goodCount + " Good Future" + (s.goodCount == 1 ? "" : "s") + " will be lost.", "Overwrite", () -> newGame(s.index));
+                    break;
+                case 4:
+                    confirm("Delete slot " + s.index + "?", s.title() + ", " + s.stones + " time stone" + (s.stones == 1 ? "" : "s") + " and "
+                            + s.goodCount + " Good Future" + (s.goodCount == 1 ? "" : "s") + ". This cannot be undone.", "Delete", () -> {
+                                SaveSlots.read(Prefs.gameDir(this)).delete(s.index);
+                                show();
+                            });
+                    break;
+            }
+        });
+    }
+
+    // ---- extras: the original intro and the classic menus (the game's own title and menus)
+    private void buildExtras(LinearLayout page) {
+        LinearLayout card = ui.section(page, "Extras");
+        LinearLayout intro = ui.column();
+        intro.setPadding(0, ui.dp(12), 0, ui.dp(12));
+        intro.addView(ui.text("Original intro", 15, Ui.TEXT, true));
+        intro.addView(ui.text("The Sega logo and the 2011 title screen; Start (or the end of it) comes back here", 13, Ui.DIM, false));
+        intro.addView(ui.button("Play the intro", Ui.SECONDARY, v -> play("intro")),
+                ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(46), ui.dp(10)));
+        ui.addRow(card, intro);
+        boolean classic = Prefs.classicMenus(this);
+        ui.addRow(card, ui.switchRow("Classic menus", "Use the original Sega title and menus (and their 4 save slots) instead of this screen",
+                classic, on -> {
+                    Prefs.set(this, "classicMenus", on ? "true" : "false");
+                    show();
+                }));
+        if (classic) {
+            LinearLayout cm = ui.column();
+            cm.setPadding(0, ui.dp(4), 0, ui.dp(12));
+            cm.addView(ui.button("Start the classic menus", Ui.SECONDARY, v -> play("")),
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(46)));
+            ui.addRow(card, cm);
+        }
+    }
+
     // ---- first start: data import
-    private void buildImport(Ui ui, LinearLayout page) {
+    private void buildImport(LinearLayout page) {
         LinearLayout card = ui.section(page, "Game data");
         ui.addRow(card, ui.infoRow("TimeFlash needs the Data.rsdk from your own copy of Sonic CD (2011: Steam, Android or iOS release). "
                 + "Pick it once; it is copied into the app (about 75 MB) and never leaves your phone."));
@@ -147,18 +384,18 @@ public class FrontActivity extends Activity {
                 pick.setEnabled(true);
                 pick.setAlpha(1f);
                 if (err != null) status.setText(err);
-                else {
-                    showSplash();
-                    play(); // straight on to the title
-                }
+                else show(); // on to the slots
             }
         });
     }
 
     private boolean starting = false;
 
-    /** Starts the game once the previous game process (":game") has ended, so the engine always starts fresh. */
-    private void play() {
+    /**
+     * Starts the game with this NativeStart (TFFront.cpp) once the previous game process (":game") has ended, so the engine
+     * always starts fresh: "continue N", "new N mode", "level N folder", "newlevel N mode folder", "intro", or "" (classic menus).
+     */
+    private void play(String start) {
         if (starting) return;
         starting = true;
         final long t0 = System.currentTimeMillis();
@@ -170,9 +407,7 @@ public class FrontActivity extends Activity {
                     return;
                 }
                 starting = false;
-                launched = true;
-                startActivity(new Intent(FrontActivity.this, GameActivity.class));
-                overridePendingTransition(0, 0);
+                startActivity(new Intent(FrontActivity.this, GameActivity.class).putExtra(EXTRA_START, start));
             }
         });
     }

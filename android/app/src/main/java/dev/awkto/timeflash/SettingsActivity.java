@@ -18,7 +18,7 @@ import android.widget.TextView;
 import java.io.File;
 
 /**
- * Settings (the gear on the controls, gamepad Select, the Back key in a stage, the title's Settings > Open settings).
+ * Settings (the gear on the slot screen and on the controls, gamepad Select, the Back key in game).
  * #30: grouped cards (Game, Screen, Controls, Data) with segmented controls, switches and pickers; Back to game fixed at the bottom.
  * Mode, transition, transition speed, spindash, soundtrack, camera, fast-forward speed, act end skip, full screen and zoom apply live in a running game
  * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
@@ -139,8 +139,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = ui.section(list, "Game");
         seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
                 i -> Prefs.set(this, "mode", Prefs.MODES[i]));
-        ui.addRow(card, ui.infoRow("A save slot keeps the mode it was started in (the title's Load game > Change mode switches it). "
-                + "This one is offered first for a new game and used by Quick play."));
+        ui.addRow(card, ui.infoRow("Save slots keep their own mode: it is picked for a new game and switched with Change mode on the "
+                + "slot screen (here it is refused while a slot is played). This one is for the classic menus."));
         // #44: tick one style, or several for a random one of them on every time travel
         LinearLayout tr = ui.column();
         tr.setPadding(0, ui.dp(12), 0, 0);
@@ -190,20 +190,8 @@ public class SettingsActivity extends Activity {
         ui.addRow(card, ui.switchRow("Skip act end", "Start at the sign post, capsule or results: bonuses added, next act at once",
                 Prefs.skipActEnd(this), on -> Prefs.set(this, "skipActEnd", on ? "true" : "false")));
         // #36
-        ui.addRow(card, ui.switchRow("Classic menus", "Boot into the original Sega logo, title and menus instead of the TimeFlash title (next start)",
+        ui.addRow(card, ui.switchRow("Classic menus", "The slot screen's Extras: use the original Sega title and menus (next start)",
                 Prefs.classicMenus(this), on -> Prefs.set(this, "classicMenus", on ? "true" : "false")));
-        // a stage folder in StartStage: the game starts straight in that act, in the mode above, with no save slot (for testing)
-        java.util.List<Prefs.Stage> stages = Prefs.stages();
-        String[] stageTitles = new String[stages.size()];
-        int stageSel = 0;
-        String start = Prefs.startStage(this);
-        for (int i = 0; i < stages.size(); i++) {
-            stageTitles[i] = stages.get(i).title;
-            if (stages.get(i).folder.equals(start)) stageSel = i;
-        }
-        ui.addRow(card, ui.pickerRow("Quick play", stageTitles, stageSel, i -> Prefs.set(this, "startStage", stages.get(i).folder)));
-        ui.addRow(card, ui.infoRow("Off: the game opens on the title with the 8 save slots. A zone: every start goes straight into "
-                + "that act in the mode above, nothing is saved (next start)."));
         ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next start."));
     }
 

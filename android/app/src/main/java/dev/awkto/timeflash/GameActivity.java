@@ -80,7 +80,13 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             getWindow().setAttributes(lp);
         }
 
-        GameFiles.prepare(this); // settings.ini (mode, transition, start level, width) + the mod, before the engine starts
+        // what to start (FrontActivity: continue / new game / level select in a slot, the intro, the classic menus). Started again
+        // by the system after the process was killed (savedInstanceState), or by "Restart game now", a new game continues instead.
+        String start = getIntent().getStringExtra(FrontActivity.EXTRA_START);
+        if (start == null) start = Prefs.get(this, "lastStart", "");
+        if (savedInstanceState != null) start = continueForm(start);
+        Prefs.set(this, "lastStart", continueForm(start));
+        GameFiles.prepare(this, start); // settings.ini (NativeStart, mode, transition, width) + the mod, before the engine starts
         harnessEnv();
         appliedMode = Prefs.mode(this);
         appliedTransition = Prefs.transition(this);
@@ -103,6 +109,14 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         inputManager.registerInputDeviceListener(this, null);
         sRunning = true;
         updateControls();
+    }
+
+    /** "new N mode" -> "continue N", "newlevel N mode folder" -> "level N folder": the same game again, without starting it over */
+    static String continueForm(String start) {
+        String[] p = start == null ? new String[0] : start.trim().split("\\s+");
+        if (p.length >= 2 && p[0].equals("new")) return "continue " + p[1];
+        if (p.length >= 4 && p[0].equals("newlevel")) return "level " + p[1] + " " + p[3];
+        return start == null ? "" : start;
     }
 
     /**

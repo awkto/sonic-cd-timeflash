@@ -536,6 +536,11 @@ void InitUserdata()
             StrCopy(tfStartStageCfg, "Title");
         if (!ini.GetBool("TimeFlash", "ClassicMenus", &tfClassicMenusCfg))
             tfClassicMenusCfg = false;
+        // the Android app's native front (TFFront.cpp); not written back, the app writes them at every start
+        if (!ini.GetBool("TimeFlash", "NativeFront", &tfNativeFrontCfg))
+            tfNativeFrontCfg = false;
+        if (!ini.GetString("TimeFlash", "NativeStart", tfNativeStartCfg))
+            tfNativeStartCfg[0] = 0;
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
             StrCopy(tfTransStyleCfg, "tiles,anchored,sweep"); // #43, #50: a random one of tiles / anchored / sweep
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))

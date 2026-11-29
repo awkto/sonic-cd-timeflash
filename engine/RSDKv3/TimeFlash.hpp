@@ -324,6 +324,8 @@ void TF_FastPoll();              // once per frame: Android / web requests
 // Our own title / new game / load game with 8 save slots, drawn by TFUI over the game picture. It replaces every load of the
 // original title or main menu (presentation stages 0 / 1) unless [TimeFlash] ClassicMenus=true (env RSDK_TF_CLASSICMENUS).
 extern bool tfClassicMenus, tfClassicMenusCfg;
+extern bool tfNativeFront, tfNativeFrontCfg; // the Android app draws the title and slots itself (TFFront.cpp)
+extern char tfNativeStartCfg[0x80];
 void TF_FrontInitSettings();     // after settings.ini
 bool TF_FrontInterceptLoad();    // ProcessStage, STAGEMODE_LOAD: true = the front end opened instead of the title / menu stage
 bool TF_FrontActive();           // the front end runs instead of ProcessStage
