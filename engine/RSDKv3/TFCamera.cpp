@@ -88,6 +88,8 @@ void TF_SetCameraStyle(int style, bool notify)
         TF_Notice(style == TF_CAM_MANIA ? "CAMERA: MANIA" : "CAMERA: CLASSIC");
 }
 
+void TF_CameraReset() { tfCam.valid = false; } // #52: the screen size changed
+
 // start of every stage load: a normal load (next act, death, restart) starts the camera afresh; a time travel keeps it
 // (the swap restores yScrollA from the carry, so the position, the window and the unclamped part carry over)
 void TF_CameraStageLoad()

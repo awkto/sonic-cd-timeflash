@@ -117,6 +117,7 @@ void InitFirstStage()
 static void ProcessStageLoad(void)
 {
 #if !RETRO_USE_ORIGINAL_CODE
+    TF_ZoomStageLoad(); // #52: the screen size of the stage being loaded, before anything of it runs
     TF_PushGlobals();
     TF_WorldLoadBegin();
 #endif

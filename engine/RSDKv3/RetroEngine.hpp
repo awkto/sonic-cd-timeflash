@@ -356,8 +356,12 @@ enum RetroBytecodeFormat {
 };
 
 // General Defines
-#define SCREEN_YSIZE   (240)
-#define SCREEN_CENTERY (SCREEN_YSIZE / 2)
+// TimeFlash zoom (#52): the screen height is a variable (240 = the game's own height; the zoom levels make it taller in zone
+// stages, see TFZoom.cpp). Tables indexed by scanline are sized for SCREEN_YSIZE_MAX.
+extern int SCREEN_YSIZE;
+#define SCREEN_YSIZE_BASE (240)
+#define SCREEN_YSIZE_MAX  (480)
+#define SCREEN_CENTERY    (SCREEN_YSIZE / 2)
 
 #if RETRO_PLATFORM == RETRO_WIN || RETRO_PLATFORM == RETRO_UWP || RETRO_PLATFORM == RETRO_ANDROID || RETRO_PLATFORM == RETRO_LINUX
 #if RETRO_USING_SDL2

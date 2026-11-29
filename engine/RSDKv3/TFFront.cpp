@@ -502,7 +502,7 @@ static void WebCanvas(bool menu)
 #ifdef __EMSCRIPTEN__
     int ww = 0, wh = 0;
     SDL_GetWindowSize(Engine.window, &ww, &wh);
-    int nw = SCREEN_XSIZE * Engine.windowScale, nh = SCREEN_YSIZE * Engine.windowScale;
+    int nw = TF_ZoomBaseWidth() * Engine.windowScale, nh = SCREEN_YSIZE_BASE * Engine.windowScale; // #52: the unzoomed size
     int tw = nw, th = nh;
     if (menu) {
         double cw = EM_ASM_DOUBLE({ var c = Module.canvas; if (!c || !c.getBoundingClientRect) return 0; return c.getBoundingClientRect().width * (window.devicePixelRatio || 1); });

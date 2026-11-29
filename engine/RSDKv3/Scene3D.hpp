@@ -60,12 +60,12 @@ extern DrawListEntry3D drawList3D[FACEBUFFER_SIZE];
 extern int projectionX;
 extern int projectionY;
 
-extern int faceLineStart[SCREEN_YSIZE];
-extern int faceLineEnd[SCREEN_YSIZE];
-extern int faceLineStartU[SCREEN_YSIZE];
-extern int faceLineEndU[SCREEN_YSIZE];
-extern int faceLineStartV[SCREEN_YSIZE];
-extern int faceLineEndV[SCREEN_YSIZE];
+extern int faceLineStart[SCREEN_YSIZE_MAX];
+extern int faceLineEnd[SCREEN_YSIZE_MAX];
+extern int faceLineStartU[SCREEN_YSIZE_MAX];
+extern int faceLineEndU[SCREEN_YSIZE_MAX];
+extern int faceLineStartV[SCREEN_YSIZE_MAX];
+extern int faceLineEndV[SCREEN_YSIZE_MAX];
 
 void SetIdentityMatrix(Matrix *matrix);
 void MatrixMultiply(Matrix *matrixA, Matrix *matrixB);

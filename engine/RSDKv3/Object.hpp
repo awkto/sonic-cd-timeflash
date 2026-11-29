@@ -54,7 +54,7 @@ extern char typeNames[OBJECT_COUNT][0x40];
 extern int OBJECT_BORDER_X1;
 extern int OBJECT_BORDER_X2;
 extern const int OBJECT_BORDER_Y1;
-extern const int OBJECT_BORDER_Y2;
+extern int OBJECT_BORDER_Y2;
 
 void ProcessStartupObjects();
 void ProcessObjects();

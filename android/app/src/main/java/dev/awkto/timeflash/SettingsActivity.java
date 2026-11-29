@@ -20,7 +20,7 @@ import java.io.File;
 /**
  * Settings (the gear on the controls, the Back key or gamepad Select in game; the gear on the front screen).
  * #30: grouped cards (Game, Screen, Controls, Data) with segmented controls, switches and pickers; Back to game fixed at the bottom.
- * Mode, transition, transition speed, spindash, soundtrack, camera, fast-forward speed, act end skip and full screen apply live in a running game
+ * Mode, transition, transition speed, spindash, soundtrack, camera, fast-forward speed, act end skip, full screen and zoom apply live in a running game
  * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
  */
 public class SettingsActivity extends Activity {
@@ -204,6 +204,11 @@ public class SettingsActivity extends Activity {
                 });
         ui.addRow(card, ui.switchRow("Full screen", "Hide the status and navigation bars", Prefs.fullscreen(this),
                 on -> Prefs.set(this, "fullscreen", on ? "true" : "false")));
+        // #52: also the magnifier button next to the map button in game
+        seg(card, "Zoom", Prefs.ZOOM_TITLES,
+                new String[] { "The game's own view (default)", "See 1.25x more of the level (zones only)",
+                               "See 1.5x more of the level (zones only)" },
+                Prefs.zoom(this), i -> Prefs.set(this, "zoom", String.valueOf(i)));
         LinearLayout rr = ui.column();
         rr.setPadding(0, ui.dp(10), 0, ui.dp(12));
         restartNote = ui.text("", 13, Ui.ACCENT, true);

@@ -8,7 +8,7 @@ PaletteEntry *activePalette32 = fullPalette32[0];
 ushort fullPalette[PALETTE_COUNT][PALETTE_SIZE];
 ushort *activePalette = fullPalette[0]; // Ptr to the 256 colour set thats active
 
-byte gfxLineBuffer[SCREEN_YSIZE]; // Pointers to active palette
+byte gfxLineBuffer[SCREEN_YSIZE_MAX]; // Pointers to active palette
 int GFX_LINESIZE;
 int GFX_LINESIZE_MINUSONE;
 int GFX_LINESIZE_DOUBLE;

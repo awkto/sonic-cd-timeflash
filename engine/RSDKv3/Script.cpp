@@ -3092,16 +3092,28 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
                 break;
             case FUNC_DRAWSPRITESCREENXY:
                 opcodeSize  = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    scriptEng.operands[2] = TF_ZoomScreenY(scriptEng.operands[2]); // #52
+#endif
                 spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
                 DrawSprite(scriptEng.operands[1] + spriteFrame->pivotX, scriptEng.operands[2] + spriteFrame->pivotY, spriteFrame->width,
                            spriteFrame->height, spriteFrame->sprX, spriteFrame->sprY, scriptInfo->spriteSheetID);
                 break;
             case FUNC_DRAWTINTRECT:
                 opcodeSize = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    TF_ZoomScreenRect(scriptEng.operands[1], scriptEng.operands[3]); // #52
+#endif
                 DrawTintRectangle(scriptEng.operands[0], scriptEng.operands[1], scriptEng.operands[2], scriptEng.operands[3]);
                 break;
             case FUNC_DRAWNUMBERS: {
                 opcodeSize = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    scriptEng.operands[2] = TF_ZoomScreenY(scriptEng.operands[2]); // #52
+#endif
                 int i      = 10;
                 if (scriptEng.operands[6]) {
                     while (scriptEng.operands[4] > 0) {
@@ -3134,6 +3146,10 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
             }
             case FUNC_DRAWACTNAME: {
                 opcodeSize = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    scriptEng.operands[2] = TF_ZoomScreenY(scriptEng.operands[2]); // #52
+#endif
                 int charID = 0;
 
                 switch (scriptEng.operands[3]) {
@@ -3288,6 +3304,10 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
             }
             case FUNC_DRAWMENU:
                 opcodeSize        = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    scriptEng.operands[2] = TF_ZoomScreenY(scriptEng.operands[2]); // #52
+#endif
                 textMenuSurfaceNo = scriptInfo->spriteSheetID;
                 DrawTextMenu(&gameMenu[scriptEng.operands[0]], scriptEng.operands[1], scriptEng.operands[2]);
                 break;
@@ -3448,6 +3468,10 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
                 break;
             case FUNC_DRAWSPRITESCREENFX:
                 opcodeSize  = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    scriptEng.operands[3] = TF_ZoomScreenY(scriptEng.operands[3]); // #52
+#endif
                 spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
                 switch (scriptEng.operands[1]) {
                     default: break;
@@ -3568,6 +3592,10 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
                 break;
             case FUNC_DRAWRECT:
                 opcodeSize = 0;
+#if !RETRO_USE_ORIGINAL_CODE
+                if (tfZoomAnchor)
+                    TF_ZoomScreenRect(scriptEng.operands[1], scriptEng.operands[3]); // #52
+#endif
                 DrawRectangle(scriptEng.operands[0], scriptEng.operands[1], scriptEng.operands[2], scriptEng.operands[3], scriptEng.operands[4],
                               scriptEng.operands[5], scriptEng.operands[6], scriptEng.operands[7]);
                 break;
