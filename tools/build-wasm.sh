@@ -52,7 +52,10 @@ cp "$ROOT"/engine/build-wasm/RSDKv3.{js,wasm,data} "$OUT/"
 cp "$ROOT/web/index.html" "$ROOT/web/map.html" "$ROOT/web/tfmap.js" "$ROOT/web/tfrec.js" "$ROOT/web/object-groups.json" "$OUT/"
 cp "$ROOT/engine/LICENSE.md" "$OUT/LICENSE.md"
 touch "$OUT/.nojekyll"
-echo 'window.TF_CONFIG = { bundled: false };' > "$OUT/config.js"
+# the version shown on the page: the tag (or tag-N-gSHA), else the Android versionName
+VER="${TF_VERSION:-$(git -C "$ROOT" describe --tags --always 2>/dev/null || true)}"
+[ -n "$VER" ] || VER="v$(sed -n "s/.*versionName *[\"']\([^\"']*\)[\"'].*/\1/p" "$ROOT/android/app/build.gradle" | head -1)"
+echo "window.TF_CONFIG = { bundled: false, version: \"${VER}\" };" > "$OUT/config.js"
 tar -C "$ROOT/dist" -czf "$ROOT/dist/timeflash-web.tar.gz" web
 echo "OK: $OUT ($(du -sh "$OUT" | cut -f1))"
 
@@ -60,7 +63,7 @@ if [ -n "$BUNDLE" ]; then
   B="$ROOT/dist/web-bundled"
   rm -rf "$B"; cp -r "$OUT" "$B"
   cp "$BUNDLE" "$B/Data.rsdk"
-  echo 'window.TF_CONFIG = { bundled: true, dataUrl: "Data.rsdk" };' > "$B/config.js"
+  sed -i 's/bundled: false/bundled: true, dataUrl: "Data.rsdk"/' "$B/config.js"
   tar -C "$ROOT/dist" -czf "$ROOT/dist/timeflash-web-bundled.tar.gz" web-bundled
   echo "OK: $B ($(du -sh "$B" | cut -f1))"
 fi

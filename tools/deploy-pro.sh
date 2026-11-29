@@ -73,7 +73,9 @@ HTML
 tar -C "$W" -xzf "$A/timeflash-web.tar.gz"       # -> $W/web
 WEB="$W/web"; [ -f "$WEB/RSDKv3.wasm" ] || { echo "web tarball looks wrong" >&2; exit 1; }
 cp "$DATA_RSDK" "$WEB/Data.rsdk"
-echo 'window.TF_CONFIG = { bundled: true, dataUrl: "Data.rsdk" };' > "$WEB/config.js"
+# keep the release's config.js (it carries the version), switch it to the bundled data
+if grep -q 'bundled: false' "$WEB/config.js" 2>/dev/null; then sed -i 's/bundled: false/bundled: true, dataUrl: "Data.rsdk"/' "$WEB/config.js"
+else echo "window.TF_CONFIG = { bundled: true, dataUrl: \"Data.rsdk\", version: \"$TAG\" };" > "$WEB/config.js"; fi
 
 echo "== $TAG: apk=$APKN new-in: $NEWIN"
 run mkdir -p "$SITE/apk" "$BUILDS"
