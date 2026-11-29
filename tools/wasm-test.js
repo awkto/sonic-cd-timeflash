@@ -128,7 +128,7 @@ fs.mkdirSync(out, { recursive: true });
     console.log("free A (Past) -> swaps:", swaps() - n0);
     n0 = swaps();
     await key("d", 80); await sleep(1500); await shot("m-5-free-future");
-    console.log("free D (Future: Good first) -> swaps:", swaps() - n0, "|", logs.filter((l) => /TF: swap frame=/.test(l)).slice(-1)[0]);
+    console.log("free D (Future: Bad first) -> swaps:", swaps() - n0, "|", logs.filter((l) => /TF: swap frame=/.test(l)).slice(-1)[0]);
     n0 = swaps();
     await key("d", 80); await sleep(1500);
     console.log("free D again (the other Future) -> swaps:", swaps() - n0, "|", logs.filter((l) => /TF: swap frame=/.test(l)).slice(-1)[0]);

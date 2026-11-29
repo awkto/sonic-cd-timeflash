@@ -39,8 +39,10 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
     public static native void nativeSetZoom(int level);              // #52: 0 default, 1 (1.25x), 2 (1.5x); zones only
+    public static native void nativeBackKey(boolean mayQuit);
+    public static native void nativeQuit(); // end the run cleanly from the engine thread (saves the slot's play time), then SDL closes us       // Back: the title menus' back / quit on the title / settings in a stage
 
-    /** set by the settings page ("Quit to front screen" / "Restart game"); handled when the game comes back */
+    /** set by the settings page ("Quit game" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;
     static volatile boolean sRunning = false;
 
@@ -61,7 +63,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         if (!Prefs.hasData(this)) {
-            // started without data (e.g. restored from recents after "clear data"): go through the front screen
+            // started without data (e.g. restored from recents after "clear data"): go through the launcher (data import)
             super.onCreate(savedInstanceState);
             startActivity(new Intent(this, FrontActivity.class));
             finish();
@@ -79,7 +81,13 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             getWindow().setAttributes(lp);
         }
 
-        GameFiles.prepare(this); // settings.ini (mode, transition, start level, width) + the mod, before the engine starts
+        // what to start (FrontActivity: continue / new game / level select in a slot, the intro, the classic menus). Started again
+        // by the system after the process was killed (savedInstanceState), or by "Restart game now", a new game continues instead.
+        String start = getIntent().getStringExtra(FrontActivity.EXTRA_START);
+        if (start == null) start = Prefs.get(this, "lastStart", "");
+        if (savedInstanceState != null) start = continueForm(start);
+        Prefs.set(this, "lastStart", continueForm(start));
+        GameFiles.prepare(this, start); // settings.ini (NativeStart, mode, transition, width) + the mod, before the engine starts
         harnessEnv();
         appliedMode = Prefs.mode(this);
         appliedTransition = Prefs.transition(this);
@@ -102,6 +110,14 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         inputManager.registerInputDeviceListener(this, null);
         sRunning = true;
         updateControls();
+    }
+
+    /** "new N mode" -> "continue N", "newlevel N mode folder" -> "level N folder": the same game again, without starting it over */
+    static String continueForm(String start) {
+        String[] p = start == null ? new String[0] : start.trim().split("\\s+");
+        if (p.length >= 2 && p[0].equals("new")) return "continue " + p[1];
+        if (p.length >= 4 && p[0].equals("newlevel")) return "level " + p[1] + " " + p[3];
+        return start == null ? "" : start;
     }
 
     /**
@@ -221,12 +237,30 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
 
     @Override
     public void onBackPressed() {
-        openSettings(); // never quit by accident; the settings page has "Quit to front screen"
+        backKey(true);
+    }
+
+    /**
+     * The Back key. The engine decides at its next frame (TF_FrontBackKey): in the title's menus it goes back one screen, on the
+     * title itself it quits the app (not from a gamepad, some send Back for B), in a stage it opens the settings (then
+     * tfOpenSettings) so a game is never quit by accident; the settings page has "Quit game".
+     */
+    private void backKey(boolean mayQuit) {
+        try {
+            nativeBackKey(mayQuit);
+        } catch (UnsatisfiedLinkError e) {
+            openSettings();
+        }
+    }
+
+    private static boolean fromGamepad(KeyEvent e) {
+        int s = e.getSource();
+        return (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // gamepad Select (Back/View) and the Back key = the gear. Handled here because SDLSurface's key listener consumes
+        // gamepad Select (Back/View) = the gear, the Back key = backKey. Handled here because SDLSurface's key listener consumes
         // every key (onBackPressed is never reached).
         int k = event.getKeyCode();
         if (mapOverlay != null) { // the map is open: Back / Select close it (or its menu), other keys never reach the game
@@ -236,8 +270,12 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             }
             return true;
         }
-        if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_BACK) {
+        if (k == KeyEvent.KEYCODE_BUTTON_SELECT) {
             if (event.getAction() == KeyEvent.ACTION_UP) openSettings();
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) backKey(!fromGamepad(event));
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -255,7 +293,15 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         if (SDLActivity.mBrokenLibraries || controls == null) return;
         if (sQuitRequested) {
             sQuitRequested = false;
-            finish(); // SDLActivity.onDestroy sends SDL_QUIT and waits for the engine thread
+            // the engine quits itself at its next frame (the slot's play time is written), SDL then finishes this activity;
+            // if that does not happen soon, finish it the old way (SDLActivity.onDestroy sends SDL_QUIT)
+            try {
+                nativeQuit();
+            } catch (UnsatisfiedLinkError e) {
+                finish();
+                return;
+            }
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!isFinishing()) finish(); }, 2000);
             return;
         }
         controls.reloadPrefs();
@@ -308,7 +354,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         sRunning = false;
         // Every Play starts a fresh engine (it keeps static state), so the ":game" process ends with the game. SDL's
         // onDestroy waits for the engine thread, which can hang while the engine shuts SDL down (it calls back into this
-        // UI thread), so a watchdog ends the process shortly after whatever happens; the front screen waits for that.
+        // UI thread), so a watchdog ends the process shortly after whatever happens; the launcher waits for that.
         if (isFinishing() && !SDLActivity.mBrokenLibraries) {
             Thread killer = new Thread(() -> {
                 try { Thread.sleep(400); } catch (InterruptedException ignored) {}

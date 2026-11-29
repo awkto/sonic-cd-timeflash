@@ -324,6 +324,8 @@ void TF_FastPoll();              // once per frame: Android / web requests
 // Our own title / new game / load game with 8 save slots, drawn by TFUI over the game picture. It replaces every load of the
 // original title or main menu (presentation stages 0 / 1) unless [TimeFlash] ClassicMenus=true (env RSDK_TF_CLASSICMENUS).
 extern bool tfClassicMenus, tfClassicMenusCfg;
+extern bool tfNativeFront, tfNativeFrontCfg; // the Android app draws the title and slots itself (TFFront.cpp)
+extern char tfNativeStartCfg[0x80];
 void TF_FrontInitSettings();     // after settings.ini
 bool TF_FrontInterceptLoad();    // ProcessStage, STAGEMODE_LOAD: true = the front end opened instead of the title / menu stage
 bool TF_FrontActive();           // the front end runs instead of ProcessStage
@@ -335,6 +337,7 @@ bool TF_FrontEvent(SDL_Event *e); // ProcessEvents: pointer / Esc for the menus,
 void TF_FrontGameTick();         // one engine step of a running stage (play time of the save slot)
 void TF_FrontOnSaveWrite();      // WriteSaveRAMData succeeded: the sidecar fields of the slot being played
 bool TF_FrontSlotActive();       // a game started from a save slot is running (its mode is locked)
+void TF_FrontBackKey(bool mayQuit); // the Android Back key: the menus' back, quit on the title, settings elsewhere
 bool TF_AtomicReplace(const char *tmp, const char *path); // rename over (atomic save writes)
 
 #endif

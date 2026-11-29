@@ -727,6 +727,7 @@ void RetroEngine::Run()
 #endif
 
 #if !RETRO_USE_ORIGINAL_CODE
+    TF_FrontLeave(); // a save slot game that is quit: its play time goes into the sidecar
     TF_FrameReport();
     TH_Shutdown();
 #endif

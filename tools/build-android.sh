@@ -92,7 +92,7 @@ sed -e 's/^DevMenu=.*/DevMenu=false/' \
     -e 's/^Platform=.*/Platform=0/' \
     -e 's/^DisableTouchControls=.*/DisableTouchControls=true/' \
     "$ROOT/tools/native/settings.native.ini" > "$STAGE/settings.ini"
-sed -i '1i ; Sonic CD TimeFlash for Android: written by the app at every start (GameMode, TransitionStyle, StartStage and ScreenWidth\n; come from the front screen / settings page). VSync is off on purpose: the engine paces itself to 60 Hz (90/120 Hz phones).' "$STAGE/settings.ini"
+sed -i '1i ; Sonic CD TimeFlash for Android: written by the app at every start (GameMode, TransitionStyle, StartStage and ScreenWidth\n; come from the settings page). VSync is off on purpose: the engine paces itself to 60 Hz (90/120 Hz phones).' "$STAGE/settings.ini"
 # level map (#26): object group names (names only, no art), read by MapOverlayView
 cp "$ROOT/web/object-groups.json" "$APP/src/main/assets/object-groups.json"
 # license texts of the engine and the bundled libraries, shipped in the APK assets

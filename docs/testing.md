@@ -101,6 +101,7 @@ Run each from the repo root after `tools/setup.sh`; each exits non-zero on a fai
 | `tests/check_zoom.sh` | zoom levels, HUD anchoring, object activation, live switching, Zoom 0 identical to a build without zoom (`BASE=<dir>`) |
 | `tests/check_skip_ff.sh` | fast-forward gives the same game state as normal speed; act-end skip score and timing |
 | `tests/check_front.sh` | front end: new game, save slots 1-8, mode lock, delete, overwrite warning, classic menus, quick play |
+| `tests/check_native.sh` | the native front mode of the Android app (`NativeFront`): new game / continue / level select from `NativeStart`, the pause menu's Exit and game over quit instead of opening the title, intro, classic menus; the app's Java slot reader (`SaveSlots.java`, needs a JDK) gives the same slot data as the engine, and its delete / change mode are what the engine then sees |
 | `tests/check_map.sh` | opening the level map does not change the game (identical trace, state hash) |
 | `tests/swap_perf.sh <r11a\|r31a> [runs]` | per-swap load time and swap-frame wall time (a measurement, not a pass / fail test) |
 

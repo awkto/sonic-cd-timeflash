@@ -99,12 +99,24 @@ debug key. An APK signed with a different key cannot update one signed with the 
 - **Look**: dark night-blue theme with a Sonic CD gold accent, a text-only logo (no game art), built in code from one small kit
   (`Ui.java`: title block, section cards, segmented controls, picker rows, switch / slider rows, buttons; palette also in
   `res/values/colors.xml`) so in-app menus can reuse it.
-- **Front screen** (`FrontActivity`, one portrait screen, no scrolling): version chip and settings gear on top, the logo, Mode as four cards
-  (Rings / Free / Modern / Classic, a one-line description of the selected one), Transition and Start at as picker rows (tap = list), a big Play.
-  Values: Transition (a multi-choice dialog: tick one style, or several = `Random (N)`, a random one on every time travel; tiles default,
-  anchored, sweep, wind, rip, warpstrip, radial, dither, blinds, instant), Start at (Title screen or a zone/act, the same list as the web page) and Play; remembered. Each Play writes `GameMode`,
-  `TransitionStyle`, `StartStage`, `ScreenWidth` and the settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`) into `settings.ini` (`GameFiles.java`; in-game volumes / language carry over).
-  It is plain Android so it can shrink to data import + device settings if in-engine menus replace it.
+- **Slot screen** (`FrontActivity`, the launcher, native Android): without `Data.rsdk` it shows the import screen first (the logo, a Game
+  data card, "Locate Data.rsdk"). Then: the logo, a big **Continue** (the last slot played), the **8 save slot cards** (zone and act, the 7
+  time stones, Good Futures, lives, score, play time, the mode as a coloured chip, a tick once the game was finished; "Empty / + New game"),
+  an **Extras** card (play the original intro; the Classic menus switch, and with it on a button that starts the original Sega title and
+  menus) and the settings gear. Tap an empty slot: pick Rings / Free / Modern / Classic (one line each), Free also picks the act to start in;
+  the game starts at once. Tap a used slot: Continue, Level select (Free slots always, other modes once the game in the slot was finished),
+  Change mode (asks), New game here (asks), Delete (asks). The same rules as the engine's own front end: a slot keeps its mode, slots 1-4 are
+  the original menus' slots.
+  **The engine never shows a menu of its own on Android**: `GameFiles.java` writes `[TimeFlash] NativeFront=true` and `NativeStart` (what this
+  start is: `continue N`, `new N <mode>`, `level N <folder>`, `newlevel N <mode> <folder>`, `intro`, or empty = the classic menus) into
+  `settings.ini`, the engine starts exactly that (`TFFront.cpp`, see how-it-works.md) and quits where it would go back to its title (the
+  pause menu's Exit, game over, the end of the credits, the intro going on). The game activity then closes and the slot screen shows again with
+  fresh cards. Slots are read and changed in Java by `SaveSlots.java` (the same files and rules as the engine; `tests/check_native.sh` checks
+  that both read the same). Every start also writes `GameMode`, `TransitionStyle`, `StartStage` (always `Title`), `ScreenWidth` and the
+  settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`, ...) (in-game volumes / language carry over).
+  Back on the slot screen leaves the app; "Restart game now" starts the same game again (a new game continues instead of starting over).
+  Up to 0.8 a front screen with mode cards and a "Start at" picker came first, and a zone stored there started a new game on every
+  launch; such a stored zone is moved back to `Title` once (`Prefs.startStage`).
 - **Screen**: portrait by default and fixed: the game is **320x240 (4:3)** on top, the controls below. 4:3 rather than 424x240 because in portrait
   the width is the limit: 320 px across a 1080 px phone is a 3.4x scale, against 2.5x at 424, so sprites are a third bigger and the controls
   still get more than half the screen. Landscape (setting) uses 424x240, pillarboxed, controls overlaid.
@@ -119,34 +131,34 @@ debug key. An APK signed with a different key cannot update one signed with the 
   | A | JUMP | jump | A | Z, X, C |
   | X | PAST | Past (Free) / one back (Rings) / arm back (Modern) | X (`PadPast=2`) | A |
   | Y | PRESENT | Present (Free), unused in Rings / Modern | Y (`PadPresent=3`) | S |
-  | B | FUTURE | Future, again = other Future (Free) / one forward (Rings) / arm forward (Modern); in the menus also back (button B) | B (`PadFuture=1`) | D |
+  | B | FUTURE | Future: the Bad one first, again = the other Future (Free) / one forward (Rings) / arm forward (Modern); in the menus also back (button B) | B (`PadFuture=1`) | D |
   | Start | START | pause | Start | Enter |
-  | gear | | settings | Select (also the Back key) | Back |
+  | gear | | settings | Select | Back |
   | map | | level map: pauses the game, all four periods; X / Back returns | | M (web) |
   | >> (top right) | | fast-forward while held, `FastForwardSpeed` (Settings > Game, default 4x) | RT / R2 | Tab |
 
   Multitouch, slide between face buttons, 8-way d-pad, haptics (setting). The held actions go to the engine as a bitmask
   (`GameActivity.nativeSetTouchPad` -> `engine/RSDKv3/TFAndroid.cpp`, `TF_TOUCH_*`), merged into `ProcessInput` with the keyboard / gamepad state
   (so pressing anything on the pad also counts as "press any button"). Only the presentation stage list (title, menus) treats the on-screen B
-  as button B. The front screen and the settings page show the same button help.
+  as button B. The settings page has the button help.
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
-- **Settings** (gear, Back key, gamepad Select; grouped cards **Game** (mode, transition (a grid of style chips, tick one or several for a random pool, with a line that says what the choice does), transition speed, spindash, soundtrack, camera, fast-forward speed, skip act end),
+- **Settings** (the gear on the slot screen and in game, gamepad Select, the Back key in game; grouped cards **Game** (mode (for the classic menus; a save slot keeps its own, so changing it while a slot is played is refused with a notice), transition (a grid of style chips, tick one or several for a random pool, with a line that says what the choice does), transition speed, spindash, soundtrack, camera, fast-forward speed, skip act end, classic menus),
   **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity, haptics, folded button guide), **Data** (Data.rsdk,
-  re-import, game folder, quit to front screen); segmented controls and switches instead of radio lists; **Back to game** fixed at the bottom,
+  re-import, game folder, quit game); segmented controls and switches instead of radio lists; **Back to game** fixed at the bottom,
   in the top bar on short (landscape) screens; works with the system bars shown): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**
   (JP / US) (applied live when you return to the game: `nativeSetGameMode` / `nativeSetTransitionPool` / `nativeSetTransitionSpeed` /
   `nativeSetSpindash` / `nativeSetSoundtrack`, queued in atomics and applied on the engine thread at the next frame, with an on-screen notice;
   also written into settings.ini at every start), orientation (on the next start; "Restart game now"), **Full screen** (default on:
   immersive, system bars hidden, SDL's own fullscreen style; off: the status and navigation bars stay and the game and the controls are laid
   out between them; written as `[Window] FullScreen` at start and switched live with `SDLActivity.setWindowStyle`), on-screen controls auto/on/off, haptics, landscape overlay opacity, re-import Data.rsdk, the game
-  folder path. Opening it pauses the game (the engine's focus pause). "Quit to front screen" ends the game.
+  folder path. Opening it pauses the game (the engine's focus pause). "Quit game" ends the game and goes back to the slot screen.
 - **Emulator note**: with `-gpu swiftshader_indirect` the emulator's host process sometimes exits silently on the first render of the
   new screens (a blurred text shadow on the logo did it every time and was removed; after that it was intermittent and no single view
-  caused it in a bisect). `-gpu guest` never did, through import, front screen, settings, landscape and the game; use it for UI tests.
+  caused it in a bisect). `-gpu guest` never did, through import, the title, settings, landscape and the game; use it for UI tests.
 - The scripts see a **standard (PC) device** (`TF_ANDROID_STANDARD`, `RetroEngine.hpp`: `Engine.DeviceType` standard, platform id Windows,
   `Platform=0`), so the menus are the PC ones and the game draws no touch pad of its own; this is the setup the native and web builds are tested with.
-  The game runs in its own process (`:game`) that ends when the game quits, so each Play starts a fresh engine.
-- Quick start as on PC: `DebugKeys=false`, `DevMenu=false`, `StartStage` from the front screen. Videos: theora is built in; if the data has no
+  The game runs in its own process (`:game`) that ends when the game quits, so each start is a fresh engine.
+- `DebugKeys=false`, `DevMenu=false`, `StartStage=Title`, `NativeFront=true`. Videos: theora is built in; if the data has no
   video files the engine skips them.

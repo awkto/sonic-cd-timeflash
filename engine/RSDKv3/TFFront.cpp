@@ -34,6 +34,15 @@
 extern int viewOffsetX, viewOffsetY, viewWidth, viewHeight;
 
 bool tfClassicMenus = false, tfClassicMenusCfg = false;
+// Native front (the Android app): the platform draws the title and the save slots itself, so this front end is never shown.
+// [TimeFlash] NativeStart says what one engine run does: "continue N", "new N <mode>", "level N <stage folder>" (a used slot from
+// that act), "newlevel N <mode> <stage folder>", "intro" (the original Sega logo and title, until it would go on), or empty
+// (the original menus with ClassicMenus=true; otherwise nothing). Wherever this front end would open (game over, the pause
+// menu's Exit, the end of the credits), the engine quits instead and the app shows its slot screen again.
+bool tfNativeFront = false, tfNativeFrontCfg = false;
+char tfNativeStartCfg[0x80] = "";
+static char tfNativeStart[0x80] = "";
+static bool tfNativeBooted = false, tfNativeIntro = false, tfNativeClassic = false;
 
 // ---- palette (web/index.html :root, Android Ui.java) ----
 #define C_BG        TF_RGB(0x0d, 0x0f, 0x1e)
@@ -57,6 +66,7 @@ bool tfClassicMenus = false, tfClassicMenusCfg = false;
 
 struct TFSlotSide {
     int mode;        // TFGameMode, -1 = not set yet (a save made by the original menus)
+    int done;        // 1 = the ending was reached once in this slot (unlocks the level select of the Android app)
     int playSecs;    // play time
     int period;      // time period at the last save (0 Present, 1 Past, 2 Good Future, 3 Bad Future)
     long long saved; // unix time of the last save
@@ -110,6 +120,7 @@ static void SideDefaults()
 {
     for (int s = 0; s <= TF_SLOTS; ++s) {
         tfSide[s].mode     = -1;
+        tfSide[s].done     = 0;
         tfSide[s].playSecs = 0;
         tfSide[s].period   = 0;
         tfSide[s].saved    = 0;
@@ -155,6 +166,8 @@ static void SideRead()
             s.period = atoi(val);
         else if (!strcmp(key, "LastSaved"))
             s.saved = atoll(val);
+        else if (!strcmp(key, "Completed"))
+            s.done = atoi(val) != 0;
     }
     fclose(f);
     if (tfLastSlot < 0 || tfLastSlot > TF_SLOTS)
@@ -172,7 +185,8 @@ static void SideWrite()
         return;
     }
     fprintf(f, "; TimeFlash save slots (#36): the TimeFlash fields of the game's own save slots in SData.bin.\n");
-    fprintf(f, "; Mode = the play mode the save is locked to, PlayTime in seconds, LastPeriod 0 Present 1 Past 2 Good 3 Bad Future.\n");
+    fprintf(f, "; Mode = the play mode the save is locked to, PlayTime in seconds, LastPeriod 0 Present 1 Past 2 Good 3 Bad Future,\n");
+    fprintf(f, "; Completed=1 once the ending was reached in the slot.\n");
     fprintf(f, "[Front]\nLastSlot=%d\nVersion=1\n", tfLastSlot);
     for (int s = 1; s <= TF_SLOTS; ++s) {
         if (!SlotUsed(s))
@@ -182,6 +196,8 @@ static void SideWrite()
         if (d.mode >= 0)
             fprintf(f, "Mode=%s\n", TF_GameModeName(d.mode));
         fprintf(f, "PlayTime=%d\nLastPeriod=%d\nLastSaved=%lld\n", d.playSecs, d.period, d.saved);
+        if (d.done)
+            fprintf(f, "Completed=1\n");
     }
     bool ok = fflush(f) == 0;
     fclose(f);
@@ -217,6 +233,9 @@ void TF_FrontOnSaveWrite()
         d.mode = tfGameMode;
     int p    = TF_GetGlobal("HUD.CurrentTimePeriod");
     d.period = p >= 0 && p < 4 ? p : 0;
+    int pos  = SlotRAM(slot)[3] - 1;
+    if ((pos >= 80 ? pos - 80 : pos) >= 70) // the ending was reached (the next stage is past Metallic Madness 3)
+        d.done = 1;
     d.saved  = (long long)time(NULL);
     tfLastSlot = slot;
     SideWrite();
@@ -608,7 +627,7 @@ static void RunOriginalFlow()
 }
 
 // the state the menus set before the first stage of a game (Menu/LoadSaveMenu.txt, Title/Select.txt), then LoadStage
-static void StartGame(int slot, bool fresh, int mode)
+static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
 {
     if (!tfSideRead)
         SideRead();
@@ -623,6 +642,7 @@ static void StartGame(int slot, bool fresh, int mode)
         r[6] = 50000; // score bonus (next extra life)
         r[7] = 0;     // Metal Sonic projectors / Good Future list
         tfSide[slot].mode     = mode;
+        tfSide[slot].done     = 0;
         tfSide[slot].playSecs = 0;
         tfSide[slot].period   = 0;
         tfSide[slot].saved    = (long long)time(NULL);
@@ -669,6 +689,20 @@ static void StartGame(int slot, bool fresh, int mode)
     }
     if (zonePos >= 70) // the ending was reached: replay Metallic Madness 3
         zonePos = pos = 68;
+    if (folder && *folder) { // a level select (native front): that act of the regular list, with the slot's lives, stones and Good Futures
+        for (int s = 0; s < stageListCount[STAGELIST_REGULAR]; ++s)
+            if (!strcasecmp(stageList[STAGELIST_REGULAR][s].folder, folder)) {
+                list    = STAGELIST_REGULAR;
+                zonePos = pos = s;
+                if (fresh) { // a new game from that act: the slot continues there too
+                    r[3]       = s + 1;
+                    tfOwnWrite = true;
+                    WriteSaveRAMData();
+                    tfOwnWrite = false;
+                }
+                break;
+            }
+    }
     int gfc = 0;
     if ((zonePos % 10) >> 2 == 1) // act 2: act 1's Good Future counts towards act 3's
         gfc = (gfl >> ((zonePos / 10) << 1)) & 1;
@@ -712,6 +746,7 @@ static void DeleteSlot(int slot)
     r[1] = 3;
     for (int i = 2; i < 8; ++i) r[i] = 0;
     tfSide[slot].mode     = -1;
+    tfSide[slot].done     = 0;
     tfSide[slot].playSecs = 0;
     tfSide[slot].period   = 0;
     tfSide[slot].saved    = 0;
@@ -726,7 +761,7 @@ static void DeleteSlot(int slot)
 
 static int DefaultMode()
 {
-    // the mode picked on the Android / web front screen or settings.ini (GameMode), offered first for a new game
+    // the mode picked on the web front screen, the Android settings page or settings.ini (GameMode), offered first for a new game
     for (int i = 0; i < 4; ++i)
         if (tfModeOrder[i] == tfGameMode)
             return i;
@@ -951,18 +986,25 @@ static void DialogActivate(int idx)
 }
 
 // ---- open / close ----
+static void SlotDump();
+
+// the original title's first object (Title/Sega.txt) reads the save file; it does not run when we skip it, so do it here
+static void ReadSaves()
+{
+    if (tfSideRead)
+        return;
+    if (ReadSaveRAMData()) {
+        if (controlMode >= 0)
+            saveRAM[35] = controlMode;
+    }
+    TF_ApplySoundtrackAtStart();
+    SetGlobalVariableByName("Options.Soundtrack", saveRAM[38]);
+    SideRead();
+}
+
 void TF_FrontOpen()
 {
-    if (!tfSideRead) {
-        // the original title's first object (Title/Sega.txt) reads the save file; it does not run now, so do it here
-        if (ReadSaveRAMData()) {
-            if (controlMode >= 0)
-                saveRAM[35] = controlMode;
-        }
-        TF_ApplySoundtrackAtStart();
-        SetGlobalVariableByName("Options.Soundtrack", saveRAM[38]);
-        SideRead();
-    }
+    ReadSaves();
     if (tfActiveSlot) { // back from a game (game over, the end, quit from the pause menu)
         FlushPlayTime();
         SideWrite();
@@ -998,6 +1040,27 @@ void TF_FrontClose()
     tfFrontActive = false;
 }
 
+// The Android Back key (TFAndroid.cpp, on the engine thread): in the front end it is the menus' back, and on the title itself it
+// quits the app, as Back does on an app's first screen (not when a gamepad sent it: some send Back for their B button).
+// Anywhere else (a stage, the original menus) it opens the app's settings.
+void TF_FrontBackKey(bool mayQuit)
+{
+    if (!tfFrontActive) {
+        OpenPlatformSettings();
+        return;
+    }
+    if (tfStarting > 0)
+        return;
+    if (tfScreen == SC_TITLE && !tfDialog) {
+        if (!mayQuit)
+            return;
+        printf("TF: front end: Back on the title, quitting\n");
+        Engine.gameMode = ENGINE_EXITGAME;
+        return;
+    }
+    tfEscPressed = true;
+}
+
 void TF_FrontLeave()
 {
     if (tfActiveSlot) {
@@ -1011,9 +1074,89 @@ void TF_FrontLeave()
     tfFrontBypass = false;
 }
 
+// ---- native front (see the top of the file) ----
+static void NativeQuit(const char *why)
+{
+    if (tfActiveSlot) {
+        FlushPlayTime();
+        SideWrite();
+        tfActiveSlot = 0;
+    }
+    StopMusic();
+    printf("TF: native front: %s, quitting to the app\n", why);
+    Engine.gameMode = ENGINE_EXITGAME;
+}
+
+static bool NativeBoot()
+{
+    char verb[16] = "", a[0x40] = "", b[0x40] = "";
+    int slot = 0;
+    int n = sscanf(tfNativeStart, "%15s %d %63s %63s", verb, &slot, a, b);
+    if (n >= 1 && !strcasecmp(verb, "intro")) {
+        tfNativeIntro = true;
+        tfFrontBypass = true;
+        printf("TF: native front: original intro\n");
+        return false; // the presentation stage loads as it is
+    }
+    if (n < 1 || !verb[0]) {
+        if (tfClassicMenus) {
+            tfNativeClassic = true;
+            printf("TF: native front: classic menus\n");
+            return false; // the original menus, as with ClassicMenus anywhere
+        }
+        NativeQuit("nothing to start");
+        return true;
+    }
+    ReadSaves();
+    SlotDump();
+    if (slot < 1 || slot > TF_SLOTS) {
+        NativeQuit("bad NativeStart slot");
+        return true;
+    }
+    bool isNew = !strcasecmp(verb, "new") || !strcasecmp(verb, "newlevel");
+    bool level = !strcasecmp(verb, "level") || !strcasecmp(verb, "newlevel");
+    if (!isNew && strcasecmp(verb, "continue") && !level) {
+        NativeQuit("unknown NativeStart");
+        return true;
+    }
+    int mode = tfGameMode;
+    if (isNew) {
+        mode = TF_GameModeFromName(a);
+        if (mode < 0)
+            mode = tfGameMode;
+    }
+    if (!isNew && !SlotUsed(slot)) {
+        NativeQuit("NativeStart slot is empty");
+        return true;
+    }
+    const char *folder = level ? (isNew ? b : a) : NULL;
+    StartGame(slot, isNew, mode, folder);
+    return true;
+}
+
+// the native front's part of TF_FrontInterceptLoad: true = the load was replaced (a game started, or the engine quits)
+static bool NativeIntercept()
+{
+    if (!tfNativeBooted) {
+        tfNativeBooted = true;
+        return NativeBoot();
+    }
+    if (tfNativeIntro) { // the intro wants to go on (Press Start -> the menu, or the title demo): back to the app
+        NativeQuit("end of the intro");
+        return true;
+    }
+    // the classic menus stay the classic menus; a slot game ends at its way back to a title even with ClassicMenus on
+    if (activeStageList != STAGELIST_PRESENTATION || tfNativeClassic || (stageListPosition != 0 && stageListPosition != 1))
+        return false;
+    NativeQuit("back to the title"); // game over, the pause menu's Exit, the end of the credits
+    return true;
+}
+
 // From ProcessStage, STAGEMODE_LOAD: the original title / main menu is about to load. True = the front end took over.
 bool TF_FrontInterceptLoad()
 {
+    if (tfNativeFront)
+        return NativeIntercept();
     if (activeStageList != STAGELIST_PRESENTATION) {
         tfFrontBypass = false; // a zone (or special stage): the next return to the title comes back here
         return false;
@@ -1030,6 +1173,37 @@ void TF_FrontInitSettings()
         tfClassicMenus = atoi(e) != 0 || !strcasecmp(e, "true");
     else
         tfClassicMenus = tfClassicMenusCfg;
+    if (const char *e = getenv("RSDK_TF_NATIVEFRONT"))
+        tfNativeFront = atoi(e) != 0 || !strcasecmp(e, "true");
+    else
+        tfNativeFront = tfNativeFrontCfg;
+    const char *st = getenv("RSDK_TF_NATIVESTART");
+    snprintf(tfNativeStart, sizeof(tfNativeStart), "%s", st ? st : tfNativeStartCfg);
+    if (tfNativeFront)
+        printf("TF: native front: NativeStart=\"%s\"%s\n", tfNativeStart, tfClassicMenus ? " (classic menus)" : "");
+}
+
+// RSDK_SLOT_DUMP=1: one line per slot as the slot cards see it, in the format of the Android app's SaveSlots.dump (a test
+// compares the two, tests/check_native.sh)
+static void SlotDump()
+{
+    const char *e = getenv("RSDK_SLOT_DUMP");
+    if (!e || !atoi(e))
+        return;
+    printf("TF: slots last=%d\n", tfLastSlot);
+    for (int s = 1; s <= TF_SLOTS; ++s) {
+        TFSlotView v = SlotView(s);
+        if (!v.used) {
+            printf("TF: slot %d empty\n", s);
+            continue;
+        }
+        char good[8];
+        for (int z = 0; z < 7; ++z) good[z] = (char)('0' + v.goodZones[z]);
+        good[7] = 0;
+        printf("TF: slot %d zone=%d act=%d special=%d stones=%d bits=%d good=%s goodCount=%d lives=%d score=%d secs=%d mode=%s done=%d\n", s, v.zone,
+               v.act, v.special ? 1 : 0, v.stones, v.stoneBits, good, v.goodCount, v.lives, v.score, v.secs,
+               v.mode >= 0 ? TF_GameModeName(v.mode) : "none", tfSide[s].done || v.zone < 0 ? 1 : 0);
+    }
 }
 
 // ---- input ----

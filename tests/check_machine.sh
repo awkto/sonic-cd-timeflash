@@ -1,7 +1,7 @@
 #!/bin/bash
 # Regression tests for issue #55: the Past machine (Transporter) and the Good Future credit.
 # usage: tools/remote.sh 'tests/check_machine.sh'      (needs the built game; about a minute)
-# Free mode and the debug keys reach the Good Future without destroying the Past machine. The machine must stay operative
+# Free mode and the debug keys reach the Futures without destroying the Past machine. The machine must stay operative
 # until it is destroyed, stay destroyed for the rest of the act once it is, and only destroying it earns the act's Good
 # Future credit (Good_Future_Count at the act end). Classic and Rings, which reach the Good Future only after destroying
 # it, are unchanged. R11A Past machine: x=9064, standing on it and jumping onto it destroys it (a real destroy, no globals set).
@@ -28,58 +28,63 @@ actend() { # <frame> <y>
 # destroy the Past machine: in the Past, put him on top of it and jump; it explodes when he falls back onto it (~frame 318)
 destroy() { echo "230 teleport 9064 40 0"; echo "270 a down"; echo "274 a up"; }
 
-echo "== Free: visiting the Good Future does not destroy the Past machine"
+echo "== Free: visiting the Futures does not destroy the Past machine (B: the Bad Future first, again the Good Future)"
 { echo "210 tffuture down"; echo "211 tffuture up"; echo "220 gprint Good_Future"; echo "220 gprint Transporter_Destroyed"
-  echo "226 tffuture down"; echo "227 tffuture up"; echo "236 gprint Good_Future"
+  echo "226 tffuture down"; echo "227 tffuture up"; echo "236 gprint Good_Future"; echo "236 gprint Transporter_Destroyed"
   echo "242 tfpast down"; echo "243 tfpast up"; echo "250 objs Transporter"; echo "250 gprint Transporter_Destroyed"; echo "250 gprint Good_Future"
   echo "258 tfpresent down"; echo "259 tfpresent up"; echo "266 gprint Good_Future"
-  echo "274 tffuture down"; echo "275 tffuture up"; echo "282 gprint Good_Future"; actend 290 700
-  echo "800 gprint Good_Future_Count"; } > $O/free_visit.input
-RSDK_TF_GAMEMODE=free play $O/free_visit 810 $O/free_visit.input
-[ "$(col $O/free_visit/trace.txt 220 4)" = R11C ] && [ "$(gp $O/free_visit 220 Good_Future)" = 1 ] && [ "$(gp $O/free_visit 220 Transporter_Destroyed)" = 0 ] \
-  && ok "in the Good Future: Good_Future 1 (badniks become flowers), Transporter_Destroyed stays 0" \
-  || bad "Good Future: $(col $O/free_visit/trace.txt 220 4) Good_Future=$(gp $O/free_visit 220 Good_Future) Transporter_Destroyed=$(gp $O/free_visit 220 Transporter_Destroyed)"
-[ "$(col $O/free_visit/trace.txt 236 4)" = R11D ] && [ "$(gp $O/free_visit 236 Good_Future)" = 0 ] && ok "B again: the Bad Future, Good_Future 0" \
-  || bad "Bad Future: $(col $O/free_visit/trace.txt 236 4) Good_Future=$(gp $O/free_visit 236 Good_Future)"
+  echo "274 tffuture down"; echo "275 tffuture up"; echo "282 gprint Good_Future"
+  echo "290 tffuture down"; echo "291 tffuture up"; echo "298 gprint Good_Future"; actend 306 700
+  echo "816 gprint Good_Future_Count"; } > $O/free_visit.input
+RSDK_TF_GAMEMODE=free play $O/free_visit 826 $O/free_visit.input
+[ "$(col $O/free_visit/trace.txt 220 4)" = R11D ] && [ "$(gp $O/free_visit 220 Good_Future)" = 0 ] && [ "$(gp $O/free_visit 220 Transporter_Destroyed)" = 0 ] \
+  && ok "B from the Present: the Bad Future, Good_Future 0, Transporter_Destroyed stays 0" \
+  || bad "Bad Future: $(col $O/free_visit/trace.txt 220 4) Good_Future=$(gp $O/free_visit 220 Good_Future) Transporter_Destroyed=$(gp $O/free_visit 220 Transporter_Destroyed)"
+[ "$(col $O/free_visit/trace.txt 236 4)" = R11C ] && [ "$(gp $O/free_visit 236 Good_Future)" = 1 ] && [ "$(gp $O/free_visit 236 Transporter_Destroyed)" = 0 ] \
+  && ok "B again: the Good Future, Good_Future 1 (badniks become flowers), Transporter_Destroyed stays 0" \
+  || bad "Good Future: $(col $O/free_visit/trace.txt 236 4) Good_Future=$(gp $O/free_visit 236 Good_Future) Transporter_Destroyed=$(gp $O/free_visit 236 Transporter_Destroyed)"
 [ "$(machine $O/free_visit 250)" = 0/0 ] && [ "$(gp $O/free_visit 250 Transporter_Destroyed)" = 0 ] && [ "$(gp $O/free_visit 250 Good_Future)" = 0 ] \
   && ok "first visit to the Past after the Futures: the machine is operative (prop/state 0/0), no Good Future flags" \
-  || bad "Past after the Good Future: machine $(machine $O/free_visit 250) Transporter_Destroyed=$(gp $O/free_visit 250 Transporter_Destroyed) Good_Future=$(gp $O/free_visit 250 Good_Future)"
+  || bad "Past after the Futures: machine $(machine $O/free_visit 250) Transporter_Destroyed=$(gp $O/free_visit 250 Transporter_Destroyed) Good_Future=$(gp $O/free_visit 250 Good_Future)"
 [ "$(col $O/free_visit/trace.txt 266 4)" = R11A ] && [ "$(gp $O/free_visit 266 Good_Future)" = 0 ] && ok "back in the Present: Good_Future 0 (no badniks turn into flowers)" \
   || bad "Present: $(col $O/free_visit/trace.txt 266 4) Good_Future=$(gp $O/free_visit 266 Good_Future)"
-[ "$(col $O/free_visit/trace.txt 282 4)" = R11C ] && [ "$(gp $O/free_visit 282 Good_Future)" = 1 ] || bad "second Good Future visit: $(col $O/free_visit/trace.txt 282 4) Good_Future=$(gp $O/free_visit 282 Good_Future)"
-[ "$(col $O/free_visit/trace.txt 800 4)" = R12A ] && [ "$(gp $O/free_visit 800 Good_Future_Count)" = 0 ] && ok "act finished in the Good Future without the machine destroyed: no Good Future credit (Good_Future_Count 0)" \
-  || bad "act end: $(col $O/free_visit/trace.txt 800 4) Good_Future_Count=$(gp $O/free_visit 800 Good_Future_Count)"
+[ "$(col $O/free_visit/trace.txt 282 4)/$(gp $O/free_visit 282 Good_Future)" = R11D/0 ] && [ "$(col $O/free_visit/trace.txt 298 4)/$(gp $O/free_visit 298 Good_Future)" = R11C/1 ] \
+  || bad "second visit: $(col $O/free_visit/trace.txt 282 4)/$(gp $O/free_visit 282 Good_Future) then $(col $O/free_visit/trace.txt 298 4)/$(gp $O/free_visit 298 Good_Future)"
+[ "$(col $O/free_visit/trace.txt 816 4)" = R12A ] && [ "$(gp $O/free_visit 816 Good_Future_Count)" = 0 ] && ok "act finished in the Good Future without the machine destroyed: no Good Future credit (Good_Future_Count 0)" \
+  || bad "act end: $(col $O/free_visit/trace.txt 816 4) Good_Future_Count=$(gp $O/free_visit 816 Good_Future_Count)"
 
 echo "== Free: Past visited before the Good Future (object continuity keeps its table)"
 { echo "210 tfpast down"; echo "211 tfpast up"; echo "218 objs Transporter"
-  echo "226 tfpresent down"; echo "227 tfpresent up"; echo "242 tffuture down"; echo "243 tffuture up"
-  echo "258 tfpast down"; echo "259 tfpast up"; echo "266 objs Transporter"; echo "266 gprint Transporter_Destroyed"; } > $O/free_order.input
-RSDK_TF_GAMEMODE=free play $O/free_order 270 $O/free_order.input
-[ "$(machine $O/free_order 218)" = 0/0 ] && [ "$(machine $O/free_order 266)" = 0/0 ] && [ "$(gp $O/free_order 266 Transporter_Destroyed)" = 0 ] \
-  && ok "Past -> Present -> Good Future -> Past: operative and Transporter_Destroyed 0 (it was 1 with an operative machine: credit without a destroy)" \
-  || bad "machine $(machine $O/free_order 218) -> $(machine $O/free_order 266), Transporter_Destroyed=$(gp $O/free_order 266 Transporter_Destroyed)"
+  echo "226 tfpresent down"; echo "227 tfpresent up"; echo "242 tffuture down"; echo "243 tffuture up"; echo "258 tffuture down"; echo "259 tffuture up"
+  echo "274 tfpast down"; echo "275 tfpast up"; echo "282 objs Transporter"; echo "282 gprint Transporter_Destroyed"; } > $O/free_order.input
+RSDK_TF_GAMEMODE=free play $O/free_order 290 $O/free_order.input
+[ "$(machine $O/free_order 218)" = 0/0 ] && [ "$(machine $O/free_order 282)" = 0/0 ] && [ "$(gp $O/free_order 282 Transporter_Destroyed)" = 0 ] \
+  && ok "Past -> Present -> Bad Future -> Good Future -> Past: operative and Transporter_Destroyed 0 (it was 1 with an operative machine: credit without a destroy)" \
+  || bad "machine $(machine $O/free_order 218) -> $(machine $O/free_order 282), Transporter_Destroyed=$(gp $O/free_order 282 Transporter_Destroyed)"
 
-echo "== Free: destroyed in the Past, it stays destroyed through Present / Good Future / Bad Future / Past, and earns the credit"
+echo "== Free: destroyed in the Past, it stays destroyed through Present / Bad Future / Good Future / Past, and earns the credit"
 { echo "210 tfpast down"; echo "211 tfpast up"; destroy; echo "300 objs Transporter"; echo "300 gprint Transporter_Destroyed"
   echo "330 objs Transporter"; echo "330 gprint Transporter_Destroyed"; echo "330 gprint Good_Future"; echo "430 objs Transporter"
   echo "440 tfpresent down"; echo "441 tfpresent up"; echo "448 gprint Good_Future"; echo "448 gprint Transporter_Destroyed"
   echo "456 tffuture down"; echo "457 tffuture up"; echo "464 gprint Good_Future"
   echo "472 tffuture down"; echo "473 tffuture up"; echo "480 gprint Good_Future"
   echo "488 tfpast down"; echo "489 tfpast up"; echo "496 objs Transporter"; echo "496 gprint Transporter_Destroyed"
-  echo "504 tffuture down"; echo "505 tffuture up"; actend 512 700; echo "1020 gprint Good_Future_Count"; } > $O/free_destroy.input
-RSDK_TF_GAMEMODE=free play $O/free_destroy 1030 $O/free_destroy.input
+  echo "504 tffuture down"; echo "505 tffuture up"; echo "520 tffuture down"; echo "521 tffuture up"; echo "527 gprint Good_Future"
+  actend 528 700; echo "1036 gprint Good_Future_Count"; } > $O/free_destroy.input
+RSDK_TF_GAMEMODE=free play $O/free_destroy 1046 $O/free_destroy.input
 [ "$(machine $O/free_destroy 300)" = 0/0 ] && [ "$(gp $O/free_destroy 300 Transporter_Destroyed)" = 0 ] || bad "machine before the destroy: $(machine $O/free_destroy 300)"
 [ "$(machine $O/free_destroy 330 | cut -d/ -f2)" = 2 ] && [ "$(gp $O/free_destroy 330 Transporter_Destroyed)" = 1 ] && [ "$(gp $O/free_destroy 330 Good_Future)" = 1 ] \
   && ok "jumping onto it destroyed it (exploding, both flags 1)" || bad "destroy: machine $(machine $O/free_destroy 330), Transporter_Destroyed=$(gp $O/free_destroy 330 Transporter_Destroyed)"
 p430=$(machine $O/free_destroy 430); p496=$(machine $O/free_destroy 496)
 [ "$(col $O/free_destroy/trace.txt 448 4)" = R11A ] && [ "$(gp $O/free_destroy 448 Good_Future)/$(gp $O/free_destroy 448 Transporter_Destroyed)" = 1/1 ] \
   && ok "Present after the destroy: Good_Future 1 (the Present's bad badniks become flowers), Transporter_Destroyed 1" || bad "Present after the destroy: $(gp $O/free_destroy 448 Good_Future)/$(gp $O/free_destroy 448 Transporter_Destroyed)"
-[ "$(col $O/free_destroy/trace.txt 464 4)/$(gp $O/free_destroy 464 Good_Future)" = R11C/1 ] && [ "$(col $O/free_destroy/trace.txt 480 4)/$(gp $O/free_destroy 480 Good_Future)" = R11D/0 ] \
-  && ok "Good Future Good_Future 1, Bad Future 0" || bad "futures: $(col $O/free_destroy/trace.txt 464 4)/$(gp $O/free_destroy 464 Good_Future) $(col $O/free_destroy/trace.txt 480 4)/$(gp $O/free_destroy 480 Good_Future)"
+[ "$(col $O/free_destroy/trace.txt 464 4)/$(gp $O/free_destroy 464 Good_Future)" = R11D/0 ] && [ "$(col $O/free_destroy/trace.txt 480 4)/$(gp $O/free_destroy 480 Good_Future)" = R11C/1 ] \
+  && ok "B: Bad Future Good_Future 0, B again: Good Future 1" || bad "futures: $(col $O/free_destroy/trace.txt 464 4)/$(gp $O/free_destroy 464 Good_Future) $(col $O/free_destroy/trace.txt 480 4)/$(gp $O/free_destroy 480 Good_Future)"
 [ "$p430" = 2/0 ] && [ "$p496" = 2/0 ] && [ "$(gp $O/free_destroy 496 Transporter_Destroyed)" = 1 ] \
   && ok "back in the Past: still destroyed, as it was left ($p430 -> $p496)" || bad "Past again: machine $p430 -> $p496 Transporter_Destroyed=$(gp $O/free_destroy 496 Transporter_Destroyed)"
-[ "$(col $O/free_destroy/trace.txt 1020 4)" = R12A ] && [ "$(gp $O/free_destroy 1020 Good_Future_Count)" = 1 ] && ok "act finished after the destroy: Good Future credit (Good_Future_Count 1)" \
-  || bad "act end after the destroy: $(col $O/free_destroy/trace.txt 1020 4) Good_Future_Count=$(gp $O/free_destroy 1020 Good_Future_Count)"
+[ "$(col $O/free_destroy/trace.txt 527 4)/$(gp $O/free_destroy 527 Good_Future)" = R11C/1 ] && [ "$(col $O/free_destroy/trace.txt 1036 4)" = R12A ] \
+  && [ "$(gp $O/free_destroy 1036 Good_Future_Count)" = 1 ] && ok "act finished in the Good Future after the destroy: Good Future credit (Good_Future_Count 1)" \
+  || bad "act end after the destroy: $(col $O/free_destroy/trace.txt 527 4)/$(gp $O/free_destroy 527 Good_Future) $(col $O/free_destroy/trace.txt 1036 4) Good_Future_Count=$(gp $O/free_destroy 1036 Good_Future_Count)"
 # a fresh Past load (object continuity off) reads the flag: destroyed
 { echo "210 tfpast down"; echo "211 tfpast up"; destroy; echo "440 tfpresent down"; echo "441 tfpresent up"
   echo "456 tfpast down"; echo "457 tfpast up"; echo "464 objs Transporter"; } > $O/free_fresh.input

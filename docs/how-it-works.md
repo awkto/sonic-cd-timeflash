@@ -632,7 +632,8 @@ R71A, R81A, ...; `Title` = normal start) boots straight into that stage as Sonic
 `[Dev] StartingCategory` / `StartingScene` are 0. It sets what the save-slot menu would: 3 lives, score 0, score bonus 50000, no lamp post, no time stones, Good/Bad
 future flags clear, character 0 (Sonic), and `Options.GameMode=0` / `SaveSlot=0`, which is the no-save mode of the dev stage select (act clears and deaths do not
 write a save slot). The dev ini (`tools/settings.dev.ini`) uses `R11A`; the shipped native, web and Android ini files use `Title` (the front end below).
-On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still works and wins over it.
+On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still works and wins over it. The Android
+app has a level select per save slot instead (below).
 
 ## Front end: title, new game, load game, save slots
 The game boots into its own title instead of the Sega logo, the opening video and the 2011 title / menus: **Continue** (the last slot),
@@ -641,7 +642,8 @@ The game boots into its own title instead of the Sega logo, the opening video an
 Continue / Change mode / Delete, C deletes too), **Settings** (for now it points to the page's / the app's settings, or settings.ini on desktop),
 **Extras** (Original intro: the Sega logo, the opening video and the 2011 title and menus, once; Classic menus: boot into those from now on)
 and **Quit** (desktop only). Keys: arrows, A / Enter / Start = select, B / Esc / Backspace = back (on the title Esc keeps opening the dev
-menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus); Android pad: B is back.
+menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus). This is the desktop and web front end; the Android app
+has its own native one and runs the engine in the native front mode below.
 
 - **One implementation for every platform**: `engine/RSDKv3/TFFront.cpp` (screens, save slots) on the small UI toolkit `TFUI.cpp`.
   Code is C++ in the engine, so desktop, web and Android show the same menus.
@@ -659,8 +661,18 @@ menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus
   Settings > Classic menus, Android settings > Classic menus, or Extras > Classic menus in the game). While it is open no stage runs.
 - **StartStage**: `Title` (default) = the front end; a stage folder (`R11A`, ...) = quick play straight into that stage with no save slot, in
   the settings.ini `GameMode`, exactly as before; `[Dev] StartingCategory / StartingScene` (the test harness) win over both. The web page's
-  and the Android front screen's "Start at" default to `Title (save slots)`; their Mode is the mode of a quick play and the one offered
-  first for a new game. The web Restart button with Start at = Title goes back to the title.
+  "Start at" defaults to `Title (save slots)`; its Mode is the mode of a quick play and the one offered first for a new game. The web
+  Restart button with Start at = Title goes back to the title.
+- **Native front** (`[TimeFlash] NativeFront=true`, env `RSDK_TF_NATIVEFRONT`; the Android app sets it): the platform draws the title and the
+  save slots, so this front end never opens. `[TimeFlash] NativeStart` (env `RSDK_TF_NATIVESTART`) says what one run of the engine does, at
+  the first stage load: `continue N` and `new N <mode>` (as Continue / New game here), `level N <stage folder>` (a used slot from that act, with
+  its lives, score, time stones and Good Future list; the slot saves at the act ends as usual), `newlevel N <mode> <stage folder>` (a new game
+  from that act), `intro` (the original Sega logo and title; when it would go on, to the menu or the demo, the engine quits) or empty (with
+  `ClassicMenus=true` the original menus, which then stay; otherwise the engine quits). Wherever the title or the main menu would load after
+  that (the pause menu's Exit, game over, the end of the credits) the engine writes the slot's play time and quits, and the app shows its slot
+  screen again. The sidecar has `Completed=1` for a slot whose game reached the ending (a save past Metallic Madness 3), which the app's level
+  select uses. `RSDK_SLOT_DUMP=1` prints the slots as the engine sees them (compared with the app's `SaveSlots.java` by `tests/check_native.sh`).
+  The Android Back key in game opens the settings (`TF_FrontBackKey`).
 - **Save slots** are the game's own (`SData.bin`), so the scripts' time stone, Good Future and ending logic is unchanged: slots 1-4 are
   the original SaveRAM slots 0-3 (slot 1 is the 2011 title's New Game / Continue slot, so an existing save shows up there), slots 5-8 live at
   `SaveRAM[4096..4127]` (the mod scripts map `Options.SaveSlot` 4-7 there: Global/ActFinish, Global/DeathEvent, Special/StageFinish). The

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sonic CD TimeFlash (issue #24). FrontActivity (launcher: data import + mode / transition / start level + Play) runs in the
-     main process; GameActivity (SDL2 + RSDKv3) and the gear SettingsActivity run in ":game", which is ended when the game
-     quits, so every Play starts a fresh engine. -->
+<!-- Sonic CD TimeFlash (issue #24). FrontActivity (launcher: data import, then it starts the game, which opens on the
+     in-game title with the save slots) runs in the main process; GameActivity (SDL2 + RSDKv3) and the gear SettingsActivity
+     run in ":game", which is ended when the game quits, so every start is a fresh engine. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto">
 
