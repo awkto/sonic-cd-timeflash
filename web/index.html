@@ -251,6 +251,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6"/></symbol>
   <symbol id="i-ff" viewBox="0 0 24 24"><path d="M4 6v12l7-6-7-6zM13 6v12l7-6-7-6z" fill="currentColor"/></symbol>
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
@@ -353,6 +354,7 @@
       <div class="tgroup">
         <button id="ffbtn" class="tb" type="button" title="Fast-forward while held (or hold Tab)"><svg class="i"><use href="#i-ff"/></svg><span class="txt">Hold</span></button>
         <button id="mapbtn" class="tb" type="button" title="Level map of the act you are in, all four time periods (M)"><svg class="i"><use href="#i-map"/></svg><span class="txt">Map</span></button>
+        <button id="zoombtn" class="tb" type="button" title="Zoom out: see more of the level in zones, Default / Zoom 1 / Zoom 2 (V)"><svg class="i"><use href="#i-zoom"/></svg><span class="v">Default</span></button>
         <button id="recbtn" class="tb" type="button" title="Record 60 fps video with sound, saved as a .webm file (R)"><span class="dot"></span><span class="txt">Record</span></button>
         <button id="fsbtn" class="tb icon" type="button" title="Full screen (Esc leaves)" aria-label="Full screen"><svg class="i"><use href="#i-full"/></svg></button>
         <button id="gearbtn2" class="tb icon" type="button" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
@@ -362,7 +364,7 @@
 
   <details class="help" id="help">
     <summary><svg class="i" style="transform:none;color:var(--accent)"><use href="#i-kbd"/></svg>Controls &amp; play modes
-      <span class="sub">arrows run &middot; Z jump &middot; A / S / D time travel &middot; M map &middot; R record &middot; hold Tab fast-forward</span>
+      <span class="sub">arrows run &middot; Z jump &middot; A / S / D time travel &middot; V zoom &middot; M map &middot; R record &middot; hold Tab fast-forward</span>
       <svg class="i"><use href="#i-chev"/></svg></summary>
     <div class="helpgrid">
       <div><h3>Move</h3>
@@ -387,12 +389,13 @@
         <dl>
           <dt><kbd>5</kbd></dt><dd>Next play mode</dd>
           <dt><kbd>9</kbd> <kbd>F6</kbd></dt><dd>Next transition, then Random (the ticked styles)</dd>
+          <dt><kbd>V</kbd></dt><dd>Zoom out: Default, Zoom 1 (1.25&times; more of the level), Zoom 2 (1.5&times;); <kbd>Shift</kbd>+<kbd>V</kbd> back. Zones only</dd>
           <dt><kbd>M</kbd></dt><dd>Level map: the game pauses; drag / pinch / wheel, <kbd>[</kbd> <kbd>]</kbd> switch period, <kbd>M</kbd> or <kbd>Esc</kbd> returns</dd>
           <dt><kbd>R</kbd></dt><dd>Record a 60 fps WebM with sound; again to stop and download</dd>
           <dt id="dkhint"><kbd>1</kbd>&ndash;<kbd>4</kbd></dt><dd>Debug keys: Present / Past / Good Future / Bad Future (also <kbd>F1</kbd>&ndash;<kbd>F4</kbd>)</dd>
         </dl>
         <p>Click the game once if the keys do nothing. Progress is saved in this browser; cutscene videos are skipped.
-           URL options: <code>?mode=</code>, <code>?aspect=4:3|16:9|wide|fit</code>, <code>?scale=integer</code>, <code>?fps=1</code>, <code>?list=1&amp;pos=0</code>.</p></div>
+           URL options: <code>?mode=</code>, <code>?aspect=4:3|16:9|wide|fit</code>, <code>?zoom=0|1|2</code>, <code>?scale=integer</code>, <code>?fps=1</code>, <code>?list=1&amp;pos=0</code>.</p></div>
     </div>
   </details>
 </main>
@@ -484,6 +487,12 @@
             <option value="530" data-hint="530&times;240 (default): more of the level, never stretched">Wide</option>
             <option value="560" data-hint="560&times;240">21:9</option>
             <option value="fit" data-hint="As wide as your window (320&ndash;640), uses all of it">Fit</option>
+          </select></div>
+        <div class="row"><div class="name">Zoom</div>
+          <select id="zoom" class="sr" tabindex="-1">
+            <option value="0" data-hint="The game's own view (default)" selected>Default</option>
+            <option value="1" data-hint="See 1.25&times; more of the level (zones only; V cycles it)">Zoom 1</option>
+            <option value="2" data-hint="See 1.5&times; more of the level (zones only; V cycles it)">Zoom 2</option>
           </select></div>
         <div class="row"><div class="name">Scale</div>
           <select id="scale" class="sr" tabindex="-1">
@@ -700,6 +709,8 @@
     tfMode: function (name) { if (MODES.indexOf(name) >= 0) { curMode = name; lsSet("tfMode", name); showMode(); } },
     // #36: Extras > Classic menus was switched on in the game
     tfClassic: function (on) { lsSet("tfClassic", on ? "1" : "0"); var b = document.getElementById("classicmenus"); if (b) b.checked = !!on; },
+    // #52: the zoom level changed in the game (V key, Android-style cycle) or from the page
+    tfZoom: function (l) { if (window.__tfZoomShow) window.__tfZoomShow(l); },
     tfToast: function (t) {
       var el = $("toast"); el.textContent = t; el.classList.add("on");
       clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove("on"); }, 1500);
@@ -866,6 +877,24 @@
     camSel.onchange = function () { lsSet("tfCamera", camSel.value); if (window.__tfStarted) Module.tfReq = 230 + CAMS.indexOf(camSel.value); };
   })();
 
+  // #52: zoom out (zones only), remembered, live while playing (Module.tfReq 240 default / 241 zoom 1 / 242 zoom 2); V in the game cycles it
+  var zoomSel = $("zoom"), ZOOMS = ["Default", "Zoom 1", "Zoom 2"];
+  function zoomShow(l) {
+    l = +l; if (!(l >= 0 && l <= 2)) return;
+    zoomSel.value = String(l); lsSet("tfZoom", String(l)); syncSegs();
+    var b = $("zoombtn"); b.querySelector(".v").textContent = ZOOMS[l]; b.classList.toggle("on", l > 0);
+  }
+  window.__tfZoomShow = zoomShow;
+  (function () {
+    var v = qs.get("zoom"); if (v === null) v = lsGet("tfZoom");
+    zoomShow(/^[012]$/.test(v || "") ? v : "0");
+    zoomSel.onchange = function () { zoomShow(zoomSel.value); if (window.__tfStarted) Module.tfReq = 240 + (+zoomSel.value); };
+    $("zoombtn").onclick = function () {
+      var n = ((+zoomSel.value) + 1) % 3; zoomShow(n); if (window.__tfStarted) Module.tfReq = 240 + n;
+      $("canvas").focus();
+    };
+  })();
+
   // ---- #34: aspect ratio (engine screen width, 240 lines high) and scaling. Remembered; ?aspect= / ?scale= win. Live while playing. ----
   var aspSel = $("aspect"), scSel = $("scale"), SCALES = ["sharp", "integer", "smooth"], curWidth = 530;
   var ASPECTS = { "4:3": "320", "16:10": "384", "16:9": "424", "wide": "530", "21:9": "560", "fit": "fit" };
@@ -916,7 +945,7 @@
     if (w !== curWidth) { curWidth = w; if (window.__tfStarted) Module.tfReq = 30000 + w; } // the engine resizes at its next frame
     layout();
   }
-  segmented(aspSel); segmented(scSel);
+  segmented(aspSel); segmented(zoomSel); segmented(scSel);
   segmented(tsSel); segmented(sdSel); segmented(camSel); segmented(ostSel);
   curWidth = wantWidth(); layout();
   aspSel.onchange = function () { lsSet("tfAspect", aspSel.value); setWidth(wantWidth()); if (!drawerOpen()) $("canvas").focus(); };
@@ -1064,6 +1093,7 @@
       ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
       ini = ini.replace(/^WarpStripSound=.*$/m, "WarpStripSound=" + ($("warpsound").checked ? "true" : "false")); // #47
       ini = ini.replace(/^ClassicMenus=.*$/m, "ClassicMenus=" + ($("classicmenus").checked ? "true" : "false")); // #36
+      ini = /^Zoom=/m.test(ini) ? ini.replace(/^Zoom=.*$/m, "Zoom=" + zoomSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nZoom=" + zoomSel.value); // #52
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
     started = true;

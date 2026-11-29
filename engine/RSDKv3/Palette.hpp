@@ -23,7 +23,7 @@ extern ushort fullPalette[PALETTE_COUNT][PALETTE_SIZE];
 extern ushort *activePalette; // Ptr to the 256 colour set thats active
 extern PaletteEntry *activePalette32;
 
-extern byte gfxLineBuffer[SCREEN_YSIZE]; // Pointers to active palette
+extern byte gfxLineBuffer[SCREEN_YSIZE_MAX]; // Pointers to active palette
 extern int GFX_LINESIZE;
 extern int GFX_LINESIZE_MINUSONE;
 extern int GFX_LINESIZE_DOUBLE;
@@ -56,6 +56,11 @@ void LoadPalette(const char *filePath, int paletteID, int startPaletteIndex, int
 inline void SetActivePalette(byte newActivePal, int startLine, int endLine)
 {
     if (renderType == RENDER_SW) {
+#if !RETRO_USE_ORIGINAL_CODE
+        // #52 zoom: scripts (and the engine) write "to the bottom" as 240 or 256 lines; a taller zoomed screen needs all of it
+        if (SCREEN_YSIZE > SCREEN_YSIZE_BASE && (endLine == SCREEN_YSIZE_BASE || endLine == 256))
+            endLine = SCREEN_YSIZE;
+#endif
         if (newActivePal < PALETTE_COUNT)
             for (int l = startLine; l < endLine && l < SCREEN_YSIZE; l++) gfxLineBuffer[l] = newActivePal;
 

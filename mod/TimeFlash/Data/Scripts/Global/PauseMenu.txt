@@ -132,7 +132,7 @@ sub ObjectMain
 		Object.BlackBarXPos /= 12
 
 		Object.BlackBarYPos  = Object.Timer
-		Object.BlackBarYPos *= 240
+		Object.BlackBarYPos *= Screen.YSize // TimeFlash #52 (240 at the default size)
 		Object.BlackBarYPos /= 12
 		
 		TempValue0   = Object.Timer
@@ -584,24 +584,35 @@ sub ObjectDraw
 	case PAUSEMENU_SLIDE_IN
 	case PAUSEMENU_SPRITES_FADE_IN
 		// Pause White BG
-		if Object.BlackBarHeight < 240
+		if Object.BlackBarHeight < Screen.YSize
 			if Object.BlackBarYPos > Object.BlackBarHeight
 				TempValue0  = Object.BlackBarYPos
 				TempValue0 -= Object.BlackBarHeight
-				DrawRect(0, Object.BlackBarHeight, 384, TempValue0, 255, 255, 255, 128)
+				// TimeFlash #52: the white cover runs down the whole (zoomed: taller) screen; the engine centres this menu's 240-line
+				// layout, so the strip is given in that layout (the same at the default size; Object.Value7 is otherwise unused and left at 0)
+				Object.Value7   = 240
+				Object.Value7  -= Screen.YSize
+				Object.Value7 >>= 1
+				Object.Value7  += Object.BlackBarHeight
+				DrawRect(0, Object.Value7, 384, TempValue0, 255, 255, 255, 128)
+				if Screen.YSize > 240
+					// zoomed: also wider than the 384 px the menu was made for
+					DrawRect(384, Object.Value7, Screen.XSize, TempValue0, 255, 255, 255, 128)
+				end if
+				Object.Value7   = 0
 				Object.BlackBarHeight = Object.BlackBarYPos
 			end if
 		end if
 		// Fall-through
 	case PAUSEMENU_CONTROLS
-		DrawSpriteScreenXY(3, Object.XPos, 0)
-		DrawSpriteScreenXY(3, Object.XPos, 32)
-		DrawSpriteScreenXY(3, Object.XPos, 64)
-		DrawSpriteScreenXY(3, Object.XPos, 96)
-		DrawSpriteScreenXY(3, Object.XPos, 128)
-		DrawSpriteScreenXY(3, Object.XPos, 160)
-		DrawSpriteScreenXY(3, Object.XPos, 192)
-		DrawSpriteScreenXY(3, Object.XPos, 224)
+		// TimeFlash #52: tile the menu edge over the whole screen height (a zoomed screen is taller than 240 lines and the engine
+		// centres this menu's layout; at the default size the rows outside 0-239 are clipped)
+		Object.Value7 = -64
+		while Object.Value7 < 304
+			DrawSpriteScreenXY(3, Object.XPos, Object.Value7)
+			Object.Value7 += 32
+		loop
+		Object.Value7 = 0
 
 		// Black Bar position
 		TempValue0  = Object.XPos
@@ -668,14 +679,14 @@ sub ObjectDraw
 		break
 
 	case PAUSEMENU_CONFIRMED
-		DrawSpriteScreenXY(3, Object.XPos, 0)
-		DrawSpriteScreenXY(3, Object.XPos, 32)
-		DrawSpriteScreenXY(3, Object.XPos, 64)
-		DrawSpriteScreenXY(3, Object.XPos, 96)
-		DrawSpriteScreenXY(3, Object.XPos, 128)
-		DrawSpriteScreenXY(3, Object.XPos, 160)
-		DrawSpriteScreenXY(3, Object.XPos, 192)
-		DrawSpriteScreenXY(3, Object.XPos, 224)
+		// TimeFlash #52: tile the menu edge over the whole screen height (a zoomed screen is taller than 240 lines and the engine
+		// centres this menu's layout; at the default size the rows outside 0-239 are clipped)
+		Object.Value7 = -64
+		while Object.Value7 < 304
+			DrawSpriteScreenXY(3, Object.XPos, Object.Value7)
+			Object.Value7 += 32
+		loop
+		Object.Value7 = 0
 
 		// Black Bar position
 		TempValue0  = Object.XPos
@@ -759,14 +770,14 @@ sub ObjectDraw
 			DrawRect(0, 0, Screen.XSize, 240, 255, 255, 255, Object.Alpha)
 		end if
 
-		DrawSpriteScreenXY(3, Object.XPos, 0)
-		DrawSpriteScreenXY(3, Object.XPos, 32)
-		DrawSpriteScreenXY(3, Object.XPos, 64)
-		DrawSpriteScreenXY(3, Object.XPos, 96)
-		DrawSpriteScreenXY(3, Object.XPos, 128)
-		DrawSpriteScreenXY(3, Object.XPos, 160)
-		DrawSpriteScreenXY(3, Object.XPos, 192)
-		DrawSpriteScreenXY(3, Object.XPos, 224)
+		// TimeFlash #52: tile the menu edge over the whole screen height (a zoomed screen is taller than 240 lines and the engine
+		// centres this menu's layout; at the default size the rows outside 0-239 are clipped)
+		Object.Value7 = -64
+		while Object.Value7 < 304
+			DrawSpriteScreenXY(3, Object.XPos, Object.Value7)
+			Object.Value7 += 32
+		loop
+		Object.Value7 = 0
 
 		// Black Bar position
 		TempValue0  = Object.XPos
@@ -807,14 +818,14 @@ sub ObjectDraw
 		TempValue0  = Screen.XSize
 		TempValue0 -= 96
 		DrawRect(TempValue0, 0, 96, 240, 0, 0, 0, 255)
-		DrawSpriteScreenXY(3, Object.XPos, 0)
-		DrawSpriteScreenXY(3, Object.XPos, 32)
-		DrawSpriteScreenXY(3, Object.XPos, 64)
-		DrawSpriteScreenXY(3, Object.XPos, 96)
-		DrawSpriteScreenXY(3, Object.XPos, 128)
-		DrawSpriteScreenXY(3, Object.XPos, 160)
-		DrawSpriteScreenXY(3, Object.XPos, 192)
-		DrawSpriteScreenXY(3, Object.XPos, 224)
+		// TimeFlash #52: tile the menu edge over the whole screen height (a zoomed screen is taller than 240 lines and the engine
+		// centres this menu's layout; at the default size the rows outside 0-239 are clipped)
+		Object.Value7 = -64
+		while Object.Value7 < 304
+			DrawSpriteScreenXY(3, Object.XPos, Object.Value7)
+			Object.Value7 += 32
+		loop
+		Object.Value7 = 0
 
 		// Black Bar position
 		TempValue0  = Object.XPos

@@ -334,13 +334,14 @@ struct MapGuard {
     Player players[PLAYER_COUNT];
     ushort pal[PALETTE_COUNT][PALETTE_SIZE];
     PaletteEntry pal32[PALETTE_COUNT][PALETTE_SIZE];
-    byte line[SCREEN_YSIZE];
+    byte line[SCREEN_YSIZE_MAX];
     std::vector<DrawListEntry> drawLists;
     ushort *activePal;
     PaletteEntry *activePal32;
     ushort *frameBuffer;
     int xScroll, yScroll, objLoop, actPlayer, curType, jsp, fsp, waterPos, lastX, lastY;
     int scrX, scrCenter, scrollL, scrollR, borderX2, lineSize, lineM1, lineD, fbSize, fbM1;
+    int scrY, borderY2; // #52: the map draws at the default height whatever the zoom
     LineScroll h, v;
     std::vector<byte> layerHdr;
     TFDrawSet *draw;
@@ -374,6 +375,8 @@ static void GuardSave(MapGuard &g)
     g.scrollL     = SCREEN_SCROLL_LEFT;
     g.scrollR     = SCREEN_SCROLL_RIGHT;
     g.borderX2    = OBJECT_BORDER_X2;
+    g.scrY        = SCREEN_YSIZE;
+    g.borderY2    = OBJECT_BORDER_Y2;
     g.lineSize    = GFX_LINESIZE;
     g.lineM1      = GFX_LINESIZE_MINUSONE;
     g.lineD       = GFX_LINESIZE_DOUBLE;
@@ -415,6 +418,8 @@ static void GuardRestore(MapGuard &g)
     SCREEN_SCROLL_LEFT     = g.scrollL;
     SCREEN_SCROLL_RIGHT    = g.scrollR;
     OBJECT_BORDER_X2       = g.borderX2;
+    SCREEN_YSIZE           = g.scrY;
+    OBJECT_BORDER_Y2       = g.borderY2;
     GFX_LINESIZE           = g.lineSize;
     GFX_LINESIZE_MINUSONE  = g.lineM1;
     GFX_LINESIZE_DOUBLE    = g.lineD;
@@ -531,7 +536,7 @@ static void UninstallPeriod(MapInstall &in)
 // ---------------------------------------------------------------------------------------------------------------- object stamps
 
 #define CAP_W (512)
-#define CAP_H (SCREEN_YSIZE)
+#define CAP_H (SCREEN_YSIZE_BASE) // #52: also while the game is zoomed
 static ushort *capFB[2] = { NULL, NULL };
 
 static void ScreenSize(int w)
@@ -541,6 +546,8 @@ static void ScreenSize(int w)
     SCREEN_SCROLL_LEFT    = SCREEN_CENTERX - 8;
     SCREEN_SCROLL_RIGHT   = SCREEN_CENTERX + 8;
     OBJECT_BORDER_X2      = w + 0x80;
+    SCREEN_YSIZE          = CAP_H;
+    OBJECT_BORDER_Y2      = CAP_H + 0x100;
     GFX_LINESIZE          = w;
     GFX_LINESIZE_MINUSONE = w - 1;
     GFX_LINESIZE_DOUBLE   = 2 * w;
@@ -1140,8 +1147,8 @@ TFMAP_API void tf_map_backdrop(int camX, int camY, int w, int h, uint32 *out)
 {
     if (w > CAP_W)
         w = CAP_W;
-    if (h > SCREEN_YSIZE)
-        h = SCREEN_YSIZE;
+    if (h > CAP_H)
+        h = CAP_H;
     memset(out, 0, sizeof(uint32) * w * h);
     if (mp.pos < 0 || renderType != RENDER_SW)
         return;

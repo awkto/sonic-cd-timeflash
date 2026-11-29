@@ -1,5 +1,5 @@
 {
-  "_doc": "On-screen controls of the TimeFlash Android app (issue #24). portrait = the panel under the 4:3 game, landscape = a full-screen overlay. x is a fraction of the panel width, y of the panel height; sizes (r, spread, w, h) are fractions of min(panel width, panel height). 'actions' maps each face button to what it does: jump | travel | past | future | start | none (travel = TimeFlash time travel, KeyTravel; past / future = the selector, KeyPast / KeyFuture). In the menus 'travel' is also button B (back). 'ff' = the fast-forward button (#33, held = fast-forward, top right). Edit here, rebuild.",
+  "_doc": "On-screen controls of the TimeFlash Android app (issue #24). portrait = the panel under the 4:3 game, landscape = a full-screen overlay. x is a fraction of the panel width, y of the panel height; sizes (r, spread, w, h) are fractions of min(panel width, panel height). 'actions' maps each face button to what it does: jump | travel | past | future | start | none (travel = TimeFlash time travel, KeyTravel; past / future = the selector, KeyPast / KeyFuture). In the menus 'travel' is also button B (back). 'ff' = the fast-forward button (#33, held = fast-forward, top right). 'zoom' = the zoom out button (#52, a tap cycles Default / Zoom 1 / Zoom 2, next to the map button). Edit here, rebuild.",
   "version": 3,
   "actions": { "A": "jump", "B": "future", "X": "past", "Y": "present" },
   "labels": { "jump": "JUMP", "past": "PAST", "present": "PRESENT", "future": "FUTURE", "start": "START", "none": "" },
@@ -9,6 +9,7 @@
     "start": { "x": 0.5, "y": 0.1, "w": 0.2, "h": 0.06 },
     "settings": { "x": 0.08, "y": 0.1, "r": 0.05 },
     "map": { "x": 0.2, "y": 0.1, "r": 0.05 },
+    "zoom": { "x": 0.32, "y": 0.1, "r": 0.05 },
     "ff": { "x": 0.92, "y": 0.1, "r": 0.05 },
     "opacity": 1.0
   },
@@ -18,6 +19,7 @@
     "start": { "x": 0.5, "y": 0.93, "w": 0.14, "h": 0.06 },
     "settings": { "x": 0.04, "y": 0.09, "r": 0.045 },
     "map": { "x": 0.11, "y": 0.09, "r": 0.045 },
+    "zoom": { "x": 0.18, "y": 0.09, "r": 0.045 },
     "ff": { "x": 0.96, "y": 0.09, "r": 0.045 }
   }
 }

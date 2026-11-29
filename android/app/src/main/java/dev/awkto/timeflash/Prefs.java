@@ -131,6 +131,15 @@ public final class Prefs {
         } catch (Exception ignored) {}
         return 4;
     }
+    /** #52 zoom out in zones: 0 default view, 1 = 1.25x more of the level, 2 = 1.5x */
+    public static final String[] ZOOM_TITLES = { "Default", "Zoom 1", "Zoom 2" };
+    public static int zoom(Context c) {
+        try {
+            int v = Integer.parseInt(get(c, "zoom", "0"));
+            if (v >= 0 && v < ZOOM_TITLES.length) return v;
+        } catch (Exception ignored) {}
+        return 0;
+    }
     /** #32: Start (#48) skips the sign post, capsule and results at the end of an act (default on) */
     public static boolean skipActEnd(Context c) { return !"false".equals(get(c, "skipActEnd", "true")); }
     /** immersive full screen (system bars hidden), default on */

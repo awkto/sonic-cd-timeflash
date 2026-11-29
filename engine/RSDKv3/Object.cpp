@@ -9,7 +9,7 @@ char typeNames[OBJECT_COUNT][0x40];
 int OBJECT_BORDER_X1       = 0x80;
 int OBJECT_BORDER_X2       = 0;
 const int OBJECT_BORDER_Y1 = 0x100;
-const int OBJECT_BORDER_Y2 = SCREEN_YSIZE + 0x100;
+int OBJECT_BORDER_Y2       = SCREEN_YSIZE_BASE + 0x100; // #52: follows the screen height (zoom)
 
 void SetObjectTypeName(const char *objectName, int objectID)
 {

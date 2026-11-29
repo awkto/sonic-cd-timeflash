@@ -25,6 +25,7 @@ static std::atomic<int> tfReqSoundtrack(-1);
 static std::atomic<int> tfReqSpindash(-1);
 static std::atomic<int> tfReqFullscreen(-1);
 static std::atomic<int> tfReqCamera(-1);
+static std::atomic<int> tfReqZoom(-1); // #52
 static int tfTouchStep = 0; // what this engine step sees
 
 void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0); }
@@ -120,6 +121,9 @@ void TF_AndroidPoll()
     int cam = tfReqCamera.exchange(-1);
     if (cam >= 0 && cam < TF_CAM_COUNT && cam != tfCameraStyle)
         TF_SetCameraStyle(cam, true);
+    int zoom = tfReqZoom.exchange(-1);
+    if (zoom >= 0 && zoom < TF_ZOOM_COUNT && zoom != tfZoomLevel)
+        TF_SetZoom(zoom, true); // #52: applied by TF_ZoomStep (at once in a running zone)
 #if RETRO_USING_SDL2
     int fs = tfReqFullscreen.exchange(-1);
     if (fs >= 0 && Engine.window) {
@@ -155,6 +159,8 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSpindash(J
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetFullscreen(JNIEnv *, jclass, jint fs) { tfReqFullscreen.store(fs); }
 // #42: 0 classic, 1 mania
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetCameraStyle(JNIEnv *, jclass, jint cam) { tfReqCamera.store(cam); }
+// #52: 0 default view, 1 zoom 1 (1.25x), 2 zoom 2 (1.5x)
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetZoom(JNIEnv *, jclass, jint level) { tfReqZoom.store(level); }
 }
 #endif
 

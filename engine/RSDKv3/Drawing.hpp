@@ -167,6 +167,8 @@ void SetScreenDimensions(int width, int height, int winWidth, int winHeight);
 #if !RETRO_USE_ORIGINAL_CODE
 #define TF_SCREEN_XSIZE_MAX (640)
 bool TF_ResizeScreen(int width); // #34: live screen width change (software renderer)
+#define TF_ZOOM_XSIZE_MAX (1024)
+bool TF_ScreenSetSize(int w, int h); // #52 zoom: new game size in the same window (software renderer)
 #endif
 void ScaleViewport(int width, int height);
 void CalcPerspective(float fov, float aspectRatio, float nearPlane, float farPlane);
