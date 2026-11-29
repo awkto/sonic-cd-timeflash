@@ -1,9 +1,8 @@
 #!/bin/bash
 # Build the Android APK of TimeFlash (issue #24): SDL2 + RSDKv3 (software renderer) + the TimeFlash mod, no game data.
-# Meant for a build droplet (fresh Ubuntu 24.04 is fine), not the user's main machine:
+# Meant for a dedicated build host or VM (fresh Ubuntu 24.04 is fine); --setup installs system packages:
 #   tools/build-android.sh --setup          # once: JDK 17, Android cmdline-tools, SDK 34, build-tools, NDK 26.3, cmake
-#   TF_KEYSTORE=~/timeflash-release.jks TF_KEYSTORE_PASS=... tools/build-android.sh
-#   (on pro: TF_KEYSTORE_PASS="$(bao kv get -field=store_password kv/sonic-cd-timeflash-android)")
+#   TF_KEYSTORE=~/my-release.jks TF_KEYSTORE_PASS=... TF_KEY_ALIAS=... tools/build-android.sh
 #
 # Output: dist/timeflash-android-<version>.apk (arm64-v8a + x86_64, signed with the release key when TF_KEYSTORE is set,
 # otherwise with the debug key). Env: ANDROID_HOME (default /opt/android-sdk), ABIS (default "arm64-v8a;x86_64"),
@@ -96,19 +95,16 @@ sed -e 's/^DevMenu=.*/DevMenu=false/' \
 sed -i '1i ; Sonic CD TimeFlash for Android: written by the app at every start (GameMode, TransitionStyle, StartStage and ScreenWidth\n; come from the front screen / settings page). VSync is off on purpose: the engine paces itself to 60 Hz (90/120 Hz phones).' "$STAGE/settings.ini"
 # level map (#26): object group names (names only, no art), read by MapOverlayView
 cp "$ROOT/web/object-groups.json" "$APP/src/main/assets/object-groups.json"
+# license texts of the engine and the bundled libraries, shipped in the APK assets
+cp "$ROOT/THIRD-PARTY-NOTICES.txt" "$APP/src/main/assets/THIRD-PARTY-NOTICES.txt"
+cp "$ROOT/engine/LICENSE.md" "$APP/src/main/assets/LICENSE-RSDKv3.md"
 if find "$STAGE" -iname '*.rsdk' -o -iname '*.ogg' -o -iname '*.ogv' -o -iname '*.bin' | grep -q .; then
   echo "ERROR: game data in the APK assets" >&2; exit 1
 fi
 
-# Signing: TF_KEYSTORE + TF_KEYSTORE_PASS, or fetched from OpenBao when the bao CLI is logged in (pro)
-CLEAN_KS=""
-if [ -z "${TF_KEYSTORE:-}" ] && command -v bao >/dev/null && bao kv get -field=key_alias kv/sonic-cd-timeflash-android >/dev/null 2>&1; then
-  TF_KEYSTORE=$(mktemp --suffix=.jks); CLEAN_KS=$TF_KEYSTORE
-  bao kv get -field=keystore_b64 kv/sonic-cd-timeflash-android | base64 -d > "$TF_KEYSTORE"
-  TF_KEYSTORE_PASS=$(bao kv get -field=store_password kv/sonic-cd-timeflash-android)
-  export TF_KEYSTORE TF_KEYSTORE_PASS
-fi
-trap '[ -n "$CLEAN_KS" ] && rm -f "$CLEAN_KS"' EXIT
+# Signing: TF_KEYSTORE + TF_KEYSTORE_PASS (+ TF_KEY_ALIAS, TF_KEY_PASS), read by android/app/build.gradle.
+# Without TF_KEYSTORE the APK is signed with the debug key.
+[ -n "${TF_KEYSTORE:-}" ] || echo "note: TF_KEYSTORE not set, signing with the debug key"
 
 echo "sdk.dir=$ANDROID_HOME" > "$ROOT/android/local.properties"
 cd "$ROOT/android"

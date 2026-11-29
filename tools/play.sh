@@ -1,5 +1,5 @@
 #!/bin/bash
-# Deterministic, frame-exact headless test run (see README "Test harness").
+# Deterministic, frame-exact headless test run (see docs/testing.md).
 # usage: tools/play.sh <outdir> <exit-frame> [input-file] [shot-frames,comma,separated]
 # Env:  STAGE_LIST / STAGE_POS  stage to boot (default 1/0 = R11A)
 #       PACE=turbo|<fps>        turbo (default, unthrottled) or fixed fps pacing (e.g. PACE=60)

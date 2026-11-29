@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verify a native package on the droplet: extract it, drop in game/Data.rsdk (test only), boot R11A under Xvfb, scripted
+# Verify a native package on a build host: extract it, drop in game/Data.rsdk (test only), boot R11A under Xvfb, scripted
 # input (hold right, then F2/F3/F4/F1 swaps), screenshots -> shots/native/<mode>/
 # usage: tools/native/verify.sh linux|container|wine      (container = clean ubuntu:22.04 with only basic X libs)
 set -uo pipefail

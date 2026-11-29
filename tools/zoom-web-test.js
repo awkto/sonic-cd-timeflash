@@ -1,4 +1,4 @@
-// Headless-browser check of the zoom out (#52) on the web build (run on the build droplet, dist/web-bundled served locally).
+// Headless-browser check of the zoom out (#52) on the web build (dist/web-bundled served locally).
 // usage: node tools/zoom-web-test.js <url> <outdir>     env: CHROME, PUPPETEER (as tools/wasm-test.js)
 // Zoom setting (?zoom=, Display > Zoom, written into settings.ini at Play), the toolbar Zoom button, the V key in the game (the
 // page follows), the canvas size stays the same while the game size changes, console errors.

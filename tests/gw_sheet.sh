@@ -1,5 +1,5 @@
 #!/bin/bash
-# Contact sheets + GIFs of gameplay warps (issue #5) in shots/issue5/ (needs python3-pil on the droplet).
+# Contact sheets + GIFs of gameplay warps (issue #5) in shots/issue5/ (needs python3-pil on the build host).
 # usage: tools/remote.sh 'tests/gw_sheet.sh [styles]'
 set -u
 cd "$(dirname "$0")/.."

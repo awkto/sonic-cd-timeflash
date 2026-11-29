@@ -1,4 +1,4 @@
-// Headless-Chrome check of the in-engine front end on the web build (#36), run on the build droplet.
+// Headless-Chrome check of the in-engine front end on the web build (#36).
 // usage: node tools/fe-web-test.js <bundled-url> <outdir>
 // Checks: Start at defaults to the title, Play boots into the TimeFlash title (no Sega logo / original title), the canvas backing store
 // follows the screen while the menus are up (sharp UI) and goes back to normal in the game, keyboard New game > slot 1 > Rings starts

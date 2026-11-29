@@ -1,3 +1,5 @@
+> This is the upstream README of the [RSDKv3 decompilation](https://github.com/RSDKModding/RSDKv3-Decompilation), kept as it was. For TimeFlash see [../README.md](../README.md).
+
 ![](header.png?raw=true)
 
 A complete decompilation of Retro Engine v3.

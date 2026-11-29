@@ -1,4 +1,4 @@
-// Headless-browser check of the web build (run on the build droplet).
+// Headless-browser check of the web build.
 // usage: node tools/wasm-test.js <url> <outdir> [mode]
 //   mode "bundled" (default): load, Play, run right, F2/F1/3/4 swaps with screenshots
 //   mode "trans": the transition button / 9 / Shift+9, 1-4 time travel with the current transition, instant = hard cut (#14, #19)

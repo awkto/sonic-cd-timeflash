@@ -12,3 +12,4 @@ engine/build-wasm/
 builds/
 engine/build-win/
 engine/dependencies/android/
+results/
