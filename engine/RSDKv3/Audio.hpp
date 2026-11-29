@@ -193,6 +193,8 @@ void TF_MusicSwapCommit();      // after a swap succeeded: runs the PlayMusic th
 void TF_MusicStageLoad();       // a normal (non-swap) stage load: forget swap state
 void TF_MusicService();         // once per frame on the main thread: frees a finished crossfade stream, closes the dump
 void TF_AudioDumpClose();
+extern bool tfWarpSoundCfg;     // settings.ini [TimeFlash] WarpStripSound (#47), env RSDK_WARPSTRIP_SOUND
+bool TF_WarpSoundPlay(int ms, int fadeMs); // warpstrip: a slice of the vanilla time-warp sound on its own voice (false = off / not found)
 void TF_AudioWatch();           // once per frame on the main thread: logs a leaked audio lock or a stalled audio callback (#29)
 #endif
 

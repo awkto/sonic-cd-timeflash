@@ -488,6 +488,8 @@ void InitUserdata()
         ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind/sweep/warpstrip direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
         ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
         ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
+        ini.SetComment("TimeFlash", "TFWarpSoundComment", "warpstrip transition: play a short fading slice of the original time-warp sound (from your Data.rsdk)");
+        ini.SetBool("TimeFlash", "WarpStripSound", tfWarpSoundCfg);
         ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
         ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
         ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);
@@ -524,6 +526,8 @@ void InitUserdata()
             StrCopy(tfTransRipDirCfg, "motion");
         if (!ini.GetBool("TimeFlash", "TransitionLive", &tfTransLiveCfg))
             tfTransLiveCfg = true;
+        if (!ini.GetBool("TimeFlash", "WarpStripSound", &tfWarpSoundCfg))
+            tfWarpSoundCfg = true; // #47
         if (!ini.GetString("TimeFlash", "MusicSync", tfMusicSyncCfg))
             StrCopy(tfMusicSyncCfg, "crossfade");
         if (!ini.GetInteger("TimeFlash", "MusicFadeMs", &tfMusicFadeMsCfg))
@@ -1047,6 +1051,8 @@ void WriteSettings()
     ini.SetComment("TimeFlash", "TFRipDirComment", "Rip/wind/sweep/warpstrip direction (TransitionRipDir): motion = against Sonic's travel, so running left sweeps left to right (the new period comes from in front of him) | reverse = with his travel | ltr | rtl = fixed on-screen direction");
     ini.SetString("TimeFlash", "TransitionRipDir", tfTransRipDirCfg);
     ini.SetBool("TimeFlash", "TransitionLive", tfTransLiveCfg);
+    ini.SetComment("TimeFlash", "TFWarpSoundComment", "warpstrip transition: play a short fading slice of the original time-warp sound (from your Data.rsdk)");
+    ini.SetBool("TimeFlash", "WarpStripSound", tfWarpSoundCfg);
     ini.SetComment("TimeFlash", "TFMusicComment", "Music on a swap: seek = new period's track at the old track's position | crossfade = same, with a MusicFadeMs fade | restart = vanilla");
     ini.SetString("TimeFlash", "MusicSync", tfMusicSyncCfg);
     ini.SetInteger("TimeFlash", "MusicFadeMs", tfMusicFadeMsCfg);

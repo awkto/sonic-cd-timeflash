@@ -426,13 +426,20 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
 - **Frozen mode**: the last pre-HUD frame of the old period is shifted by the camera movement and composited before the HUD.
 - Masks are anchored to the world (they move with the terrain). "Near Sonic" = distance to the segment from where he swapped to where he is now.
   - `tiles`: 16x16 world tiles flip in a hashed order biased towards Sonic, each flashes when it flips.
-  - `anchored` (#43): the `tiles` flip fixed to the map. The pattern's origin is Sonic's world position at the swap (it does not follow him), and
-    only the world area that was on screen at the swap takes part: what the camera reveals after the swap is the new period at once, so while he
-    runs the flipping region scrolls off with the level and is left behind. Standing still it looks the same as `tiles` (the only difference:
-    `tiles` follows the swap->Sonic segment, so the 1-2 px ground snap on arrival moves a few flips by a frame; the test allows 5% of the pixels,
-    measured 3.5%, while running fast the two differ on up to 20-57% of the pixels). The grid is the 16 px map tile grid (`16*tx - xScrollOffset` on screen, so the camera's sub-tile offset is included). Why "new at
-    once" for the revealed area: the old period never had a picture there in frozen mode (the frozen frame is exactly the swap-time screen), so live
-    and frozen look the same, and the new area in front of a running Sonic is where he is going.
+  - `anchored` (#43, redesigned in #46): the tile flip starts at the screen edge Sonic is moving towards (his X velocity, or his facing
+    when he is almost still) and the flip front stays put in the world, so he leaves it behind: terrain scrolling in from the leading
+    edge is already the new period, the old period stays on the trailing side and drifts off the screen as he runs. The boundary is
+    always a ragged band (48 px, plus a slow wave down the rows) of 16x16 map tiles flipping one by one with the `tiles` flash, never a
+    line. The length depends on how far he runs: running fast (R12A) the old area is gone in about 1 s; standing still the band first
+    pushes about 30% into the screen (half the transition length) and then creeps on slowly, accelerating, so both periods share the
+    screen for a few seconds (new in front of him, old behind) and the old side has slid out after about 4.5 s. Safety cap: 4 / 5 / 6 s
+    at normal / slow / slower (`180 + 1.5 x` the transition length, in frames); in the last 0.5 s before it, every old tile still on
+    screen flips out in a hashed order. The transition ends as soon as no old tile (and no flash) is left on screen.
+    Turning round: the old area is only the world strip that was on screen at the swap (between a rear edge just behind the swap screen
+    and the front). Terrain behind that edge was never shown as the old period, so it scrolls in as the new period, through a band
+    of flipping tiles that creeps forward while it is on screen. The old period keeps rendering live for any camera position (dual
+    render, vertical scrolling included). In frozen mode the old picture is the swap-time screen, so terrain that scrolls into the old
+    area from above, below or behind has no old picture and shows the new period.
   - `dither`: 2x2-pixel Bayer dissolve with a soft front spreading from Sonic.
   - `radial`: a circle grows from Sonic with a bright, sparkling rim.
   - `blinds`: 16 px slats open from the middle, near Sonic first.
@@ -457,6 +464,13 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
     the first warpstrip transition (decoded into a private buffer, about 64 KB; nothing is extracted or shipped). If it is missing or does not
     look like the time-warp sheet, the transition falls back to `rip` with a log line (`RSDK_TRANS_WARPSHEET` points it elsewhere, for the test).
     The band is drawn just before the HUD, so it passes over sprites too (Sonic goes "through" the warp for a few frames); the HUD stays on top.
+    **Sound** (#47, `[TimeFlash] WarpStripSound=true`, env `RSDK_WARPSTRIP_SOUND=0|1`): the transition plays the start of the vanilla
+    time-warp sound effect (the global SFX the Time Warp object plays, `PlaySfx(SFX_G_TIMEWARP)`, already loaded from the player's
+    Data.rsdk with the other global sounds): as long as the strip takes, 0.5-1 s, the last 60% fading to silence, at 85% of the SFX
+    volume. It is mixed on its own voice (none of the game's four SFX channels, no music change: the stage track keeps playing and the
+    swap's music sync works as usual), under the scoped audio lock (#29). No time-warp sound in the data = silent, logged once.
+    Logs `TF: warpstrip sound: ...` and `TF: warpstrip sound finished after N ms, music playing`. `RSDK_SFX_MUTE=2` mutes the game's
+    sound effects but keeps the slice (test aid). Test: `tests/issue47_sound.sh`.
   - **Direction of `rip`, `wind`, `sweep` and `warpstrip`** (`TransitionRipDir`, env `RSDK_TRANS_RIPDIR`): the way the tear/gust travels on screen.
     `motion` (default) = **against Sonic's travel** (his X velocity, or his facing when he is almost still): running left sweeps
     left to right, running right sweeps right to left, so the new period comes from in front of him. `reverse` = with his travel
@@ -468,10 +482,12 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   (median 5.37 ms vs 5.52-5.56 ms on main for the R11A swap test).
 - SW renderer only (the web build uses it); under the HW renderer or in HQ 3D modes the swap is instant.
 - Tests: `tests/r11a_trans.input`, `tests/r12a_trans.input`, `tests/trans_sheets.sh [styles] [live]` (contact sheet + GIF per style in `shots/issue14/`, via `tools/trans_sheet.py`).
-  `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's; #43-#45: anchored
-  standing still ~ tiles, anchored and warpstrip in frozen mode, the warpstrip -> rip fallback, warpstrip directions, and the random pool over six
+  `tests/check_trans_determinism.sh` (every style twice: identical traces and screenshots, and the trace equals an instant swap's; #46: anchored
+  running fast / standing still / turning round end when the old area is left behind (and before the cap), anchored and warpstrip in frozen mode, the warpstrip -> rip fallback, warpstrip directions, and the random pool over six
   travels (`tests/pool_swaps.input`): the same picks / trace / pictures twice, trace == instant swaps, no repeats, another seed = other picks).
   `tests/issue43_media.sh` makes the #43-#45 GIFs, MP4s and contact sheets (anchored still / running, warpstrip both ways, a pool sequence).
+  `tests/issue46_media.sh` does the same for the #46 anchored redesign (running fast, standing still, still then running back, turning round,
+  running left, frozen).
   `tests/check_modes.sh` also checks both new styles at every speed, a comma list in settings.ini, the Android / web pool path (`tfset tpool <bits>`)
   and the cycle order with Random (`tfset tcycle 1|-1`).
   `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (1-4, 9 + toast and button, quick start dropdown).

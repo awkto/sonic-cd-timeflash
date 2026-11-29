@@ -40,32 +40,23 @@ for st in rip wind sweep warpstrip; do
     grep -q "transition start.*$st=$2" shots/tdet_${st}12_o/run.log && echo "$st RipDir=$1 running $3: $2" || { echo "$st RipDir=$1 running $3: wrong direction"; fail=1; }
   done
 done
-# #43 anchored: standing still it looks like tiles; running, the revealed area is new at once
-ST=$(seq -s, 1132 8 1204)
-for st in tiles anchored; do
-  for try in 1 2; do # retry once when the harness's Xvfb did not start (no screenshots)
-    RSDK_TRANS_STYLE=$st tp shots/tdet_still_$st 1210 tests/r11a_trans_still.input $ST >/dev/null || exit 1
-    [ "$(ls shots/tdet_still_$st/frame*.png 2>/dev/null | wc -l)" -gt 1 ] && break
-  done
-done
-# (Sonic and the camera snap 2 px up on arrival there, which gives tiles a 2 px swap->Sonic segment: a few tiles flip a frame
-# apart, so "the same" = at most 5% of the pixels differ in any frame. Running, anchored leaves the area revealed after the swap
-# to the new period, so there it differs on a large part of the screen.)
-pdiff() { python3 -c "
-import sys, glob, os
-from PIL import Image, ImageChops
-m = 0
-for f in sorted(glob.glob(sys.argv[1] + '/frame*.png')):
-    a = Image.open(f).convert('RGB'); b = Image.open(os.path.join(sys.argv[2], os.path.basename(f))).convert('RGB')
-    d = ImageChops.difference(a, b).convert('L')
-    m = max(m, sum(1 for p in d.getdata() if p) * 100.0 / (a.width * a.height))
-print('%.1f' % m)" "$1" "$2"; }
-ds=$(pdiff shots/tdet_still_tiles shots/tdet_still_anchored); dr=$(pdiff shots/tdet_tiles_a shots/tdet_anchored_a)
-awk -v d=$ds 'BEGIN { exit !(d <= 5) }' && echo "anchored standing still ~ tiles (at most $ds% of the pixels differ)" || { echo "anchored standing still differs from tiles ($ds%)"; fail=1; }
-awk -v d=$dr 'BEGIN { exit !(d >= 10) }' && echo "anchored running differs from tiles (up to $dr% of the pixels)" || { echo "anchored running too close to tiles ($dr%)"; fail=1; }
+# #46 anchored: the flip front stays in the world. Running fast (R12A) it is left behind quickly; standing still both periods share
+# the screen for seconds (old on the trailing side, new on the leading side) and it ends before the safety cap; turning round works
+RSDK_TRANS_STYLE=anchored tp shots/tdet_anch_still 1450 tests/r11a_trans_still.input >/dev/null || exit 1
+STAGE_POS=4 RSDK_TRANS_STYLE=anchored tp shots/tdet_anch_run 700 tests/r12a_trans.input >/dev/null || exit 1
+RSDK_TRANS_STYLE=anchored tp shots/tdet_anch_turn 1200 tests/r11a_anch_turn.input >/dev/null || exit 1
+af() { grep -o "transition end style=anchored live frames=[0-9]* ([a-z ]*, cap [0-9]*)" $1/run.log | grep -o "frames=[0-9]*" | cut -d= -f2; }
+fr=$(af shots/tdet_anch_run); fs=$(af shots/tdet_anch_still); ft=$(af shots/tdet_anch_turn)
+echo "anchored frames: running R12A ${fr:-?}, standing still ${fs:-?}, turn round ${ft:-?} (cap 300)"
+[ -n "$fr" ] && [ "$fr" -lt 100 ] && echo "anchored running fast: left behind in $fr frames" || { echo "anchored running: ${fr:-no end}"; fail=1; }
+[ -n "$fs" ] && [ "$fs" -ge 180 ] && [ "$fs" -le 300 ] && echo "anchored standing still: $fs frames (both periods on screen, then cleared before the cap)" || { echo "anchored still: ${fs:-no end}"; fail=1; }
+[ -n "$ft" ] && [ "$ft" -le 300 ] && echo "anchored turn round: ended in $ft frames" || { echo "anchored turn: ${ft:-no end}"; fail=1; }
+diff -q shots/tdet_anch_run/trace.txt <(STAGE_POS=4 RSDK_TRANS_STYLE=instant tp shots/tdet_anch_inst 700 tests/r12a_trans.input >/dev/null; cat shots/tdet_anch_inst/trace.txt) >/dev/null \
+  && echo "anchored trace == instant swap trace (R12A)" || { echo "anchored trace differs from instant"; fail=1; }
 # frozen mode and the instant fallback (#45: no time-warp art -> rip, with a log line)
 for st in anchored warpstrip; do
-  RSDK_TRANS_STYLE=$st RSDK_TRANS_LIVE=0 tp shots/tdet_${st}_frozen 960 tests/r11a_trans.input >/dev/null || exit 1
+  ex=960; [ $st = anchored ] && ex=1170 # #46: anchored can take up to its 300-frame cap
+  RSDK_TRANS_STYLE=$st RSDK_TRANS_LIVE=0 tp shots/tdet_${st}_frozen $ex tests/r11a_trans.input >/dev/null || exit 1
   grep -q "transition end style=$st frozen" shots/tdet_${st}_frozen/run.log && echo "$st frozen: played to the end" || { echo "$st frozen: no transition end"; fail=1; }
   cmp -s <(head -n 921 shots/tdet_${st}_frozen/trace.txt) shots/tdet_instant/trace.txt || { echo "$st frozen: trace differs from instant"; fail=1; }
 done
