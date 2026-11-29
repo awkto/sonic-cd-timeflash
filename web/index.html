@@ -369,7 +369,7 @@
           <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>Run</dd>
           <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>Look up / duck</dd>
           <dt><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></dt><dd>Jump</dd>
-          <dt><kbd>Enter</kbd></dt><dd>Start / pause. At the end of an act it skips the tally</dd>
+          <dt><kbd>Enter</kbd></dt><dd>Start / pause. At the end of an act it skips the sign post, capsule and tally (Skip act end)</dd>
           <dt><kbd>Tab</kbd> hold</dt><dd>Fast-forward (speed in Settings; gamepad: right trigger)</dd>
           <dt><small>Moves</small></dt><dd>Hold &darr; + jump: Spin Dash &middot; hold &uarr; + jump: Super Peel Out</dd>
           <dt><small>Gamepad</small></dt><dd>If the browser sees it: A jump, X / Y / B = Past / Present / Future</dd>
@@ -420,7 +420,7 @@
           </select></div>
         <label class="row" style="display:block" id="startrow2" hidden><div class="name">Start at</div><div id="startat-slot"></div>
           <p class="hint">Skips the title, menu and character select (Sonic, 3 lives, nothing saved). Used at Play and by Restart.</p></label>
-        <div class="row"><label class="switch"><span class="txt"><b>Skip act end</b><small>Jump or Enter at the sign post, capsule or results: bonuses added, next act at once</small></span>
+        <div class="row"><label class="switch"><span class="txt"><b>Skip act end</b><small>Enter (Start) at the sign post, capsule or results: bonuses added, next act at once</small></span>
           <input type="checkbox" id="skipend" checked><span class="track"></span></label></div>
         <div class="row"><label class="switch"><span class="txt"><b>Debug keys 1&ndash;4</b><small>Jump to Present / Past / Good Future / Bad Future at any time, in any mode</small></span>
           <input type="checkbox" id="debugkeys"><span class="track"></span></label></div>
@@ -437,6 +437,8 @@
             <option value="slow" data-hint="1.3 s (default) &middot; the picture only" selected>Slow</option>
             <option value="slower" data-hint="2 s &middot; the picture only, the level switches at once">Slower</option>
           </select></div>
+        <div class="row"><label class="switch"><span class="txt"><b>Warp strip sound</b><small>Warp strip transition: a short fading slice of the original time-warp sound <span id="wsnote"></span></small></span>
+          <input type="checkbox" id="warpsound" checked><span class="track"></span></label></div>
       </div></section>
 
     <section class="group" id="g-controls"><h3><svg class="i"><use href="#i-pad"/></svg>Controls &amp; camera</h3>
@@ -930,6 +932,10 @@
     var k = qs.get("skipend"); if (k === null) k = lsGet("tfSkipEnd");
     skBox.checked = k === null ? true : k === "1" || k === "true";
     ffSel.onchange = function () { lsSet("tfFFSpeed", ffSel.value); showFF(); if (window.__tfStarted) Module.tfFFSpeed = +ffSel.value; };
+    // #47: the warp strip transition plays a slice of the time-warp sound (settings.ini WarpStripSound; no live switch, used from the next Play)
+    var wsBox = $("warpsound"), w = qs.get("warpsound"); if (w === null) w = lsGet("tfWarpSound");
+    wsBox.checked = w === null ? true : w === "1" || w === "true";
+    wsBox.onchange = function () { lsSet("tfWarpSound", wsBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfToast("Warp strip sound: from the next Play"); };
     skBox.onchange = function () { lsSet("tfSkipEnd", skBox.checked ? "1" : "0"); if (window.__tfStarted) Module.tfSkip = skBox.checked ? 1 : 0; };
     segmented(ffSel);
     var btn = $("ffbtn");
@@ -1044,11 +1050,12 @@
                .replace(/^TransitionSpeed=.*$/m, "TransitionSpeed=" + tsSel.value).replace(/^CameraStyle=.*$/m, "CameraStyle=" + camSel.value)
                .replace(/^ScreenWidth=.*$/m, "ScreenWidth=" + curWidth);
       ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
+      ini = ini.replace(/^WarpStripSound=.*$/m, "WarpStripSound=" + ($("warpsound").checked ? "true" : "false")); // #47
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }
     started = true;
     closeSettings();
-    $("startat-slot").appendChild(startSel); $("startrow2").hidden = false; // Start at now belongs to Settings (used by Restart)
+    $("startat-slot").appendChild(startSel); $("startrow2").hidden = false; $("wsnote").textContent = "(from the next Play)"; // Start at now belongs to Settings (used by Restart)
     overlay.hidden = true; $("game").hidden = false; $("gearbtn").hidden = true;
     curWidth = wantWidth(); layout(); $("canvas").focus();
     if (qs.get("fps")) { $("fps").style.display = "block"; fpsLoop(); }

@@ -32,7 +32,9 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
 
 (async () => {
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME, headless: true,
+    // 'shell' (chrome-headless-shell): with the new headless mode the game never left the title card on the build droplet (2026-11-29,
+    // the old page and an older build alike), so the audio / stage start is not exercised there
+    executablePath: process.env.CHROME, headless: process.env.HEADLESS === 'new' ? true : 'shell',
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'],
   });
   const shot = async (page, n, full) => { await page.screenshot({ path: `${out}/${n}.png`, fullPage: !!full }); console.log('shot', n); };
@@ -82,6 +84,7 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     await page.click('#g-display .seg button[data-value="424"]');
     await page.click('#g-controls .seg button[data-value="mania"]');
     await page.click('#trpool input[value="anchored"]');
+    await page.click('#warpsound');
     check('settings before Play: aspect / camera / pool', await page.evaluate(() => localStorage.getItem('tfAspect') === '424' && localStorage.getItem('tfCamera') === 'mania' && /anchored/.test(localStorage.getItem('tfStyle'))),
       await page.evaluate(() => [localStorage.getItem('tfAspect'), localStorage.getItem('tfCamera'), localStorage.getItem('tfStyle')].join(' ')));
     await page.keyboard.press('Escape'); await sleep(400);
@@ -89,8 +92,8 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     await page.select('#startat', 'R11A');
     await page.click('#play');
     await sleep(2000); await page.focus('#canvas'); await sleep(8000);
-    const ini = await page.evaluate(() => Module.FS.readFile('/game/settings.ini', { encoding: 'utf8' }).split('\n').filter((l) => /^(GameMode|TransitionStyle|CameraStyle|ScreenWidth|StartStage)=/.test(l)).join(' '));
-    check('settings.ini at Play', /GameMode=free/.test(ini) && /CameraStyle=mania/.test(ini) && /ScreenWidth=424/.test(ini) && /TransitionStyle=tiles,anchored/.test(ini), ini);
+    const ini = await page.evaluate(() => Module.FS.readFile('/game/settings.ini', { encoding: 'utf8' }).split('\n').filter((l) => /^(GameMode|TransitionStyle|CameraStyle|ScreenWidth|StartStage|WarpStripSound)=/.test(l)).join(' '));
+    check('settings.ini at Play', /GameMode=free/.test(ini) && /CameraStyle=mania/.test(ini) && /ScreenWidth=424/.test(ini) && /TransitionStyle=tiles,anchored/.test(ini) && /WarpStripSound=false/.test(ini), ini);
     const f0 = await frames(page); await sleep(2000); const f1 = await frames(page);
     check('game runs (frames advance)', f1 - f0 > 20, `${f1 - f0} frames in 2 s`);
     await page.keyboard.down('ArrowRight'); await sleep(2500); await page.keyboard.up('ArrowRight');
@@ -115,13 +118,15 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     check('Done closes settings, canvas focused', await page.evaluate(() => !document.getElementById('settings').classList.contains('on') && document.activeElement.id === 'canvas'));
     await shot(page, 'd07-game-4x3');
     // fast-forward: hold the toolbar button
-    const r0 = await frames(page); await sleep(2000); const r1 = await frames(page);
     const bb = await (await page.$('#ffbtn')).boundingBox();
     await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
-    const h0 = await frames(page); await sleep(2000); const h1 = await frames(page);
+    await sleep(2000);
     check('ff button lit while held', await page.evaluate(() => document.getElementById('ffbtn').classList.contains('on') && Module.tfFF === 1));
     await page.mouse.up(); await sleep(300);
-    check('fast-forward runs faster', h1 - h0 > 1.6 * (r1 - r0), `normal ${r1 - r0} / held ${h1 - h0} frames per 2 s`);
+    // tfFrames counts shown frames; the engine logs how many engine frames ran while it was held
+    const ffl = logs.filter((l) => /TF: fast-forward off: (\d+) engine frames in (\d+) shown/.test(l)).pop() || '';
+    const fm = /(\d+) engine frames in (\d+) shown/.exec(ffl);
+    check('fast-forward runs faster (engine log)', fm && +fm[1] >= 3 * +fm[2], ffl);
     check('ff released', await page.evaluate(() => Module.tfFF === 0 && !document.getElementById('ffbtn').classList.contains('on')));
     // Tab hold keeps the focus on the game
     await page.focus('#canvas'); await page.keyboard.down('Tab'); await sleep(800); await page.keyboard.up('Tab');
