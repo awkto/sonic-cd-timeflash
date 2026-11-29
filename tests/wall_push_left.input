@@ -1,0 +1,15 @@
+# #54: R41A (STAGE_POS=20): run right into the pit, then hold left against its left wall (x 746 from ~frame 700) and time travel while pushing left.
+# (left: was fine before the fix, the wall pixel is 11 px left of x; kept as the mirror case)
+200 right down
+600 right up
+600 left down
+1000 F2 down
+1001 F2 up
+1100 F1 down
+1101 F1 up
+1200 F3 down
+1201 F3 up
+1300 F4 down
+1301 F4 up
+1400 F1 down
+1401 F1 up

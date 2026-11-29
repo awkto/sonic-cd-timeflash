@@ -30,8 +30,10 @@ expect "fell down the 2048 px layout and stands again" $T/trace.txt 599 18 Playe
 echo "== landing inside terrain / over a pit: pushed to the nearest safe spot (swap every 25 frames while running)"
 T=shots/sp_push; STAGE_POS=0 tools/play.sh $T 700 tests/swap_sweep.input 299,301,449,451 >/dev/null
 [ "$(grep -c Death $T/trace.txt)" = 0 ] && ok "no Death state in $(swaps $T) swaps" || bad "player died"
-grep -q "spawn moved 246,970 -> 246,654 in R11D" $T/run.log && ok "swap at frame 300 pushed 316 px up out of the Bad Future terrain" || bad "expected push-out at frame 300 missing"
-grep -q "spawn moved .*airborne" $T/run.log && ok "pit/air case: moved to a column with floor below" || bad "no airborne relocation seen"
+grep -q "spawn moved 246,970 -> 231,970 in R11D" $T/run.log && ok "swap at frame 300: inside a Bad Future pipe, stepped 15 px sideways onto the floor beside it (#54; was 316 px up before)" || bad "expected push-out at frame 300 missing: $(grep -o "spawn moved 246,970.*" $T/run.log)"
+T2=shots/sp_air; STAGE_POS=30 tools/play.sh $T2 900 tests/spawn_r51a_airborne.input >/dev/null
+[ "$(grep -c Death $T2/trace.txt)" = 0 ] && ok "R51A: no Death state in $(swaps $T2) swaps" || bad "R51A: player died"
+grep -q "spawn moved .*airborne" $T2/run.log && ok "air case (R51A -> R51B, ceiling through his head): $(grep -o 'spawn moved.*airborne)' $T2/run.log | head -1)" || bad "no airborne relocation seen: $(grep -o 'spawn moved.*' $T2/run.log | tr '\n' ';')"
 grep "TF: swap spawn" $T/run.log | head -6 | sed 's/^/        /'
 
 echo "== states that must refuse the swap"
@@ -67,5 +69,20 @@ expect "period 0" $T/trace.txt 302 16 0
 for f in 300 301 302 330 399; do
   a=$(row $T/trace.txt $f | awk '{print $7,$8,$9,$10,$11,$16,$17}'); b=$(row $B/trace.txt $f | awk '{print $7,$8,$9,$10,$11,$16,$17}')
   [ "$a" = "$b" ] && ok "frame $f identical to a run with no swap ($a)" || bad "frame $f differs: swapped-then-rolled-back '$a' vs no swap '$b'"
+done
+echo "== #54: time travel while pushing a wall keeps Sonic in place (R41A pit walls, both directions, all four periods)"
+for dir in right left; do
+  T=shots/sp_wall_$dir; STAGE_POS=20 tools/play.sh $T 1500 tests/wall_push_$dir.input >/dev/null
+  [ "$(swaps $T)" = 5 ] && ok "$dir: 5 swaps" || bad "$dir: swap count $(swaps $T)"
+  grep -q "spawn moved" $T/run.log && bad "$dir: spawn moved while pushing: $(grep -o 'spawn moved.*' $T/run.log | head -3 | tr '\n' ';')" || ok "$dir: no spawn move"
+  for f in 1000 1100 1200 1300 1400; do
+    b=$(row $T/trace.txt $((f - 1)) | awk '{print $7, $8}'); a=$(row $T/trace.txt $((f + 3)) | awk '{print $7, $8, $4, $18}')
+    set -- $b $a
+    if [ $# = 6 ] && [ $(( ($3 - $1) * ($3 - $1) <= 4 && ($4 - $2) * ($4 - $2) <= 4 )) = 1 ] && [ "$6" = Player_State_Ground ]; then
+      ok "$dir: swap at $f to $5 kept $1,$2 -> $3,$4 ($6)"
+    else
+      bad "$dir: swap at $f: before '$b' after '$a'"
+    fi
+  done
 done
 exit $fail
