@@ -18,7 +18,7 @@ android {
         applicationId 'dev.awkto.timeflash'
         minSdk 26
         targetSdk 34
-        versionCode 700
+        versionCode 800
         versionName '0.7.0'
         externalNativeBuild {
             cmake {
