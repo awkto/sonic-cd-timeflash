@@ -1108,9 +1108,19 @@ sub ObjectStartup
 		Player.Animation	= ANI_STOPPED
 	end if
 
+	// TimeFlash #55: Transporter_Destroyed is the earned state (the Past machine was destroyed, or all time stones), kept across
+	// every travel of the act; Good_Future is what the period you are in shows (StageSetup_CheckGoodFuture turns badniks into
+	// flowers while it is true): the earned state, always true in the Good Future (R11C has the same badniks as R11D,
+	// Future, Good_Future clears them), false in the Bad Future. Vanilla set both flags on arriving in the Good Future: there
+	// that only happened with the machine already destroyed (or in act 3, which has no machine), but Free mode and the debug
+	// keys reach the Good Future without it, and the Past machine then came out destroyed and the act got the Good Future credit
+	// (ActFinish takes the credit of acts 1 and 2 from Transporter_Destroyed).
+	Good_Future = Transporter_Destroyed
 	if HUD.CurrentTimePeriod == TIME_GOOD_FUTURE
-		Good_Future				= true
-		Transporter_Destroyed	= true
+		Good_Future = true
+	end if
+	if HUD.CurrentTimePeriod == TIME_BAD_FUTURE
+		Good_Future = false
 	end if
 
 	if SpecialStage.TimeStones == 127 // 0b1111111, each '1' bit represents an obtained time stone

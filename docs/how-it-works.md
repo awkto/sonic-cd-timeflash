@@ -103,6 +103,11 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   **ModernRunFrames=90** (1.5 s): long enough that it needs a real run at top speed (the threshold is the vanilla `0x5F5C2`), short enough to aim at a
   stretch of the level; vanilla 204 frames is about 3.4 s and is the main reason nobody uses the posts deliberately.
 - **Debug keys**: `DebugKeys=true|false` (env `RSDK_TF_DEBUGKEYS`): F1-F4 (web 1-4) jump to Present / Past / Good Future / Bad Future in any mode.
+- **The Past machine** (#55): `Transporter_Destroyed` is the earned state (the machine destroyed, or all time stones) and stays for the act
+  across every travel; `Good_Future` is set on every load from it, true in the Good Future (its badniks turn into flowers), false in the Bad
+  Future. Vanilla set both on arriving in the Good Future, which Free mode and the debug keys reach without a destroy; now the machine stays
+  operative until you destroy it, and `Global/ActFinish.txt` takes the Good Future credit of acts 1 and 2 from `Transporter_Destroyed`. With
+  `RingsFutureChoice=good|toggle`, visiting the Good Future no longer earns the credit either.
   Shipped: native **false**, dev and web **true** (the web page has a "Debug keys 1-4" checkbox next to Play, default on, remembered; `?debugkeys=0|1`).
   `debug` mode does not force them on. F6/F7 (web 9/0, the Transition button) work in every TimeFlash mode.
 - **Old settings**: `Mode=debug|gameplay|both` still works when there is no `GameMode` (gameplay = classic with the keys forced off, both = classic,

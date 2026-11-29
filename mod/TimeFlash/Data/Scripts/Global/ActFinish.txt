@@ -80,6 +80,12 @@
 
 
 sub ObjectMain
+	// TimeFlash #55: in acts 1 and 2 the Good Future credit (results, Good_Future_Count) is earned by destroying the Past machine,
+	// not by finishing in the Good Future (Free mode and the debug keys go there without it). Vanilla: the two flags are equal here.
+	if Stage.ActNo < 3
+		Good_Future = Transporter_Destroyed
+	end if
+
 	// TimeFlash #32 (SkipActEnd): Start (#48) during the slide-in, the jingle wait, the tally or the final wait (or a skip
 	// started by the sign post / capsule, TimeFlash.Skipping) adds both bonuses at once (the same total the tally adds, 100 at a
 	// time; StageSetup gives the 1-ups for it over the next frames, as during a tally) and goes straight to a short fade out.

@@ -13,6 +13,9 @@
 400 A up
 400 F4 down
 401 F4 up
+# the route was made when Good_Future leaked true from the Good Future into the Bad Future, which turned its badniks into flowers;
+# since #55 the Bad Future keeps them (one hits him at ~431), so the test sets the flag to keep the same route
+402 global Good_Future 1
 440 A down
 470 A up
 510 A down
