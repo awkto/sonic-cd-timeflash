@@ -409,8 +409,8 @@ end function
 // TimeFlash play modes (#20-#23, #27): the X / Y / B buttons. Called from the top of the player's ObjectMain.
 // TimeFlash.Buttons (set by the engine every step) = buttons pressed this frame: 1 X (Past), 2 Y (Present), 4 B (Future).
 // Classic and debug ignore them (vanilla). One press = one action, no selector:
-//   Free:   X = Past, Y = Present, B = Future: from the Present or the Past the Good Future, in a Future the other Future
-//           (Good <-> Bad; in act 3, which only has the Futures, that is the only travel).
+//   Free:   X = Past, Y = Present, B = Future: from the Present or the Past the Bad Future, in a Future the other Future
+//           (Bad <-> Good; in act 3, which only has the Futures, that is the only travel).
 //   Rings:  X = one period back (Present -> Past, Future -> Present), B = one forward (Past -> Present, Present -> Future by the
 //           vanilla rule: Good only if the Past machine was destroyed, Transporter_Destroyed; TimeFlash.RingsFuture can change
 //           that). Y does nothing. TimeFlash.RingCost rings, paid on arrival (TimeFlash_Arrive).
@@ -501,9 +501,9 @@ function TimeFlash_Buttons
 					TempValue3 = true
 				else
 					TempValue2 = 2
-					TempValue1 = 3			// Present / Past: the Good Future first
-					if HUD.CurrentTimePeriod == TIME_GOOD_FUTURE
-						TempValue1 = 4		// a Future: the other one
+					TempValue1 = 4			// Present / Past: the Bad Future first
+					if HUD.CurrentTimePeriod == TIME_BAD_FUTURE
+						TempValue1 = 3		// a Future: the other one
 					end if
 				end if
 			end if

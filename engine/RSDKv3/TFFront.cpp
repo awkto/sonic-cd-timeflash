@@ -409,8 +409,8 @@ static float ContentX() { return ((float)SCREEN_XSIZE - ContentW()) * 0.5f; }
 static bool HasContinue() { return SlotUsed(tfLastSlot); }
 static bool HasQuit()
 {
-#if defined(__EMSCRIPTEN__) || RETRO_PLATFORM == RETRO_ANDROID
-    return false;
+#if defined(__EMSCRIPTEN__)
+    return false; // a web page is closed with its tab
 #else
     return true;
 #endif
@@ -726,7 +726,7 @@ static void DeleteSlot(int slot)
 
 static int DefaultMode()
 {
-    // the mode picked on the Android / web front screen or settings.ini (GameMode), offered first for a new game
+    // the mode picked on the web front screen, the Android settings page or settings.ini (GameMode), offered first for a new game
     for (int i = 0; i < 4; ++i)
         if (tfModeOrder[i] == tfGameMode)
             return i;
@@ -996,6 +996,27 @@ void TF_FrontOpen()
 void TF_FrontClose()
 {
     tfFrontActive = false;
+}
+
+// The Android Back key (TFAndroid.cpp, on the engine thread): in the front end it is the menus' back, and on the title itself it
+// quits the app, as Back does on an app's first screen (not when a gamepad sent it: some send Back for their B button).
+// Anywhere else (a stage, the original menus) it opens the app's settings.
+void TF_FrontBackKey(bool mayQuit)
+{
+    if (!tfFrontActive) {
+        OpenPlatformSettings();
+        return;
+    }
+    if (tfStarting > 0)
+        return;
+    if (tfScreen == SC_TITLE && !tfDialog) {
+        if (!mayQuit)
+            return;
+        printf("TF: front end: Back on the title, quitting\n");
+        Engine.gameMode = ENGINE_EXITGAME;
+        return;
+    }
+    tfEscPressed = true;
 }
 
 void TF_FrontLeave()

@@ -14,7 +14,7 @@ import java.util.Properties;
 /**
  * App settings and the app-managed game folder.
  *
- * Settings are a small properties file read fresh on every access instead of SharedPreferences, because the front screen
+ * Settings are a small properties file read fresh on every access instead of SharedPreferences, because the launcher
  * (main process) and the game + gear page (":game" process) both change them and SharedPreferences caches per process.
  */
 public final class Prefs {
@@ -158,6 +158,7 @@ public final class Prefs {
     }
 
     // ---- start level: the same list as the web page's "Start at" (web/index.html). Present for acts 1-2, Good Future for act 3.
+    // On Android it is Settings > Game > Quick play; the first entry (the title with the save slots) is the default.
     public static final class Stage {
         public final String folder, title;
         Stage(String folder, String title) { this.folder = folder; this.title = title; }
@@ -168,7 +169,7 @@ public final class Prefs {
         String[][] zones = { { "Palmtree Panic", "R1" }, { "Collision Chaos", "R3" }, { "Tidal Tempest", "R4" }, { "Quartz Quadrant", "R5" },
                              { "Wacky Workbench", "R6" }, { "Stardust Speedway", "R7" }, { "Metallic Madness", "R8" } };
         List<Stage> out = new ArrayList<>();
-        out.add(new Stage("Title", "Title (save slots)"));
+        out.add(new Stage("Title", "Off (save slots)"));
         for (String[] z : zones)
             for (int act = 1; act <= 3; act++)
                 out.add(new Stage(z[1] + act + (act == 3 ? "C" : "A"), z[0] + " " + act + (act == 3 ? " (Good Future)" : "")));
@@ -218,8 +219,20 @@ public final class Prefs {
         }
         return android.text.TextUtils.join(",", transitionList(get(c, "transition", DEFAULT_TRANSITION)));
     }
-    /** #36: "Title" = the in-game TimeFlash title with the save slots (default); a stage folder = quick play, no save slot */
-    public static String startStage(Context c) { return get(c, "startStage", "Title"); }
+    /**
+     * #36: "Title" = the in-game TimeFlash title with the save slots (default); a stage folder = quick play, no save slot
+     * (Settings > Game > Quick play, for testing). Up to 0.8 the front screen's "Start at" picker stored a zone there (R11A, ...),
+     * so such an install always skipped the save slots: once, a stored zone moves back to the title; a choice made later is kept.
+     */
+    public static String startStage(Context c) {
+        if (!"1".equals(get(c, "startStageTitle", "0"))) {
+            set(c, "startStageTitle", "1");
+            if (!"Title".equals(get(c, "startStage", "Title"))) set(c, "startStage", "Title");
+        }
+        String s = get(c, "startStage", "Title");
+        for (Stage st : stages()) if (st.folder.equals(s)) return s;
+        return "Title";
+    }
     /** #36: boot into the original Sega logo, title and menus instead of the TimeFlash title (the game's Extras switch sets it too) */
     public static boolean classicMenus(Context c) { return "true".equals(get(c, "classicMenus", "false")); }
     public static boolean portrait(Context c) { return !"landscape".equals(get(c, "orientation", "portrait")); }

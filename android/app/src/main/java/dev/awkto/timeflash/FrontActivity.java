@@ -9,7 +9,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -18,32 +17,60 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Front screen (launcher). Without data: asks once for Data.rsdk and copies it in. With data (#30): a text logo, the
- * mode as four cards (one line about the selected one), Transition and Start at pickers, a big Play and the settings gear,
- * all remembered, on one portrait screen. Kept simple and native so it can shrink to data import + device settings if
- * in-engine menus replace it later (issue #25).
+ * Launcher. Without data: asks once for Data.rsdk and copies it in. With data it starts the game straight away, which opens on
+ * the in-game TimeFlash title with the save slots (the mode is picked per slot there; the transition, a quick play stage and the
+ * rest are on the settings page). It stays below the game in the task only to come back to: when the game ends (Quit on the
+ * title, Back on the title, "Quit game" in the settings) it closes too, so the app is gone; "Restart game now" starts it again.
  */
 public class FrontActivity extends Activity {
     private static final int REQ_PICK = 1;
+    private static final String STATE_LAUNCHED = "launched";
     private TextView status;
     private ProgressBar progress;
     private TextView pick;
+    /** the game was started from here; coming back means it ended */
+    private boolean launched = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) launched = savedInstanceState.getBoolean(STATE_LAUNCHED, false);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(STATE_LAUNCHED, launched);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // "Restart game" on the in-game settings page: the game process ended, start it again with the new settings
-        if ("1".equals(Prefs.get(this, "relaunch", "0"))) {
-            Prefs.set(this, "relaunch", "0");
-            if (Prefs.hasData(this)) play();
+        if (progress != null && progress.getVisibility() == View.VISIBLE) return; // an import is running
+        // "Restart game now" on the in-game settings page: the game process ended, start it again with the new settings
+        boolean relaunch = "1".equals(Prefs.get(this, "relaunch", "0"));
+        if (relaunch) Prefs.set(this, "relaunch", "0");
+        if (Prefs.hasData(this)) {
+            if (launched && !relaunch && !starting) {
+                finish(); // the game ended: close the app
+                return;
+            }
+            showSplash();
+            play();
+        } else {
+            show();
         }
-        if (progress == null || progress.getVisibility() != View.VISIBLE)
-            show(); // rebuilt every time: the settings page (game process) may have changed mode / transition
+    }
+
+    /** the logo on the app's background while the game starts (no flash of an empty window) */
+    private void showSplash() {
+        Ui ui = new Ui(this);
+        LinearLayout page = ui.column();
+        page.setBackgroundColor(Ui.BG);
+        page.setGravity(android.view.Gravity.CENTER);
+        page.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
+        page.addView(ui.titleBlock("Instant time travel for Sonic CD", 1f));
+        setContentView(page);
     }
 
     private void show() {
@@ -55,26 +82,19 @@ public class FrontActivity extends Activity {
         page.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(20));
         scroll.addView(page, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // top bar: version on the left, the settings gear on the right (front screen only once data is in)
+        // top bar: the version
         LinearLayout bar = ui.row();
         TextView ver = ui.text("v" + BuildConfig.VERSION_NAME, 12, Ui.DIM, true);
         ver.setBackground(Ui.rounded(Ui.SURFACE, ui.dp(10), ui.dp(1), Ui.OUTLINE));
         ver.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
         bar.addView(ver);
-        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        if (Prefs.hasData(this)) {
-            ImageButton gear = ui.iconButton(R.drawable.ic_gear, "Settings", v -> startActivity(new Intent(this, SettingsActivity.class)));
-            bar.addView(gear, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
-        } else {
-            bar.setMinimumHeight(ui.dp(48));
-        }
+        bar.setMinimumHeight(ui.dp(48));
         page.addView(bar);
 
         page.addView(spacer(1f));
         page.addView(ui.titleBlock("Instant time travel for Sonic CD", 1f));
         page.addView(spacer(1f));
-        if (Prefs.hasData(this)) buildFront(ui, page);
-        else buildImport(ui, page);
+        buildImport(ui, page);
         setContentView(scroll);
     }
 
@@ -112,58 +132,27 @@ public class FrontActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
+        if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null || pick == null) return;
         Uri uri = data.getData();
         pick.setEnabled(false);
         pick.setAlpha(0.5f);
         progress.setVisibility(View.VISIBLE);
         progress.setProgress(0);
         status.setVisibility(View.VISIBLE);
-        status.setText("Copying Data.rsdk\u2026");
+        status.setText("Copying Data.rsdk…");
         DataImporter.importAsync(this, uri, new DataImporter.Listener() {
-            @Override public void onProgress(int p) { progress.setProgress(p); status.setText("Copying Data.rsdk\u2026 " + p + "%"); }
+            @Override public void onProgress(int p) { progress.setProgress(p); status.setText("Copying Data.rsdk… " + p + "%"); }
             @Override public void onDone(String err) {
                 progress.setVisibility(View.GONE);
                 pick.setEnabled(true);
                 pick.setAlpha(1f);
                 if (err != null) status.setText(err);
-                else show();
+                else {
+                    showSplash();
+                    play(); // straight on to the title
+                }
             }
         });
-    }
-
-    // ---- front screen (#30): mode cards, two pickers, a big Play
-    private void buildFront(Ui ui, LinearLayout page) {
-        page.addView(ui.label("Mode"));
-        int mi = Prefs.modeIndex(Prefs.mode(this));
-        TextView hint = ui.text(Prefs.MODE_HINTS[mi], 13, Ui.DIM, false);
-        hint.setGravity(android.view.Gravity.CENTER);
-        page.addView(ui.segmented(Prefs.MODE_TITLES, Prefs.MODE_CAPTIONS, mi, true, i -> {
-            Prefs.set(this, "mode", Prefs.MODES[i]);
-            hint.setText(Prefs.MODE_HINTS[i]);
-        }));
-        hint.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), 0);
-        page.addView(hint);
-
-        LinearLayout card = ui.card();
-        page.addView(card, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(14)));
-        ui.addRow(card, ui.multiPickerRow("Transition", Prefs.TRANSITION_TITLES, transitionTicks(),
-                ticked -> Prefs.transitionLabel(setTransitions(ticked))));
-        List<Prefs.Stage> stages = Prefs.stages();
-        String[] stageTitles = new String[stages.size()];
-        int sel = 0;
-        for (int i = 0; i < stages.size(); i++) {
-            stageTitles[i] = stages.get(i).title;
-            if (stages.get(i).folder.equals(Prefs.startStage(this))) sel = i;
-        }
-        ui.addRow(card, ui.pickerRow("Start at", stageTitles, sel, i -> Prefs.set(this, "startStage", stages.get(i).folder)));
-
-        page.addView(spacer(1.4f));
-        TextView play = ui.button("\u25B6  PLAY", Ui.PRIMARY, v -> play());
-        page.addView(play, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(72), 0));
-        TextView help = ui.text("A jump \u00B7 X Past \u00B7 Y Present \u00B7 B Future \u00B7 gear: settings", 12, Ui.DIM, false);
-        help.setGravity(android.view.Gravity.CENTER);
-        page.addView(help, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(12)));
     }
 
     private boolean starting = false;
@@ -181,7 +170,9 @@ public class FrontActivity extends Activity {
                     return;
                 }
                 starting = false;
+                launched = true;
                 startActivity(new Intent(FrontActivity.this, GameActivity.class));
+                overridePendingTransition(0, 0);
             }
         });
     }
@@ -193,22 +184,5 @@ public class FrontActivity extends Activity {
             for (ActivityManager.RunningAppProcessInfo p : ps)
                 if (p.processName.endsWith(":game")) return true;
         return false;
-    }
-
-    // #44: the Transition picker ticks one style or several (a random one of them on every time travel)
-    private boolean[] transitionTicks() {
-        java.util.List<String> l = Prefs.transitionList(Prefs.transition(this));
-        boolean[] t = new boolean[Prefs.TRANSITIONS.length];
-        for (int i = 0; i < t.length; i++) t[i] = l.contains(Prefs.TRANSITIONS[i]);
-        return t;
-    }
-
-    private String setTransitions(boolean[] ticked) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < ticked.length; i++)
-            if (ticked[i]) b.append(b.length() > 0 ? "," : "").append(Prefs.TRANSITIONS[i]);
-        String v = b.length() > 0 ? b.toString() : Prefs.DEFAULT_TRANSITION;
-        Prefs.set(this, "transition", v);
-        return v;
     }
 }

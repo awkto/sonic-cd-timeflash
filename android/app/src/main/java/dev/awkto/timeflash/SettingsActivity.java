@@ -18,7 +18,7 @@ import android.widget.TextView;
 import java.io.File;
 
 /**
- * Settings (the gear on the controls, the Back key or gamepad Select in game; the gear on the front screen).
+ * Settings (the gear on the controls, gamepad Select, the Back key in a stage, the title's Settings > Open settings).
  * #30: grouped cards (Game, Screen, Controls, Data) with segmented controls, switches and pickers; Back to game fixed at the bottom.
  * Mode, transition, transition speed, spindash, soundtrack, camera, fast-forward speed, act end skip, full screen and zoom apply live in a running game
  * (GameActivity.onResume -> TFAndroid.cpp / SDL); orientation applies on the next start ("Restart game" does that now).
@@ -28,7 +28,7 @@ public class SettingsActivity extends Activity {
     /** #27: the same face buttons on the screen and on a gamepad; A is the only jump */
     static final String BUTTON_HELP =
             "A jump · X Past · Y Present · B Future · Start pause · gear / Select settings (touch and gamepad alike).\n"
-            + "Free: X / Y / B go to that period; B in a Future switches Good <-> Bad.\n"
+            + "Free: X / Y / B go to that period; B gives the Bad Future first, again in a Future the Good one (and back).\n"
             + "Rings: X one period back, B one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
             + "Modern: X / B arm a trip back / forward with a time post credit, then run; the same button cancels.\n"
             + "Hold >> (top right; gamepad RT / R2) to fast-forward. End of an act: Start skips to the next act.\n"
@@ -139,6 +139,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = ui.section(list, "Game");
         seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
                 i -> Prefs.set(this, "mode", Prefs.MODES[i]));
+        ui.addRow(card, ui.infoRow("A save slot keeps the mode it was started in (the title's Load game > Change mode switches it). "
+                + "This one is offered first for a new game and used by Quick play."));
         // #44: tick one style, or several for a random one of them on every time travel
         LinearLayout tr = ui.column();
         tr.setPadding(0, ui.dp(12), 0, 0);
@@ -190,7 +192,19 @@ public class SettingsActivity extends Activity {
         // #36
         ui.addRow(card, ui.switchRow("Classic menus", "Boot into the original Sega logo, title and menus instead of the TimeFlash title (next start)",
                 Prefs.classicMenus(this), on -> Prefs.set(this, "classicMenus", on ? "true" : "false")));
-        ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next Play."));
+        // a stage folder in StartStage: the game starts straight in that act, in the mode above, with no save slot (for testing)
+        java.util.List<Prefs.Stage> stages = Prefs.stages();
+        String[] stageTitles = new String[stages.size()];
+        int stageSel = 0;
+        String start = Prefs.startStage(this);
+        for (int i = 0; i < stages.size(); i++) {
+            stageTitles[i] = stages.get(i).title;
+            if (stages.get(i).folder.equals(start)) stageSel = i;
+        }
+        ui.addRow(card, ui.pickerRow("Quick play", stageTitles, stageSel, i -> Prefs.set(this, "startStage", stages.get(i).folder)));
+        ui.addRow(card, ui.infoRow("Off: the game opens on the title with the 8 save slots. A zone: every start goes straight into "
+                + "that act in the mode above, nothing is saved (next start)."));
+        ui.addRow(card, ui.infoRow(inGame ? "These change as soon as you go back to the game." : "Used from the next start."));
     }
 
     // ---- Screen: orientation (next start), full screen (live)
@@ -284,7 +298,7 @@ public class SettingsActivity extends Activity {
         if (inGame) {
             LinearLayout q = ui.column();
             q.setPadding(0, ui.dp(12), 0, ui.dp(12));
-            q.addView(ui.button("Quit to front screen", Ui.DANGER_OUTLINE, v -> quit(false)),
+            q.addView(ui.button("Quit game", Ui.DANGER_OUTLINE, v -> quit(false)),
                     new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(48)));
             ui.addRow(card, q);
         }
@@ -298,7 +312,7 @@ public class SettingsActivity extends Activity {
 
     private void updateRestart() {
         boolean changed = Prefs.portrait(this) != startedPortrait;
-        restartNote.setText(inGame ? "The orientation changes when the game restarts." : "Used from the next Play.");
+        restartNote.setText(inGame ? "The orientation changes when the game restarts." : "Used from the next start.");
         restartRow.setVisibility(changed ? View.VISIBLE : View.GONE);
     }
 

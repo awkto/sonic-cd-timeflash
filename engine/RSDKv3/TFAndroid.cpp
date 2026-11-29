@@ -26,6 +26,7 @@ static std::atomic<int> tfReqSpindash(-1);
 static std::atomic<int> tfReqFullscreen(-1);
 static std::atomic<int> tfReqCamera(-1);
 static std::atomic<int> tfReqZoom(-1); // #52
+static std::atomic<int> tfReqBack(0);  // a Back key press: 1 from a gamepad, 2 the system Back (TF_FrontBackKey decides what it does)
 static int tfTouchStep = 0; // what this engine step sees
 
 void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0); }
@@ -124,6 +125,9 @@ void TF_AndroidPoll()
     int zoom = tfReqZoom.exchange(-1);
     if (zoom >= 0 && zoom < TF_ZOOM_COUNT && zoom != tfZoomLevel)
         TF_SetZoom(zoom, true); // #52: applied by TF_ZoomStep (at once in a running zone)
+    int back = tfReqBack.exchange(0);
+    if (back > 0)
+        TF_FrontBackKey(back == 2);
 #if RETRO_USING_SDL2
     int fs = tfReqFullscreen.exchange(-1);
     if (fs >= 0 && Engine.window) {
@@ -161,6 +165,8 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetFullscreen
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetCameraStyle(JNIEnv *, jclass, jint cam) { tfReqCamera.store(cam); }
 // #52: 0 default view, 1 zoom 1 (1.25x), 2 zoom 2 (1.5x)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetZoom(JNIEnv *, jclass, jint level) { tfReqZoom.store(level); }
+// the Back key: back in the title menus, quit on the title itself (not from a gamepad), the settings page in a stage (next frame)
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeBackKey(JNIEnv *, jclass, jboolean mayQuit) { tfReqBack.store(mayQuit ? 2 : 1); }
 }
 #endif
 

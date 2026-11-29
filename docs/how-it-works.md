@@ -632,7 +632,8 @@ R71A, R81A, ...; `Title` = normal start) boots straight into that stage as Sonic
 `[Dev] StartingCategory` / `StartingScene` are 0. It sets what the save-slot menu would: 3 lives, score 0, score bonus 50000, no lamp post, no time stones, Good/Bad
 future flags clear, character 0 (Sonic), and `Options.GameMode=0` / `SaveSlot=0`, which is the no-save mode of the dev stage select (act clears and deaths do not
 write a save slot). The dev ini (`tools/settings.dev.ini`) uses `R11A`; the shipped native, web and Android ini files use `Title` (the front end below).
-On the web page the "Start at" dropdown writes this key (and is remembered); `?list=1&pos=N` still works and wins over it.
+On the web page the "Start at" dropdown writes this key (and is remembered), on Android Settings > Game > Quick play; `?list=1&pos=N`
+still works on the web and wins over it.
 
 ## Front end: title, new game, load game, save slots
 The game boots into its own title instead of the Sega logo, the opening video and the 2011 title / menus: **Continue** (the last slot),
@@ -640,8 +641,9 @@ The game boots into its own title instead of the Sega logo, the opening video an
 **Load game** (8 slot cards: zone and act, the 7 time stones, Good Future zones, lives, score, play time and mode; a used slot opens
 Continue / Change mode / Delete, C deletes too), **Settings** (for now it points to the page's / the app's settings, or settings.ini on desktop),
 **Extras** (Original intro: the Sega logo, the opening video and the 2011 title and menus, once; Classic menus: boot into those from now on)
-and **Quit** (desktop only). Keys: arrows, A / Enter / Start = select, B / Esc / Backspace = back (on the title Esc keeps opening the dev
-menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus); Android pad: B is back.
+and **Quit** (desktop and Android). Keys: arrows, A / Enter / Start = select, B / Esc / Backspace = back (on the title Esc keeps opening the dev
+menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus); Android pad: B is back. The Android Back key goes back one
+screen and, on the title itself, quits the app (not when a gamepad sends it); in a stage it opens the settings (`TF_FrontBackKey`).
 
 - **One implementation for every platform**: `engine/RSDKv3/TFFront.cpp` (screens, save slots) on the small UI toolkit `TFUI.cpp`.
   Code is C++ in the engine, so desktop, web and Android show the same menus.
@@ -659,8 +661,9 @@ menu); gamepad: d-pad, A, B; touch and mouse: tap / click (hover moves the focus
   Settings > Classic menus, Android settings > Classic menus, or Extras > Classic menus in the game). While it is open no stage runs.
 - **StartStage**: `Title` (default) = the front end; a stage folder (`R11A`, ...) = quick play straight into that stage with no save slot, in
   the settings.ini `GameMode`, exactly as before; `[Dev] StartingCategory / StartingScene` (the test harness) win over both. The web page's
-  and the Android front screen's "Start at" default to `Title (save slots)`; their Mode is the mode of a quick play and the one offered
-  first for a new game. The web Restart button with Start at = Title goes back to the title.
+  "Start at" defaults to `Title (save slots)`; its Mode is the mode of a quick play and the one offered first for a new game. The web
+  Restart button with Start at = Title goes back to the title. The Android app always opens on the title (its Settings > Game > Quick play,
+  off by default, is the only way to a quick play there; a zone stored by the old front screen of 0.8 and earlier is reset to the title once).
 - **Save slots** are the game's own (`SData.bin`), so the scripts' time stone, Good Future and ending logic is unchanged: slots 1-4 are
   the original SaveRAM slots 0-3 (slot 1 is the 2011 title's New Game / Continue slot, so an existing save shows up there), slots 5-8 live at
   `SaveRAM[4096..4127]` (the mod scripts map `Options.SaveSlot` 4-7 there: Global/ActFinish, Global/DeathEvent, Special/StageFinish). The

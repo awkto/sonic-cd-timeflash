@@ -29,7 +29,7 @@ game data; each one needs your `Data.rsdk`:
 
 | Download | Where `Data.rsdk` goes |
 |---|---|
-| Android APK (`timeflash-android-<version>.apk`, Android 8 or newer) | Install the APK. On the first start the app asks for your `Data.rsdk` with the system file picker and copies it into its own folder (`Android/data/dev.awkto.timeflash/files/game/`). Settings > Data can import it again. |
+| Android APK (`timeflash-android-<version>.apk`, Android 8 or newer) | Install the APK. On the first start the app asks for your `Data.rsdk` with the system file picker and copies it into its own folder (`Android/data/dev.awkto.timeflash/files/game/`); then, and on every start after that, it opens on the title with the save slots. Settings > Data can import it again. |
 | Linux (`timeflash-linux-x86_64.tar.gz`, glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora, Arch, ...) | Unpack, copy `Data.rsdk` into the `timeflash-linux-x86_64` folder next to `RSDKv3`, start `./run.sh`. SDL2 and the codec libraries are bundled. |
 | Windows (`timeflash-windows-x64.zip`, Windows 10 / 11) | Unpack, copy `Data.rsdk` into the folder next to `RSDKv3.exe`, double-click `RSDKv3.exe`. It is not code-signed, so SmartScreen may warn: More info > Run anyway. |
 | Web (`timeflash-web.tar.gz`) | The same page as above, to host yourself as plain static files. The page asks for `Data.rsdk` in the browser. |
@@ -42,8 +42,8 @@ game data; each one needs your `Data.rsdk`:
   forward. Going from the Present to the future keeps the game's rule: you reach the Good Future only if you destroyed the robot
   generator in the Past. With too few rings, or at a moment where travel is not possible, you hear the "tired" sound and nothing
   is paid. Time posts are just scenery. This is the default.
-- **Free**: Past, Present and Future buttons, any time, no cost. The Future button gives the Good Future first; pressed again in a
-  future, it switches between the Good and Bad Future.
+- **Free**: Past, Present and Future buttons, any time, no cost. The Future button gives the Bad Future first; pressed again in a
+  future, it switches between the Bad and Good Future.
 - **Modern**: every time post you touch is worth one trip, in either direction (the posts show TIME instead of PAST / FUTURE). Arm a
   trip back or forward, then run at top speed for 1.5 seconds and it fires; the same button cancels it.
 - **Classic**: the original rules. Hit a Past or Future post and keep running at top speed. The warp then happens in place, without

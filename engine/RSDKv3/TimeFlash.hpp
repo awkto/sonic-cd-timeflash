@@ -335,6 +335,7 @@ bool TF_FrontEvent(SDL_Event *e); // ProcessEvents: pointer / Esc for the menus,
 void TF_FrontGameTick();         // one engine step of a running stage (play time of the save slot)
 void TF_FrontOnSaveWrite();      // WriteSaveRAMData succeeded: the sidecar fields of the slot being played
 bool TF_FrontSlotActive();       // a game started from a save slot is running (its mode is locked)
+void TF_FrontBackKey(bool mayQuit); // the Android Back key: the menus' back, quit on the title, settings elsewhere
 bool TF_AtomicReplace(const char *tmp, const char *path); // rename over (atomic save writes)
 
 #endif

@@ -50,15 +50,15 @@ T=shots/md_rings_fail; RSDK_SWAP_FAIL=1 RSDK_TF_GAMEMODE=rings play $T 400 tests
 [ "$(tired $T 310)" = 1 ] && ok "rollback: tired sound" || bad "rollback: no tired sound"
 [ "$(awk 'NR>1 && $27!=0' $T/trace.txt | wc -l)" = 0 ] && ok "rollback: no HUD flash" || bad "rollback: the sign flashed"
 
-echo "== Free (#21, #27): X Past, Y Present, B Future (Good first, then Good <-> Bad), no cost"
+echo "== Free (#21, #27): X Past, Y Present, B Future (Bad first, then Bad <-> Good), no cost"
 T=shots/md_free; RSDK_TF_GAMEMODE=free play $T 440 tests/md_free.input
-[ "$(swapat $T)" = "310:1 326:0 342:2 358:3 374:2 390:1 406:0" ] && ok "free: Past, Present, Good, Bad, Good, Past, Present ($(swapat $T))" || bad "free: swaps $(swapat $T)"
+[ "$(swapat $T)" = "310:1 326:0 342:3 358:2 374:3 390:1 406:0" ] && ok "free: Past, Present, Bad, Good, Bad, Past, Present ($(swapat $T))" || bad "free: swaps $(swapat $T)"
 [ "$(tired $T 305)/$(tired $T 318)" = "1/1" ] && ok "free: Y in the Present / X in the Past = tired" || bad "free: same-period press not refused ($(tired $T 305)/$(tired $T 318))"
 [ "$(awk 'NR>1 && $1>=302 && $17<25' $T/trace.txt | wc -l)" = 0 ] && ok "free: rings never drop below 25 (no cost; one is picked up in a Future)" || bad "free: rings changed"
 [ "$(anytired $T)" = 2 ] && ok "free: Y + B held together from 406 = one travel (Y wins), no repeat" || bad "free: tired count $(anytired $T)"
 T=shots/md_free_good; { cat tests/md_free.input; echo "250 global Transporter_Destroyed 1"; } > tests/md_free_good.input
 RSDK_TF_GAMEMODE=free play $T 440 tests/md_free_good.input
-[ "$(swapat $T | cut -d' ' -f3)" = "342:2" ] && ok "free: B from the Present is the Good Future either way" || bad "free: swaps $(swapat $T)"
+[ "$(swapat $T | cut -d' ' -f3)" = "342:3" ] && ok "free: B from the Present is the Bad Future either way" || bad "free: swaps $(swapat $T)"
 
 echo "== Act 3 (R13C: only Good / Bad Future): Free B swaps the Future, X / Y refused; Rings / Modern refused"
 T=shots/md_act3_free; STAGE_POS=8 RSDK_TF_GAMEMODE=free play $T 360 tests/md_act3.input
@@ -72,7 +72,7 @@ done
 echo "== Jump conflict (#27): a TimeFlash key/button does not also jump in Modern / Free / Rings"
 cp tools/settings.dev.ini game/settings.ini; sed -i 's/^KeyFuture=.*/KeyFuture=27/' game/settings.ini
 T=shots/md_jump_free; RSDK_TF_GAMEMODE=free play $T 300 tests/md_jump.input
-[ "$(swapat $T)" = "260:2" ] && [ "$(awk 'NR>1 && $1>=255 && $1<300 && $10<0' $T/trace.txt | wc -l)" = 0 ] && ok "free: the Future key on X (= RSDK jump B) travels, no jump" || bad "free: swaps $(swapat $T), jump frames $(awk 'NR>1 && $1>=255 && $10<0' $T/trace.txt | wc -l)"
+[ "$(swapat $T)" = "260:3" ] && [ "$(awk 'NR>1 && $1>=255 && $1<300 && $10<0' $T/trace.txt | wc -l)" = 0 ] && ok "free: the Future key on X (= RSDK jump B) travels, no jump" || bad "free: swaps $(swapat $T), jump frames $(awk 'NR>1 && $1>=255 && $10<0' $T/trace.txt | wc -l)"
 T=shots/md_jump_classic; RSDK_TF_GAMEMODE=classic play $T 300 tests/md_jump.input
 [ "$(swaps $T)" = 0 ] && [ "$(awk 'NR>1 && $1>=255 && $1<300 && $10<0' $T/trace.txt | wc -l)" -gt 0 ] && ok "classic: the same key is a normal jump" || bad "classic: no jump"
 cp tools/settings.dev.ini game/settings.ini
@@ -178,13 +178,13 @@ echo "== F5 cycles the mode live: rings -> classic -> modern -> free, then a Fre
 T=shots/md_f5; printf '200 right down\n240 F5 down\n241 F5 up\n244 F5 down\n245 F5 up\n248 F5 down\n249 F5 up\n%s\n' "$(grep -v '^#\|^200 ' tests/md_rings.input)" > tests/md_f5.input
 RSDK_TF_GAMEMODE=rings play $T 330 tests/md_f5.input 241,250
 [ "$(grep -o 'TF: game mode [a-z]*$' $T/run.log | tr '\n' ' ')" = "TF: game mode classic TF: game mode modern TF: game mode free " ] && ok "F5: classic, modern, free" || bad "F5: $(grep 'TF: game mode' $T/run.log | tr '\n' ' ')"
-[ "$(swapat $T)" = "310:1 326:2" ] && [ "$(col $T/trace.txt 326 17)" = 25 ] && ok "F5: Free after the switch: X Past, B Good Future, no cost" || bad "F5: swaps $(swapat $T)"
+[ "$(swapat $T)" = "310:1 326:3" ] && [ "$(col $T/trace.txt 326 17)" = 25 ] && ok "F5: Free after the switch: X Past, B Bad Future, no cost" || bad "F5: swaps $(swapat $T)"
 
 echo "== Button settings (#27): the 0.1 keys KeyTravel / PadTravel are migrated"
 setini KeyPresent=DEL PadPresent=DEL KeyPast=4 KeyFuture=22 KeyTravel=7 PadPast=9 PadFuture=10 PadTravel=3; T=shots/md_migrate
 RSDK_TF_GAMEMODE=free play $T 330 tests/md_rings.input
 grep -q "migrated the 0.1 TimeFlash buttons .*keys 4 22 7, pad 2 3 1" $T/run.log && ok "old A/S/D + LB/RB/Y -> new A/S/D + X/Y/B" || bad "migration: $(grep migrated $T/run.log)"
-[ "$(swapat $T)" = "310:1 326:2" ] && ok "migrated keys work (A = Past, D = Future)" || bad "migrated: swaps $(swapat $T)"
+[ "$(swapat $T)" = "310:1 326:3" ] && ok "migrated keys work (A = Past, D = Future)" || bad "migrated: swaps $(swapat $T)"
 grep -q "^KeyPresent=22" game/settings.ini && grep -q "^PadFuture=1" game/settings.ini && ! grep -q "Travel=" game/settings.ini && ok "settings.ini rewritten with KeyPresent / PadFuture, no *Travel keys" || bad "migrated ini: $(grep -E '^(Key|Pad)' game/settings.ini | tr '\n' ' ')"
 cp tools/settings.dev.ini game/settings.ini
 
@@ -211,11 +211,11 @@ mus() { grep -o "TF: music load: Data/Music/[A-Za-z0-9/]*.ogg" $1/run.log | sed 
 echo "        jp: $(mus $T) | us: $(mus $T2)"
 [ "$(mus $T | cut -d' ' -f1)" = "JP/R1A.ogg" ] && [ "$(col $T/trace.txt 250 28)" = 0 ] && ok "Soundtrack=jp (dev default): JP/R1A" || bad "jp: $(mus $T)"
 [ "$(mus $T2 | cut -d' ' -f1)" = "US/R1A.ogg" ] && [ "$(col $T2/trace.txt 250 28)" = 1 ] && ok "Soundtrack=us: US/R1A" || bad "us: $(mus $T2)"
-mus $T2 | grep -q "US/R1C.ogg" && ok "us: B from the Past = Good Future plays US/R1C (title card on the swap)" || bad "us: travel music $(mus $T2)"
+mus $T2 | grep -q "US/R1D.ogg" && ok "us: B from the Past = Bad Future plays US/R1D (title card on the swap)" || bad "us: travel music $(mus $T2)"
 T3=shots/md_ost_live; RSDK_TF_GAMEMODE=free play $T3 420 tests/md_soundtrack.input
 echo "        live: $(mus $T3)"
 grep -q "soundtrack switch to US: .* stage track Data/Music/US/R1A.ogg" $T3/run.log && ok "live switch at 300: the playing JP/R1A restarts as US/R1A" || bad "live: $(grep 'soundtrack switch' $T3/run.log)"
-[ "$(mus $T3)" = "JP/R1A.ogg US/R1A.ogg US/R1C.ogg JP/R1C.ogg" ] && ok "live: then the Good Future travel plays US/R1C, back to JP = JP/R1C" || bad "live: loads $(mus $T3)"
+[ "$(mus $T3)" = "JP/R1A.ogg US/R1A.ogg US/R1D.ogg JP/R1D.ogg" ] && ok "live: then the Bad Future travel plays US/R1D, back to JP = JP/R1D" || bad "live: loads $(mus $T3)"
 grep -q "soundtrack table: [1-9][0-9]* tracks" $T3/run.log && ok "live: loop points from the title card scripts ($(grep -o 'table: [0-9]* tracks' $T3/run.log))" || bad "live: no soundtrack table"
 grep -q "^Soundtrack=jp" tools/native/settings.native.ini && grep -q "^Soundtrack=jp" web/settings.web.ini && ok "shipped: JP soundtrack" || bad "shipped soundtrack"
 
