@@ -74,6 +74,7 @@ grep -q "continue slot 3, mode classic -> stage list 1 position 10 (R31A)" $T/ru
   && ok "level 3 R31A: Collision Chaos 1 in Classic with the slot's 7 lives and 7 stones" || bad "level: $(grep 'front end:\|native front' $T/run.log) $(gp $T Player.Lives)/$(gp $T SpecialStage.TimeStones)"
 T=shots/nf_newlevel; RSDK_TF_NATIVESTART="newlevel 4 free R41A" play $T 300 "" 290
 grep -q "new game in slot 4, mode free -> stage list 1 position 20 (R41A)" $T/run.log && ok "newlevel 4 free R41A: a new Free game from Tidal Tempest 1" || bad "newlevel: $(grep 'front end:\|native front' $T/run.log)"
+[ "$(slot 4 | awk '{print $4}')" = 21 ] && ok "slot 4 continues at Tidal Tempest 1 (stage position 20 + 1 saved)" || bad "slot 4 = $(slot 4)"
 T=shots/nf_empty; RSDK_TF_NATIVESTART="continue 7" play $T 300
 grep -q "native front: NativeStart slot is empty, quitting" $T/run.log && ok "continue on an empty slot quits" || bad "empty: $(grep 'native front' $T/run.log)"
 

@@ -39,7 +39,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
     public static native void nativeSetZoom(int level);              // #52: 0 default, 1 (1.25x), 2 (1.5x); zones only
-    public static native void nativeBackKey(boolean mayQuit);       // Back: the title menus' back / quit on the title / settings in a stage
+    public static native void nativeBackKey(boolean mayQuit);
+    public static native void nativeQuit(); // end the run cleanly from the engine thread (saves the slot's play time), then SDL closes us       // Back: the title menus' back / quit on the title / settings in a stage
 
     /** set by the settings page ("Quit game" / "Restart game"); handled when the game comes back */
     static volatile boolean sQuitRequested = false;
@@ -292,7 +293,15 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         if (SDLActivity.mBrokenLibraries || controls == null) return;
         if (sQuitRequested) {
             sQuitRequested = false;
-            finish(); // SDLActivity.onDestroy sends SDL_QUIT and waits for the engine thread
+            // the engine quits itself at its next frame (the slot's play time is written), SDL then finishes this activity;
+            // if that does not happen soon, finish it the old way (SDLActivity.onDestroy sends SDL_QUIT)
+            try {
+                nativeQuit();
+            } catch (UnsatisfiedLinkError e) {
+                finish();
+                return;
+            }
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!isFinishing()) finish(); }, 2000);
             return;
         }
         controls.reloadPrefs();

@@ -29,7 +29,7 @@ game data; each one needs your `Data.rsdk`:
 
 | Download | Where `Data.rsdk` goes |
 |---|---|
-| Android APK (`timeflash-android-<version>.apk`, Android 8 or newer) | Install the APK. On the first start the app asks for your `Data.rsdk` with the system file picker and copies it into its own folder (`Android/data/dev.awkto.timeflash/files/game/`); then, and on every start after that, it opens on the title with the save slots. Settings > Data can import it again. |
+| Android APK (`timeflash-android-<version>.apk`, Android 8 or newer) | Install the APK. On the first start the app asks for your `Data.rsdk` with the system file picker and copies it into its own folder (`Android/data/dev.awkto.timeflash/files/game/`); then, and on every start after that, it opens on its save slot screen. Settings > Data can import it again. |
 | Linux (`timeflash-linux-x86_64.tar.gz`, glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora, Arch, ...) | Unpack, copy `Data.rsdk` into the `timeflash-linux-x86_64` folder next to `RSDKv3`, start `./run.sh`. SDL2 and the codec libraries are bundled. |
 | Windows (`timeflash-windows-x64.zip`, Windows 10 / 11) | Unpack, copy `Data.rsdk` into the folder next to `RSDKv3.exe`, double-click `RSDKv3.exe`. It is not code-signed, so SmartScreen may warn: More info > Run anyway. |
 | Web (`timeflash-web.tar.gz`) | The same page as above, to host yourself as plain static files. The page asks for `Data.rsdk` in the browser. |
@@ -64,8 +64,8 @@ transition the old period keeps animating underneath, or can be frozen.
 
 **More.**
 
-- Its own title screen with **8 save slots** (continue, new game, load, change mode, delete). Each slot remembers its play mode. The
-  original Sega intro and menus are still in Extras.
+- Its own title screen with **8 save slots** (continue, new game, load, change mode, delete; on Android a native slot screen that also has
+  a level select for Free slots and finished games). Each slot remembers its play mode. The original Sega intro and menus are still in Extras.
 - **Level map** (web and Android): the whole act in all four periods, drawn from your data, with rings, item boxes, enemies, time
   posts and the Past machines marked. The game pauses while it is open.
 - **Zoom out**: Default, Zoom 1 (1.25x more of the level) or Zoom 2 (1.5x), switchable while playing, in the zones only.

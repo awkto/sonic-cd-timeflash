@@ -328,7 +328,7 @@ public class FrontActivity extends Activity {
                 ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(46), ui.dp(10)));
         ui.addRow(card, intro);
         boolean classic = Prefs.classicMenus(this);
-        ui.addRow(card, ui.switchRow("Classic menus", "Use the original Sega title and menus (and their 4 save slots) instead of this screen",
+        ui.addRow(card, ui.switchRow("Classic menus", "A button here for the original Sega title and menus (they use slots 1-4)",
                 classic, on -> {
                     Prefs.set(this, "classicMenus", on ? "true" : "false");
                     show();

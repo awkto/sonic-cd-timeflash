@@ -694,6 +694,12 @@ static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
             if (!strcasecmp(stageList[STAGELIST_REGULAR][s].folder, folder)) {
                 list    = STAGELIST_REGULAR;
                 zonePos = pos = s;
+                if (fresh) { // a new game from that act: the slot continues there too
+                    r[3]       = s + 1;
+                    tfOwnWrite = true;
+                    WriteSaveRAMData();
+                    tfOwnWrite = false;
+                }
                 break;
             }
     }

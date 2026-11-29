@@ -71,7 +71,9 @@ A jumps. Settings files from 0.1 (`KeyTravel` / `PadTravel`) are migrated on sta
 
 | Key | Values (shipped default first) | Env | Notes |
 |---|---|---|---|
-| `StartStage` | `Title` (dev: `R11A`) | | `Title` = the TimeFlash title with 8 save slots; a stage folder (`R11A`, `R12A`, `R31A`, ...) = quick play straight into that stage, no save slot (web: Start at; Android: Settings > Game > Quick play). Only used while `[Dev] StartingCategory` / `StartingScene` are 0 |
+| `StartStage` | `Title` (dev: `R11A`) | | `Title` = the TimeFlash title with 8 save slots; a stage folder (`R11A`, `R12A`, `R31A`, ...) = quick play straight into that stage, no save slot (the web page's Start at). Only used while `[Dev] StartingCategory` / `StartingScene` are 0 |
+| `NativeFront` | `false` (Android: `true`) | `RSDK_TF_NATIVEFRONT` | the platform draws the title and the save slots (the Android app): the engine never shows its own front end and quits where it would go back to it |
+| `NativeStart` | empty | `RSDK_TF_NATIVESTART` | with `NativeFront`: `continue N`, `new N <mode>`, `level N <stage>`, `newlevel N <mode> <stage>`, `intro`, or empty (the classic menus with `ClassicMenus=true`); written by the app at every start |
 | `ClassicMenus` | `false` | `RSDK_TF_CLASSICMENUS` | boot into the original Sega logo, title and menus instead of the TimeFlash front end |
 
 ## Legacy keys
