@@ -42,12 +42,14 @@
 
 
 sub ObjectMain
-	// TimeFlash #32 (SkipActEnd): jump / Start during the spin or the run-out skips them: the results start right away and
+	// TimeFlash #32 (SkipActEnd): Start (#48: not jump; TimeFlash.SkipOpen stops it pausing) during the spin or the run-out skips them: the results start right away and
 	// skip themselves (TimeFlash.Skipping), so the bonuses are added at once and the next act loads after a short fade.
 	// Ignored in the first ~16 frames of the spin (that press was the jump past the post). Once ActFinish runs, it handles the press.
+	TimeFlash.SkipOpen = false
 	if Object.State > SIGNPOST_IDLE
 		if Object.State < SIGNPOST_STOP_PLAYER
 			CheckResult = true
+			TimeFlash.SkipOpen = TimeFlash.SkipEnd
 			if Object.State == SIGNPOST_FLIP
 				if Object.Timer > 6
 					CheckResult = false

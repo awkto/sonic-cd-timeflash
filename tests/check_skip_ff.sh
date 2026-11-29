@@ -34,23 +34,29 @@ T=shots/skff_nopress; play $T 1800 $I/a.input
 RSDK_TF_SKIPACTEND=0 play shots/skff_off2 1800 $I/a.input
 cmp -s shots/skff_nopress/trace.txt shots/skff_off2/trace.txt && ok "SkipActEnd=1 without a press: identical trace to SkipActEnd=0 ($(wc -l < $T/trace.txt) lines)" || bad "no press: trace differs from vanilla"
 for p in 330 340 600 900 1200 1450; do
-  T=shots/skff_p$p; { r11; echo "$p a down"; echo "$((p + 2)) a up"; } > $I/p$p.input
+  T=shots/skff_p$p; { r11; echo "$p start down"; echo "$((p + 2)) start up"; } > $I/p$p.input
   play $T 1800 $I/p$p.input
   L=$(loadat $T R12A); S=$(at $T Player.Score $L); V=$(at $T Player.Lives $L)
-  [ "$S/$V" = "$S0/$V0" ] && [ -n "$L" ] && [ "$L" -lt "$L0" ] && ok "A at $p: R12A at $L ($((L0 - L)) frames = $(awk -v n=$((L0 - L)) 'BEGIN{printf "%.1f", n/60}') s sooner), score $S, lives $V" \
-    || bad "A at $p: R12A at $L, score $S, lives $V (want < $L0, $S0, $V0)"
+  [ "$S/$V" = "$S0/$V0" ] && [ -n "$L" ] && [ "$L" -lt "$L0" ] && ok "Start at $p: R12A at $L ($((L0 - L)) frames = $(awk -v n=$((L0 - L)) 'BEGIN{printf "%.1f", n/60}') s sooner), score $S, lives $V" \
+    || bad "Start at $p: R12A at $L, score $S, lives $V (want < $L0, $S0, $V0)"
 done
-T=shots/skff_grace; { r11; echo "305 a down"; echo "307 a up"; } > $I/grace.input; play $T 1800 $I/grace.input
-[ "$(loadat $T R12A)" = "$L0" ] && ok "A in the first frames of the spin (the jump past the post) does not skip" || bad "grace: R12A at $(loadat $T R12A)"
-T=shots/skff_start; { r11; echo "600 start down"; echo "602 start up"; } > $I/start.input; play $T 1800 $I/start.input
-[ "$(last $T Player.Score)" = "$S0" ] && [ "$(loadat $T R12A)" -lt "$L0" ] && ok "Start skips too (no pause menu: the player has no control here)" || bad "start: R12A at $(loadat $T R12A)"
+T=shots/skff_grace; { r11; echo "305 start down"; echo "307 start up"; } > $I/grace.input; play $T 1800 $I/grace.input
+[ "$(loadat $T R12A)" = "$L0" ] && ok "Start in the first frames of the spin does not skip (and does not pause)" || bad "grace: R12A at $(loadat $T R12A)"
+# #48: jump never skips (A at the spin while Sonic still has control, A in the tally)
+for p in 340 900; do
+  T=shots/skff_a$p; { r11; echo "$p a down"; echo "$((p + 2)) a up"; } > $I/a$p.input; play $T 1800 $I/a$p.input
+  [ "$(loadat $T R12A)" = "$L0" ] && ok "#48: A at $p does not skip (R12A at $L0 as vanilla)" || bad "#48: A at $p: R12A at $(loadat $T R12A) (want $L0)"
+done
+# #48: Start before the sign post is still the pause button (the game stops: no R12A by 1800)
+T=shots/skff_pause; { r11; echo "250 start down"; echo "252 start up"; } > $I/pause.input; play $T 1800 $I/pause.input
+L=$(loadat $T R12A); [ -z "$L" ] || [ "$L" -gt "$L0" ] && ok "#48: Start before the post still pauses (R12A ${L:-not loaded})" || bad "#48: Start at 250 did not pause (R12A at $L)"
 grep -q "Data/Scripts.*error\|SCRIPT ERROR" shots/skff_p340/run.log && bad "script error in the log" || ok "no script errors"
 
 echo "== #32 big bonus: score 10000 + 999 rings (+50000 time) crosses three 50000 steps: the same 1-ups"
 big() { r11; echo "210 global Player.Score 10000"; echo "210 pvalue 0 999"; }
 T=shots/skff_bigoff; { big; watch 1800 2700; } > $I/bigoff.input; RSDK_TF_SKIPACTEND=0 play $T 2700 $I/bigoff.input
 B0=$(sl $T R12A)
-T=shots/skff_bigon; { big; echo "340 a down"; echo "342 a up"; } > $I/bigon.input; play $T 1800 $I/bigon.input
+T=shots/skff_bigon; { big; echo "340 start down"; echo "342 start up"; } > $I/bigon.input; play $T 1800 $I/bigon.input
 [ "$B0" = "159900/6" ] && [ "$(sl $T R12A)" = "$B0" ] && ok "score/lives $B0 with and without the skip (R12A at $(loadat $T R12A) vs $(loadat shots/skff_bigoff R12A))" \
   || bad "big bonus: $(sl $T R12A) vs $B0 (want 159900/6)"
 
@@ -60,10 +66,10 @@ T=shots/skff_r13off; r13 > $I/r13.input; RSDK_TF_SKIPACTEND=0 STAGE_POS=8 play $
 C0=$(loadat $T R31A); CS0=$(sl $T R31A)
 [ -n "$C0" ] && ok "vanilla: capsule hit at 244, R31A at $C0, score/lives $CS0" || bad "R13C vanilla: R31A never loaded"
 for p in 270 400 900; do
-  T=shots/skff_r13p$p; { r13; echo "$p a down"; echo "$((p + 2)) a up"; } > $I/r13p$p.input; STAGE_POS=8 play $T 2400 $I/r13p$p.input
+  T=shots/skff_r13p$p; { r13; echo "$p start down"; echo "$((p + 2)) start up"; } > $I/r13p$p.input; STAGE_POS=8 play $T 2400 $I/r13p$p.input
   L=$(loadat $T R31A)
-  [ "$(sl $T R31A)" = "$CS0" ] && [ -n "$L" ] && [ "$L" -lt "$C0" ] && ok "A at $p: R31A at $L ($((C0 - L)) frames sooner), score/lives $CS0" \
-    || bad "R13C A at $p: R31A at $L, $(sl $T R31A)"
+  [ "$(sl $T R31A)" = "$CS0" ] && [ -n "$L" ] && [ "$L" -lt "$C0" ] && ok "Start at $p: R31A at $L ($((C0 - L)) frames sooner), score/lives $CS0" \
+    || bad "R13C Start at $p: R31A at $L, $(sl $T R31A)"
 done
 
 echo "== #32 special stage results (SS1, time over with 50 rings = 10000 ring bonus)"
@@ -73,14 +79,14 @@ Q0=$(loadat $T R11A); QS0=$(sl $T R11A)
 [ "$QS0" = "10000/3" ] && ok "vanilla: R11A at $Q0, score/lives $QS0" || bad "SS1 vanilla: R11A at $Q0, $QS0"
 # 320-439 is the white-out of the special stage itself (not skippable), the results text comes in from 440
 for p in 460 700 1000; do
-  T=shots/skff_ssp$p; { ss; echo "$p a down"; echo "$((p + 2)) a up"; } > $I/ssp$p.input; STAGE_LIST=3 STAGE_POS=0 play $T 1600 $I/ssp$p.input
+  T=shots/skff_ssp$p; { ss; echo "$p start down"; echo "$((p + 2)) start up"; } > $I/ssp$p.input; STAGE_LIST=3 STAGE_POS=0 play $T 1600 $I/ssp$p.input
   L=$(loadat $T R11A)
-  [ "$(sl $T R11A)" = "$QS0" ] && [ -n "$L" ] && [ "$L" -lt "$Q0" ] && ok "A at $p: R11A at $L ($((Q0 - L)) frames sooner), score/lives $QS0" \
-    || bad "SS1 A at $p: R11A at $L, $(sl $T R11A)"
+  [ "$(sl $T R11A)" = "$QS0" ] && [ -n "$L" ] && [ "$L" -lt "$Q0" ] && ok "Start at $p: R11A at $L ($((Q0 - L)) frames sooner), score/lives $QS0" \
+    || bad "SS1 Start at $p: R11A at $L, $(sl $T R11A)"
 done
 T=shots/skff_ssbig; { echo "250 global Player.Score 45000"; ss | sed 's/ovalue 4 3 50/ovalue 4 3 300/'; } > $I/ssbig.input
 RSDK_TF_SKIPACTEND=0 STAGE_LIST=3 STAGE_POS=0 play $T 1600 $I/ssbig.input; QB0=$(sl $T R11A)
-T=shots/skff_ssbig2; { cat $I/ssbig.input; echo "700 a down"; echo "702 a up"; } > $I/ssbig2.input; STAGE_LIST=3 STAGE_POS=0 play $T 1600 $I/ssbig2.input
+T=shots/skff_ssbig2; { cat $I/ssbig.input; echo "700 start down"; echo "702 start up"; } > $I/ssbig2.input; STAGE_LIST=3 STAGE_POS=0 play $T 1600 $I/ssbig2.input
 [ "$QB0" = "105000/5" ] && [ "$(sl $T R11A)" = "$QB0" ] && ok "45000 + 300 rings (60000): score/lives $QB0 with and without the skip (2 extra lives)" || bad "SS1 big: $(sl $T R11A) vs $QB0 (want 105000/5)"
 
 echo "== #33 fast-forward: the same game state as normal speed with the same input per engine frame"
@@ -109,7 +115,7 @@ d=0; for f in shots/skff_tr1/frame*.png; do cmp -s $f shots/skff_tr4/$(basename 
 [ $d = 0 ] && ok "4x: identical transition frames (the transition plays 4x faster on screen)" || bad "travel: screenshots differ"
 
 echo "== #33 + #32: fast-forward through the act end, then skip: still the same score"
-T=shots/skff_ffend; { r11; echo "320 Tab down"; echo "800 Tab up"; echo "900 a down"; echo "902 a up"; } > $I/ffend.input; play $T 1800 $I/ffend.input
+T=shots/skff_ffend; { r11; echo "320 Tab down"; echo "800 Tab up"; echo "900 start down"; echo "902 start up"; } > $I/ffend.input; play $T 1800 $I/ffend.input
 [ "$(sl $T R12A)" = "$(sl shots/skff_p900 R12A)" ] && [ "$(last $T Player.Score)/$(last $T Player.Lives)" = "$S0/$V0" ] && [ "$(loadat $T R12A)" = "$(loadat shots/skff_p900 R12A)" ] && ok "score/lives $S0/$V0, R12A at $(loadat $T R12A) as without fast-forward" || bad "ff + skip: $(last $T Player.Score)/$(last $T Player.Lives) R12A at $(loadat $T R12A)"
 
 echo "== #33 audio: 60 fps pacing, fast-forward held for 1200 engine frames with music and sound effects: no stall / lock leak"
