@@ -475,6 +475,12 @@
             <option value="jp" data-hint="The original score (default)">JP / EU</option>
             <option value="us" data-hint="The North American score; the Past is the same in both">US</option>
           </select></div>
+        <div class="row"><div class="name">Jump sound</div>
+          <select id="jumpsound" class="sr" tabindex="-1">
+            <option value="cd" data-hint="The game's own jump (default)" selected>Sonic CD</option>
+            <option value="classic" data-hint="TimeFlash's own jump in the style of Sonic 3">Sonic 3 style</option>
+            <option value="hybrid" data-hint="TimeFlash's own jump, between the two">Hybrid</option>
+          </select></div>
       </div></section>
 
     <section class="group" id="g-display"><h3><svg class="i"><use href="#i-screen"/></svg>Display</h3>
@@ -879,6 +885,13 @@
     camSel.onchange = function () { lsSet("tfCamera", camSel.value); if (window.__tfStarted) Module.tfReq = 230 + CAMS.indexOf(camSel.value); };
   })();
 
+  // #60: jump sound (cd default), remembered, live while playing (Module.tfReq 250 cd / 251 classic / 252 hybrid)
+  var jsSel = $("jumpsound"), JUMPS = ["cd", "classic", "hybrid"];
+  (function () {
+    var v = qs.get("jump") || lsGet("tfJumpSound"); jsSel.value = JUMPS.indexOf(v) >= 0 ? v : "cd";
+    jsSel.onchange = function () { lsSet("tfJumpSound", jsSel.value); if (window.__tfStarted) Module.tfReq = 250 + JUMPS.indexOf(jsSel.value); };
+  })();
+
   // #52: zoom out (zones only), remembered, live while playing (Module.tfReq 240 default / 241 zoom 1 / 242 zoom 2); V in the game cycles it
   var zoomSel = $("zoom"), ZOOMS = ["Default", "Zoom 1", "Zoom 2"];
   function zoomShow(l) {
@@ -948,7 +961,7 @@
     layout();
   }
   segmented(aspSel); segmented(zoomSel); segmented(scSel);
-  segmented(tsSel); segmented(sdSel); segmented(camSel); segmented(ostSel);
+  segmented(tsSel); segmented(sdSel); segmented(camSel); segmented(ostSel); segmented(jsSel);
   curWidth = wantWidth(); layout();
   aspSel.onchange = function () { lsSet("tfAspect", aspSel.value); setWidth(wantWidth()); if (!drawerOpen()) $("canvas").focus(); };
   scSel.onchange = function () { lsSet("tfScale", scSel.value); layout(); if (!drawerOpen()) $("canvas").focus(); };
@@ -1095,6 +1108,7 @@
       ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
       ini = ini.replace(/^WarpStripSound=.*$/m, "WarpStripSound=" + ($("warpsound").checked ? "true" : "false")); // #47
       ini = ini.replace(/^ClassicMenus=.*$/m, "ClassicMenus=" + ($("classicmenus").checked ? "true" : "false")); // #36
+      ini = /^JumpSound=/m.test(ini) ? ini.replace(/^JumpSound=.*$/m, "JumpSound=" + jsSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nJumpSound=" + jsSel.value); // #60
       ini = /^Zoom=/m.test(ini) ? ini.replace(/^Zoom=.*$/m, "Zoom=" + zoomSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nZoom=" + zoomSel.value); // #52
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }

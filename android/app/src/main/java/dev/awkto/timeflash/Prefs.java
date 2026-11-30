@@ -128,6 +128,18 @@ public final class Prefs {
     public static String soundtrack(Context c) { return "us".equals(get(c, "soundtrack", "jp")) ? "us" : "jp"; }
     /** modern (Sonic 2 style, default) | classic (Sega CD style) */
     public static String spindash(Context c) { return "classic".equals(get(c, "spindash", "modern")) ? "classic" : "modern"; }
+    /** #60: jump sound, engine order: cd (Sonic CD's own, default) | classic (TimeFlash's Sonic 3 style) | hybrid (TimeFlash's) */
+    public static final String[] JUMP_SOUNDS = { "cd", "classic", "hybrid" };
+    public static final String[] JUMP_SOUND_TITLES = { "Sonic CD", "Sonic 3 style", "Hybrid" };
+    public static String jumpSound(Context c) {
+        String v = get(c, "jumpSound", "cd");
+        return jumpSoundEngineId(v) > 0 ? v : "cd";
+    }
+    public static int jumpSoundEngineId(String s) {
+        for (int i = 0; i < JUMP_SOUNDS.length; i++)
+            if (JUMP_SOUNDS[i].equals(s)) return i;
+        return 0;
+    }
     /** #42: classic (Sonic CD camera, default) | mania (Sonic Mania vertical follow) */
     public static String camera(Context c) { return "mania".equals(get(c, "camera", "classic")) ? "mania" : "classic"; }
     /** #33: fast-forward speed while the >> button / RT / Tab is held: 2, 3, 4 (default) or 6 engine frames per shown frame */

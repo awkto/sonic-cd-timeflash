@@ -92,8 +92,8 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     await page.select('#startat', 'R11A');
     await page.click('#play');
     await sleep(2000); await page.focus('#canvas'); await sleep(8000);
-    const ini = await page.evaluate(() => Module.FS.readFile('/game/settings.ini', { encoding: 'utf8' }).split('\n').filter((l) => /^(GameMode|TransitionStyle|CameraStyle|ScreenWidth|StartStage|WarpStripSound)=/.test(l)).join(' '));
-    check('settings.ini at Play', /GameMode=free/.test(ini) && /CameraStyle=mania/.test(ini) && /ScreenWidth=424/.test(ini) && /TransitionStyle=.*wind/.test(ini) && /WarpStripSound=false/.test(ini), ini);
+    const ini = await page.evaluate(() => Module.FS.readFile('/game/settings.ini', { encoding: 'utf8' }).split('\n').filter((l) => /^(GameMode|TransitionStyle|CameraStyle|ScreenWidth|StartStage|WarpStripSound|JumpSound)=/.test(l)).join(' '));
+    check('settings.ini at Play', /GameMode=free/.test(ini) && /CameraStyle=mania/.test(ini) && /ScreenWidth=424/.test(ini) && /TransitionStyle=.*wind/.test(ini) && /WarpStripSound=false/.test(ini) && /JumpSound=cd/.test(ini), ini);
     const f0 = await frames(page); await sleep(2000); const f1 = await frames(page);
     check('game runs (frames advance)', f1 - f0 > 20, `${f1 - f0} frames in 2 s`);
     await page.keyboard.down('ArrowRight'); await sleep(2500); await page.keyboard.up('ArrowRight');
@@ -106,11 +106,13 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
     await shot(page, 'd06-settings-in-game');
     await page.click('#g-controls .seg button[data-value="classic"]'); await sleep(300);
     await page.click('#g-audio .seg button[data-value="us"]'); await sleep(300);
+    await page.click('#g-audio .seg button[data-value="hybrid"]'); await sleep(300); // #60
     await page.click('#g-time .seg button[data-value="normal"]'); await sleep(300);
     await page.click('#g-game .seg button[data-value="rings"]'); await sleep(600);
     await page.click('#g-display .seg button[data-value="320"]'); await sleep(1200);
     const live = logs.slice(n0).filter((l) => /TF: /.test(l));
     console.log('engine log after live changes:', live.slice(0, 12).join(' | '));
+    check('live jump sound: hybrid loaded into the jump slot (#60)', logs.slice(n0).some((l) => /TF: jump sound hybrid: global sfx \d+ <- Data\/SoundFX\/Global\/JumpHybrid\.wav/.test(l)) && await page.evaluate(() => localStorage.getItem('tfJumpSound') === 'hybrid'));
     check('live mode change came back from the engine', await page.evaluate(() => document.querySelector('#modebtn .v').textContent === 'Rings'));
     const cw = await page.evaluate(() => document.getElementById('canvas').width);
     check('aspect live resize to 4:3', (await page.evaluate(() => window.__tfLayout.width)) === 320 && cw % 320 === 0, `canvas.width ${cw}`);

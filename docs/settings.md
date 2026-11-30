@@ -89,6 +89,7 @@ off) > `RSDK_DEBUG_SWAP` > ini `DebugKeys` > ini `DebugSwap`.
 |---|---|---|---|
 | `[Game] OriginalControls` | `0` Modern (Sonic 2 style spindash), `1` Classic (Sega CD style), `-1` the save decides | | also picks the matching Super Peel Out; live on the web and Android |
 | `[Game] Soundtrack` | `jp` (JP/EU), `us`, `save` | `RSDK_SOUNDTRACK` | live switch keeps the stage music going in the other version |
+| `JumpSound` | `cd`, `classic`, `hybrid` | `RSDK_TF_JUMPSOUND` | Sonic CD's own jump, or TimeFlash's own synthesized "Sonic 3 style" (`classic`) or `hybrid` jump; live on the web and Android |
 | `[Window] ScreenWidth` | `530` (native, web), Android `320` portrait / `424` landscape | | 240 lines high; the web page's Aspect setting writes it |
 
 The rest of `settings.ini` (`[Dev]`, `[Game]`, `[Window]`, `[Audio]`, `[Keyboard 1]`, `[Controller 1]`) is the RSDKv3
@@ -97,7 +98,7 @@ decompilation's own and documented in the file.
 ## Web page URL options
 
 The web page remembers every choice in the browser. These URL parameters set them too: `?mode=rings|free|modern|classic|debug`,
-`?debugkeys=0|1`, `?camera=classic|mania`, `?zoom=0|1|2`, `?ff=<speed>`, `?skipend=0|1`, `?warpsound=0|1`, `?classicmenus=0|1`,
+`?debugkeys=0|1`, `?camera=classic|mania`, `?jump=cd|classic|hybrid`, `?zoom=0|1|2`, `?ff=<speed>`, `?skipend=0|1`, `?warpsound=0|1`, `?classicmenus=0|1`,
 `?aspect=4:3|16:10|16:9|wide|21:9|fit|<width>`, `?scale=sharp|integer|smooth`, `?fps=1` (frame counter), `?list=1&pos=N`
 (boot straight into a stage by stage list position).
 

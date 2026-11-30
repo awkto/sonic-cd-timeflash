@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * - mods/TimeFlash + mods/modconfig.ini from the APK assets (copied again when the APK changes)
  * - settings.ini from the APK template (assets/game/settings.ini = tools/native/settings.native.ini with the Android
  *   values from tools/build-android.sh), with the slot screen's choice (NativeFront=true + NativeStart, see FrontActivity),
- *   the settings page's mode, transition and StartStage, the screen width for the orientation, and the settings page's transition speed, soundtrack, spindash style, full screen, camera, fast-forward speed and act end skip.
+ *   the settings page's mode, transition and StartStage, the screen width for the orientation, and the settings page's transition speed, soundtrack, jump sound, spindash style, full screen, camera, fast-forward speed and act end skip.
  *   Volumes / language set in game are carried over.
  */
 public final class GameFiles {
@@ -137,6 +137,7 @@ public final class GameFiles {
         set.put("OriginalControls", "classic".equals(Prefs.spindash(c)) ? "1" : "0");
         set.put("FullScreen", Prefs.fullscreen(c) ? "true" : "false");
         set.put("CameraStyle", Prefs.camera(c)); // #42
+        set.put("JumpSound", Prefs.jumpSound(c)); // #60
         set.put("Zoom", String.valueOf(Prefs.zoom(c))); // #52
         set.put("FastForwardSpeed", String.valueOf(Prefs.ffSpeed(c))); // #33
         set.put("SkipActEnd", Prefs.skipActEnd(c) ? "true" : "false"); // #32
