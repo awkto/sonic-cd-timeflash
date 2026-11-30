@@ -59,7 +59,7 @@ are moved to the nearest safe spot (or, if there is none, the trip is refused).
 **Transitions.** Ten styles: `tiles` (16x16 tiles flip, nearest Sonic first), `anchored` (like tiles, but fixed to the map, so the old
 period stays behind as you run), `sweep`, `wind`, `rip` (a torn-paper edge), `warpstrip` (a strip of the original Time Warp
 background, drawn from your own data, with its sound), `radial`, `dither`, `blinds` and `instant` (a hard cut). Tick several and each
-trip picks one of them at random; the default pool is tiles, anchored and sweep. Speed: slow (default), normal or slower. During a
+trip picks one of them at random; the default is tiles. Speed: slow (default), normal or slower. During a
 transition the old period keeps animating underneath, or can be frozen.
 
 **More.**
@@ -84,9 +84,9 @@ transition the old period keeps animating underneath, or can be frozen.
 |---|---|---|---|
 | Move, look up / duck | Arrow keys | D-pad / left stick | D-pad |
 | Jump | Z, X or C | A | A (JUMP) |
-| Past / one back / arm back | A | X | X (PAST) |
-| Present (Free mode) | S | Y | Y (PRESENT) |
-| Future / one forward / arm forward | D | B | B (FUTURE) |
+| Past / one back / arm back | A | X | X (PAST; BACK in Rings, Modern) |
+| Present (Free mode) | S | Y | Y (PRESENT; Free only) |
+| Future / one forward / arm forward | D | B | B (FUTURE; AHEAD in Rings, Modern) |
 | Start, pause, skip the act end | Enter | Start | START |
 | Fast-forward (hold) | Tab | Right trigger | `>>` button |
 | Zoom out | V (Shift+V back) | | Magnifier button |

@@ -141,6 +141,9 @@ debug key. An APK signed with a different key cannot update one signed with the 
   (`GameActivity.nativeSetTouchPad` -> `engine/RSDKv3/TFAndroid.cpp`, `TF_TOUCH_*`), merged into `ProcessInput` with the keyboard / gamepad state
   (so pressing anything on the pad also counts as "press any button"). Only the presentation stage list (title, menus) treats the on-screen B
   as button B. The settings page has the button help.
+  The face buttons follow the play mode (#58; `TouchControlsView.applyControlMode`, which polls `GameActivity.nativeControlMode` = `tfGameMode`,
+  + 16 in the presentation stage list, 4 times a second): Free shows the table above; Rings and Modern show X = BACK and B = AHEAD and no Y;
+  Classic and debug show only A (the time posts travel); the menus show A = OK and B = BACK.
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.

@@ -29,8 +29,9 @@ public class SettingsActivity extends Activity {
     static final String BUTTON_HELP =
             "A jump · X Past · Y Present · B Future · Start pause · gear / Select settings (touch and gamepad alike).\n"
             + "Free: X / Y / B go to that period; B gives the Bad Future first, again in a Future the Good one (and back).\n"
-            + "Rings: X one period back, B one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
-            + "Modern: X / B arm a trip back / forward with a time post credit, then run; the same button cancels.\n"
+            + "Rings: X (BACK) one period back, B (AHEAD) one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
+            + "Modern: X (BACK) / B (AHEAD) arm a trip with a time post credit, then run; the same button cancels.\n"
+            + "Classic: the time posts travel, so the screen shows only A.\n"
             + "Hold >> (top right; gamepad RT / R2) to fast-forward. End of an act: Start skips to the next act.\n"
             + "Keyboard: arrows, Z/X/C jump, Enter start, A / S / D = X / Y / B, hold Tab = fast-forward.";
     private static final int REQ_PICK = 2;

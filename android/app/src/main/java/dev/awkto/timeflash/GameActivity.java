@@ -29,6 +29,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     // engine bridge, engine/RSDKv3/TFAndroid.cpp
     public static native void nativeSetTouchPad(int mask);
     public static native void nativeSetGameMode(int engineMode);
+    public static native int nativeControlMode();                    // #58: TFGameMode, + 16 in the menus (TouchControlsView polls it)
     public static native void nativeSetTransition(int engineStyle);
     public static native void nativeSetTransitionPool(int styleBits); // #44: 1 bit = that style, 2+ = random from them
     public static native void nativeSetTransitionSpeed(int speed);   // #28: 0 normal, 1 slow, 2 slower
