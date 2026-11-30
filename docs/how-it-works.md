@@ -167,7 +167,7 @@ cycles to the next one, **Shift+F6** / **Shift+9** to the previous. Cycle order:
 `warpstrip`, `radial`, `dither`, `blinds`, then **Random** (the pool, below). The choice is printed, put in the window title and shown as a toast on the web page (the button label follows it and
 the web page remembers it in localStorage). Gameplay-mode time-post warps use the current transition too (`instant` = hard cut).
 **F7** (web **0**) toggles live / frozen (old period keeps rendering, or a frozen frame of it). Settings: `[TimeFlash] TransitionStyle=instant|tiles|anchored|sweep|wind|rip|warpstrip|radial|dither|blinds`, a comma list of them, or `random`
-(starting value; engine default `tiles`, shipped default the pool `tiles,anchored,sweep`), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
+(starting value; default `tiles`), `TransitionFrames=40`, `TransitionLive=true`, `TransitionRipDir=motion|reverse|ltr|rtl`; env overrides `RSDK_TRANS_STYLE`, `RSDK_TRANS_FRAMES`, `RSDK_TRANS_LIVE`, `RSDK_TRANS_RIPDIR`.
 (The older Shift+F1-F4 / web 5-8 "swap with a transition" keys are gone: F1-F4 / 1-4 always use the current transition.)
 - **Random pool**: `TransitionStyle=tiles,anchored,wind` (two or more names, separated by commas) = every time travel picks one of them at
   random, never the same one twice in a row; `TransitionStyle=random` = from every style except `instant`; one name = that style (old values keep
@@ -283,9 +283,8 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   from the mod's text scripts), and a playing stage track restarts in the other version with the usual crossfade (a different arrangement, so
   from the start; jingles keep playing and end into the new track). The Past tracks are the same in both. After a live switch the first swaps
   read the new oggs from the data file instead of the per-act memory cache (a few ms).
-- **Transition style default**: the engine's own default is `tiles`; the shipped native and web ini files, the web page and the Android
-  app start with the random pool `tiles,anchored,sweep` (the dev ini uses plain `tiles`). Older remembered defaults (`sweep`, then `tiles`)
-  move to the current default once; a style picked by hand is kept.
+- **Transition style default: `tiles`**: engine default, all ini files, the web page and the Android app. Older remembered defaults
+  (`sweep`, then the 0.6.1-0.9 random pool `tiles,anchored,sweep`) move to it once; a style picked by hand is kept.
 - **Transition speed default: slow** (1.33 s, the transitions read better at half speed): engine default, all three ini files,
   the Android app (a stored `normal` from 0.2, which the old settings page wrote as soon as it was opened, moves to slow once) and the web page.
 - **Transition speed** only stretches the picture: every style is driven by `frame / frames` (tiles / sweep flip thresholds and flashes, rip and

@@ -243,10 +243,10 @@ grep -q "transition end style=tiles .*frames=40 " $T/run.log && ok "settings.ini
 setini TransitionSpeed=DEL; T=shots/md_ts_def; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
 grep -q "transition end style=tiles .*frames=80 " $T/run.log && ok "default (no TransitionSpeed in settings.ini): slow, 80 frames" || bad "default speed: $(grep 'transition end' $T/run.log)"
 [ "$(grep -l '^TransitionSpeed=slow' tools/settings.dev.ini tools/native/settings.native.ini web/settings.web.ini | wc -l)" = 3 ] && ok "shipped: TransitionSpeed=slow (dev, native, web)" || bad "shipped transition speed"
-[ "$(grep -l '^TransitionStyle=tiles,anchored,sweep$' tools/native/settings.native.ini web/settings.web.ini | wc -l)" = 2 ] && ok "shipped: TransitionStyle=tiles,anchored,sweep (native, web; #50; the dev ini keeps tiles for the tests)" || bad "shipped transition style"
-# #50: no TransitionStyle key at all = the tiles / anchored / sweep pool (engine default)
+[ "$(grep -l '^TransitionStyle=tiles$' tools/native/settings.native.ini web/settings.web.ini | wc -l)" = 2 ] && ok "shipped: TransitionStyle=tiles (native, web; #59)" || bad "shipped transition style"
+# #59: no TransitionStyle key at all = tiles (engine default; #50 had the tiles / anchored / sweep pool)
 setini TransitionStyle=DEL; T=shots/md_style_def; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
-grep -Eq "random transition: (tiles|anchored|sweep) \(pool tiles,anchored,sweep\)" $T/run.log && ok "default (no TransitionStyle in settings.ini): random of tiles / anchored / sweep (#50)" || bad "default style: $(grep -E 'transition end|random transition' $T/run.log | head -2)"
+grep -q "transition end style=tiles " $T/run.log && ! grep -q "random transition" $T/run.log && ok "default (no TransitionStyle in settings.ini): tiles (#59)" || bad "default style: $(grep -E 'transition end|random transition' $T/run.log | head -2)"
 # #44: a comma list in settings.ini = random pool; the Android / web pool (style bits) and F6 cycling (singles, then "random")
 setini TransitionStyle=anchored,warpstrip; T=shots/md_pool_ini; RSDK_TF_GAMEMODE=free play $T 440 tests/md_tspeed.input
 grep -q "transition style=anchored,warpstrip " $T/run.log && grep -Eq "random transition: (anchored|warpstrip) \(pool anchored,warpstrip\)" $T/run.log \

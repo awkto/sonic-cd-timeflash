@@ -39,7 +39,7 @@ A jumps. Settings files from 0.1 (`KeyTravel` / `PadTravel`) are migrated on sta
 
 | Key | Values (shipped default first) | Env | Notes |
 |---|---|---|---|
-| `TransitionStyle` | `tiles,anchored,sweep` (engine default `tiles`) | `RSDK_TRANS_STYLE` | `instant`, `tiles`, `anchored`, `sweep`, `wind`, `rip`, `warpstrip`, `radial`, `dither`, `blinds`; a comma list = a random one of them per travel (never the same twice in a row); `random` = any except `instant`. F6 / Shift+F6 (web 9) cycles |
+| `TransitionStyle` | `tiles` | `RSDK_TRANS_STYLE` | `instant`, `tiles`, `anchored`, `sweep`, `wind`, `rip`, `warpstrip`, `radial`, `dither`, `blinds`; a comma list = a random one of them per travel (never the same twice in a row); `random` = any except `instant`. F6 / Shift+F6 (web 9) cycles |
 | `TransitionSpeed` | `slow` (1.33 s), `normal` (0.67 s), `slower` (2 s) | `RSDK_TRANS_SPEED` | |
 | `TransitionFrames` | `40` | `RSDK_TRANS_FRAMES` | length of `normal`; `slow` is x2, `slower` x3 |
 | `TransitionLive` | `true` | `RSDK_TRANS_LIVE` | the old period keeps rendering during the transition; `false` = a frozen frame. F7 (web 0) toggles |

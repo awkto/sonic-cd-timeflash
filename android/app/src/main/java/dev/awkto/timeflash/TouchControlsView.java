@@ -42,8 +42,12 @@ public class TouchControlsView extends View {
     private final boolean overlay;
     private final Runnable openSettings;
     private JSONObject cfg = new JSONObject();
-    private final int[] faceAction = { JUMP, FUTURE, PAST, PRESENT }; // A B X Y, from "actions" (#27)
-    private final String[] faceLabel = { "JUMP", "FUTURE", "PAST", "PRESENT" };
+    private final int[] cfgAction = { JUMP, FUTURE, PAST, PRESENT }; // A B X Y, from "actions" (#27): the Free mode layout
+    private final String[] cfgLabel = { "JUMP", "FUTURE", "PAST", "PRESENT" };
+    private final int[] faceAction = cfgAction.clone(); // what each face button does now (#58: depends on the play mode)
+    private final String[] faceLabel = cfgLabel.clone();
+    private final boolean[] faceShown = { true, true, true, true };
+    private int controlMode = -2; // last nativeControlMode() value, -2 = not read yet
     private boolean haptics = true;
     private boolean gamepadMode = false; // only the gear (a gamepad is connected or the controls are off)
     private String hint = "";
@@ -86,8 +90,8 @@ public class TouchControlsView extends View {
             for (int i = 0; i < 4 && actions != null; i++) {
                 String a = actions.optString(FACE[i], "");
                 if (a.isEmpty()) continue;
-                faceAction[i] = actionBit(a);
-                faceLabel[i] = labels != null ? labels.optString(a, a.toUpperCase()) : a.toUpperCase();
+                cfgAction[i] = actionBit(a);
+                cfgLabel[i] = labels != null ? labels.optString(a, a.toUpperCase()) : a.toUpperCase();
             }
         } catch (Exception e) {
             Log.e("TimeFlash", "controls layout load failed", e);
@@ -99,6 +103,76 @@ public class TouchControlsView extends View {
         reloadPrefs();
         if (!overlay)
             setBackgroundColor(Color.rgb(18, 19, 28));
+    }
+
+    /**
+     * #58: the face buttons follow the play mode (engine TFGameMode: 0 debug, 1 classic, 2 modern, 3 free, 4 rings; + 16 in the
+     * menus). Free: the layout from controls_layout.json (Past / Present / Future). Rings and Modern travel one period at a
+     * time, so X is BACK, B is AHEAD and Y (Present) is gone. Classic and debug use the time posts: only A (jump). The menus:
+     * A and B (back).
+     */
+    private void applyControlMode(int m) {
+        if (m == controlMode) return;
+        controlMode = m;
+        int mode = m & 15;
+        boolean menus = (m & 16) != 0;
+        for (int i = 0; i < 4; i++) {
+            faceAction[i] = cfgAction[i];
+            faceLabel[i] = cfgLabel[i];
+            faceShown[i] = true;
+        }
+        if (m < 0 || (mode == 3 && !menus)) { invalidate(); return; } // unknown (no engine yet) or Free: as configured
+        for (int i = 0; i < 4; i++) {
+            int a = cfgAction[i];
+            if (menus) {
+                if (a == JUMP) faceLabel[i] = "OK";
+                else if (a == FUTURE) faceLabel[i] = "BACK";
+                else faceShown[i] = false;
+            } else if (a == PAST && (mode == 2 || mode == 4)) faceLabel[i] = "BACK";
+            else if (a == FUTURE && (mode == 2 || mode == 4)) faceLabel[i] = "AHEAD";
+            else if (a != JUMP && a != START) faceShown[i] = false;
+            if (!faceShown[i]) { faceAction[i] = 0; faceLabel[i] = ""; }
+        }
+        // a finger on a face button that just went away lets go of it; the d-pad and the other buttons stay held
+        boolean dropped = false;
+        for (int k = pointers.size() - 1; k >= 0; k--) {
+            int[] pc = pointers.valueAt(k);
+            if (pc[0] != CTRL_BUTTONS) continue;
+            boolean still = false;
+            for (int i = 0; i < 4; i++) still |= faceAction[i] != 0 && faceAction[i] == pc[1];
+            if (!still) { pointers.removeAt(k); dropped = true; }
+        }
+        if (dropped) {
+            mask = 0;
+            for (int k = 0; k < pointers.size(); k++) mask |= pointers.valueAt(k)[1];
+            send();
+        }
+        invalidate();
+    }
+
+    private final Runnable pollMode = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                applyControlMode(GameActivity.nativeControlMode());
+            } catch (UnsatisfiedLinkError e) {
+                return; // no engine (layout preview): keep the configured buttons
+            }
+            postDelayed(this, 250);
+        }
+    };
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        removeCallbacks(pollMode);
+        post(pollMode);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(pollMode);
+        super.onDetachedFromWindow();
     }
 
     static int actionBit(String a) {
@@ -208,6 +282,7 @@ public class TouchControlsView extends View {
         int best = -1;
         float bestD = btnR * 1.45f; // generous, a thumb between two buttons still hits one
         for (int i = 0; i < 4; i++) {
+            if (!faceShown[i]) continue;
             float[] p = facePos(i);
             float d = (float) Math.hypot(x - p[0], y - p[1]);
             if (d < bestD) { bestD = d; best = i; }
@@ -349,6 +424,7 @@ public class TouchControlsView extends View {
         // face buttons with the action under the letter
         int[] tints = { Color.rgb(90, 190, 110), Color.rgb(225, 95, 95), Color.rgb(95, 145, 235), Color.rgb(232, 200, 80) };
         for (int i = 0; i < 4; i++) {
+            if (!faceShown[i]) continue;
             float[] p = facePos(i);
             boolean on = faceAction[i] != 0 && (mask & faceAction[i]) != 0 && pressedFace(i);
             fill.setColor(col(on ? tints[i] : base, 1f));

@@ -155,6 +155,12 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTouchPad(J
 }
 // engine order: 0 debug, 1 classic, 2 modern, 3 free, 4 rings (TFGameMode)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetGameMode(JNIEnv *, jclass, jint mode) { tfReqMode.store(mode); }
+// #58: what the on-screen face buttons do right now: the play mode (TFGameMode), + 16 in the menus (the presentation stage list,
+// where B is back). Read from the UI thread a few times a second; plain ints, a stale value only means one late redraw.
+JNIEXPORT jint JNICALL Java_dev_awkto_timeflash_GameActivity_nativeControlMode(JNIEnv *, jclass)
+{
+    return tfGameMode | (activeStageList == STAGELIST_PRESENTATION ? 16 : 0);
+}
 // engine order: instant tiles sweep wind rip radial dither blinds anchored warpstrip (TFTransStyle)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransition(JNIEnv *, jclass, jint style) { tfReqStyle.store(style); }
 // #44: bit per engine style id; one bit = that style, two or more = a random one of them on every time travel
