@@ -10,7 +10,7 @@ copy of Sonic CD (2011); every build reads the data from your copy at runtime an
 
 | Part | License | Notes |
 |---|---|---|
-| TimeFlash's own code and docs: `android/`, `web/`, `tools/`, `tests/`, `.github/`, `mod/TimeFlash/mod.ini`, `mod/TimeFlash/Data/Game/Game.xml`, `README.md`, `NOTICE.md`, `docs/` | MIT, see [LICENSE](LICENSE) | Copyright (c) 2026 awkto |
+| TimeFlash's own code and docs: `android/`, `web/`, `tools/`, `tests/`, `.github/`, `mod/TimeFlash/mod.ini`, `mod/TimeFlash/Data/Game/Game.xml`, `mod/TimeFlash/Data/SoundFX/` (TimeFlash's own jump sounds, synthesized by `tools/gen-jump.py`, no sampled audio), `README.md`, `NOTICE.md`, `docs/` | MIT, see [LICENSE](LICENSE) | Copyright (c) 2026 awkto |
 | `engine/` (the RSDKv3 decompilation, with the TimeFlash engine changes) | RSDKv3/v4 Decompilation Source Code License v2, see [engine/LICENSE.md](engine/LICENSE.md) | non-commercial use only, credit the original authors, no game assets, DLC (Plus) code disabled in shared builds |
 | `mod/TimeFlash/Data/Scripts/` (591 Sonic CD game scripts, 27 of them modified by TimeFlash) | **not** covered by the MIT license | © SEGA; see [the notice in that folder](mod/TimeFlash/Data/Scripts/README.md) |
 | `engine/dependencies/all/tinyxml2/` | zlib license (`LICENSE.txt` there) | TinyXML-2 by Lee Thomason |

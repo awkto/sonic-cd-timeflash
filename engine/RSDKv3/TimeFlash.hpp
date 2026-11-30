@@ -51,6 +51,15 @@ bool TF_KeyOwned(int scancode);             // the same for a keyboard key
 extern int tfSoundtrack, tfSoundtrackCfg;
 void TF_ApplySoundtrackAtStart();           // after the globals and the save RAM are loaded
 void TF_SetSoundtrack(int st);              // live (Android settings, web): switches the playing stage music too
+// Jump sound (#60): [TimeFlash] JumpSound=cd|classic|hybrid, env RSDK_TF_JUMPSOUND (Audio.cpp)
+enum TFJumpSound { TF_JUMP_CD, TF_JUMP_CLASSIC, TF_JUMP_HYBRID, TF_JUMP_COUNT };
+extern int tfJumpSound, tfJumpSoundCfg;
+const char *TF_JumpSoundName(int js);
+int TF_JumpSoundFromName(const char *name); // -1 if unknown
+void TF_JumpSoundInitSettings();            // after settings.ini
+void TF_JumpSoundGlobalsLoaded();           // end of LoadGlobalSfx: find the jump's slot, load the picked sound into it
+void TF_JumpSoundApply();                   // load the picked sound into the slot if it holds another one
+void TF_SetJumpSound(int js);               // live (Android settings, web, harness `tfset jumpsound`)
 void TF_SetSpindash(int cd);                // live: [Game] OriginalControls 0 = Sonic 2 style, 1 = Sega CD style
 void TF_KeyLatch(int scancode);             // SDL key-down of a TimeFlash key (short taps at low fps)
 void TF_NoticeDraw();                       // short on-screen notice (mode change), SW renderer, end of DrawStageGFX

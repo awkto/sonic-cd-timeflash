@@ -1,0 +1,22 @@
+# #60 jump sound: R11A, standing at the start (control from about frame 196). Jumps with the starting sound, then live switches:
+# to classic in the same frame as a jump, to hybrid two frames into a jump (the jump sound is still playing), back to cd, and a
+# burst of switches right before a jump.
+200 A down
+204 A up
+250 tfset jumpsound 1
+250 A down
+254 A up
+300 A down
+302 tfset jumpsound 2
+304 A up
+350 A down
+354 A up
+400 tfset jumpsound 0
+401 A down
+405 A up
+450 tfset jumpsound 2
+451 tfset jumpsound 1
+452 tfset jumpsound 2
+453 tfset jumpsound 1
+453 A down
+457 A up

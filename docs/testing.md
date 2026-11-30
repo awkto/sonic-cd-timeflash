@@ -50,7 +50,7 @@ The sections of [how-it-works.md](how-it-works.md) list the switches that belong
 | Variable / input line | Effect |
 |---|---|
 | `<frame> tfpast\|tfpresent\|tffuture down\|up` | press the TimeFlash X / Y / B buttons through their configured keys |
-| `<frame> tfset <name> <n>` | change a live setting as the Android / web pages do (`soundtrack`, `spindash`, `tspeed`, `camera`, `zoom`, `zoomcycle`, `ffspeed`, `skipactend`, `tpool`, `tcycle`) |
+| `<frame> tfset <name> <n>` | change a live setting as the Android / web pages do (`soundtrack`, `spindash`, `tspeed`, `camera`, `jumpsound`, `zoom`, `zoomcycle`, `ffspeed`, `skipactend`, `tpool`, `tcycle`) |
 | `<frame> teleport <x> <y> [speed]` | move the player (also snaps the camera) |
 | `<frame> global <name> <value>`, `<frame> gprint <global>` | set / print a script global |
 | `<frame> pvalue <n> <value>` | set `Player.ValueN` |
@@ -92,6 +92,7 @@ Run each from the repo root after `tools/setup.sh`; each exits non-zero on a fai
 | `tests/check_spawn_safety.sh` | landing spot search, blocked player states, act 3 / boss refusals, rollback |
 | `tests/check_gameplay_warp.sh` | Classic mode: time posts warp in place with the transition, carry-over, refusals, DashOnly |
 | `tests/check_modes.sh` | the play modes, their buttons, costs and refusals, live settings, the transition pool and cycle |
+| `tests/check_jumpsound.sh` | `JumpSound=cd\|classic\|hybrid` loads the right file into the jump's slot, live switches between all three, jumping right after a switch and switching during a jump |
 | `tests/check_music_sync.sh` | music continuity across swaps (needs numpy, matplotlib, ffmpeg; uses `tests/music_verify.py`) |
 | `tests/check_audio_stall.sh` | the audio lock: static check, the busy-channel ring pickup, the watchdog, random soaks (`tests/audio_soak.py`) |
 | `tests/check_object_continuity.sh` | rings, badniks, monitors, platforms, the generator, lamp posts across swaps |

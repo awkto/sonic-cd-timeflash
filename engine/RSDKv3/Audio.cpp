@@ -297,6 +297,102 @@ bool TF_WarpSoundPlay(int ms, int fadeMs)
 #endif
 }
 
+// ---- jump sound (#60) ----
+// [TimeFlash] JumpSound=cd|classic|hybrid (env RSDK_TF_JUMPSOUND). cd = the game's own Global/Jump.wav from the player's data;
+// classic ("Sonic 3 style") and hybrid are TimeFlash's own synthesized sounds (tools/gen-jump.py), shipped in the mod as
+// Data/SoundFX/Global/JumpClassic.wav / JumpHybrid.wav. They are loaded into the jump's global SFX slot (found by its name in
+// GameConfig, so every script that plays SFX_G_JUMP / SfxName[Jump] - Sonic, Tails, the special stage, flippers, spin
+// platforms - gets the same sound), and Jump.wav is loaded back for cd. The slot's buffer is replaced on the main thread:
+// a channel still playing the old sound is stopped under the audio lock first, then the old buffer is freed.
+int tfJumpSound = TF_JUMP_CD, tfJumpSoundCfg = TF_JUMP_CD;
+static const char *tfJumpNames[TF_JUMP_COUNT] = { "cd", "classic", "hybrid" };
+static const char *tfJumpFiles[TF_JUMP_COUNT] = { "Global/Jump.wav", "Global/JumpClassic.wav", "Global/JumpHybrid.wav" };
+static int tfJumpSlot   = -1; // the global SFX slot GameConfig loads Global/Jump.wav into (-1 = none / not loaded yet)
+static int tfJumpLoaded = TF_JUMP_CD; // what the slot holds now
+
+const char *TF_JumpSoundName(int js) { return js >= 0 && js < TF_JUMP_COUNT ? tfJumpNames[js] : "?"; }
+
+int TF_JumpSoundFromName(const char *name)
+{
+    if (!name)
+        return -1;
+    for (int j = 0; j < TF_JUMP_COUNT; ++j)
+        if (!strcasecmp(name, tfJumpNames[j]))
+            return j;
+    if (name[0] >= '0' && name[0] < '0' + TF_JUMP_COUNT && !name[1])
+        return name[0] - '0';
+    return -1;
+}
+
+void TF_JumpSoundInitSettings()
+{
+    const char *e = getenv("RSDK_TF_JUMPSOUND");
+    int js        = TF_JumpSoundFromName(e && *e ? e : NULL);
+    tfJumpSound   = js >= 0 ? js : (tfJumpSoundCfg >= 0 && tfJumpSoundCfg < TF_JUMP_COUNT ? tfJumpSoundCfg : TF_JUMP_CD);
+    printf("TF: jump sound %s\n", tfJumpNames[tfJumpSound]);
+    TF_JumpSoundApply(); // no-op before the global SFX are loaded (LoadGlobalSfx calls TF_JumpSoundGlobalsLoaded)
+}
+
+void TF_JumpSoundGlobalsLoaded()
+{
+    // LoadGlobalSfx just loaded GameConfig's sounds: find the jump slot again, it holds the game's own sound now
+    tfJumpSlot   = -1;
+    tfJumpLoaded = TF_JUMP_CD;
+    for (int i = 0; i < globalSFXCount && i < SFX_COUNT; ++i)
+        if (sfxList[i].loaded && !strcasecmp(sfxList[i].name, tfJumpFiles[TF_JUMP_CD])) {
+            tfJumpSlot = i;
+            break;
+        }
+    if (tfJumpSlot < 0)
+        printf("TF: jump sound: no %s in the global sounds, JumpSound has no effect\n", tfJumpFiles[TF_JUMP_CD]);
+    TF_JumpSoundApply();
+}
+
+void TF_JumpSoundApply()
+{
+    if (tfJumpSlot < 0 || !audioEnabled || tfJumpLoaded == tfJumpSound)
+        return;
+    const int slot = tfJumpSlot;
+    SFXInfo old    = sfxList[slot];
+    int stopped    = 0;
+    {
+        // the audio callback reads sfxList[id] only for a channel playing id (to loop it), so with none left the slot is the
+        // main thread's alone (PlaySfx runs here too)
+        AudioLock lock;
+        for (int c = 0; c < CHANNEL_COUNT; ++c)
+            if (sfxChannels[c].sfxID == slot) {
+                MEM_ZERO(sfxChannels[c]);
+                sfxChannels[c].sfxID = -1;
+                ++stopped;
+            }
+    }
+    char path[0x40];
+    StrCopy(path, tfJumpFiles[tfJumpSound]);
+    sfxList[slot].loaded = false;
+    sfxList[slot].buffer = NULL;
+    LoadSfx(path, slot);
+    if (!sfxList[slot].loaded || !sfxList[slot].buffer) {
+        sfxList[slot] = old; // keep what was there
+        printf("TF: jump sound %s: could not load Data/SoundFX/%s, keeping %s\n", tfJumpNames[tfJumpSound], path, old.name);
+        return;
+    }
+    free(old.buffer);
+    tfJumpLoaded = tfJumpSound;
+    const size_t ch = audioDeviceFormat.channels ? audioDeviceFormat.channels : 2;
+    printf("TF: jump sound %s: global sfx %d <- Data/SoundFX/%s (%d ms)%s\n", tfJumpNames[tfJumpSound], slot, path,
+           audioDeviceFormat.freq ? (int)(sfxList[slot].length / ch * 1000 / audioDeviceFormat.freq) : 0,
+           stopped ? ", stopped the jump that was playing" : "");
+}
+
+void TF_SetJumpSound(int js)
+{
+    if (js < 0 || js >= TF_JUMP_COUNT)
+        return;
+    tfJumpSound = tfJumpSoundCfg = js;
+    TF_JumpSoundApply();
+    TF_Notice(js == TF_JUMP_CD ? "JUMP SOUND: SONIC CD" : js == TF_JUMP_CLASSIC ? "JUMP SOUND: SONIC 3 STYLE" : "JUMP SOUND: HYBRID");
+}
+
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
 // audio callback: mix the slice (sfx volume), full gain, then a quadratic fade to silence
 static void TF_WarpSoundMix(Sint32 *dst, size_t samples)
@@ -590,6 +686,10 @@ void LoadGlobalSfx()
         Engine.LoadXMLSoundFX();
 #endif
     }
+
+#if !RETRO_USE_ORIGINAL_CODE
+    TF_JumpSoundGlobalsLoaded(); // #60: JumpSound picks what the jump's slot holds
+#endif
 
     // sfxDataPosStage = sfxDataPos;
     nextChannelPos = 0;

@@ -322,7 +322,7 @@ void TF_TransSetPool(unsigned mask)
 }
 
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
-// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 240-242 zoom #52, 10000 + list * 1000 + pos = restart at that stage,
+// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 240-242 zoom #52, 250-252 jump sound #60, 10000 + list * 1000 + pos = restart at that stage,
 // 20000 + style bits = transition choice / pool #44, 30000 + width = screen width #34);
 // polled once per frame
 void TF_TransWebPoll()
@@ -331,6 +331,8 @@ void TF_TransWebPoll()
     int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
     if (r >= 30000 && r <= 30000 + TF_SCREEN_XSIZE_MAX)
         TF_ResizeScreen(r - 30000); // #34 aspect ratio: 30000 + screen width (320-640)
+    else if (r >= 250 && r < 250 + TF_JUMP_COUNT)
+        TF_SetJumpSound(r - 250); // #60 jump sound: 250 Sonic CD, 251 Sonic 3 style, 252 hybrid
     else if (r >= 240 && r < 240 + TF_ZOOM_COUNT)
         TF_SetZoom(r - 240, true); // #52 zoom: 240 default, 241 zoom 1, 242 zoom 2
     else if (r >= 20000 && r < 20000 + (1 << TF_TRANS_COUNT))

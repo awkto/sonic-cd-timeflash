@@ -186,6 +186,7 @@ void TF_InitSettings()
     TF_CameraInitSettings();
     TF_FastInitSettings(); // #32 / #33
     TF_ZoomInitSettings(); // #52
+    TF_JumpSoundInitSettings(); // #60
 }
 
 // Script globals the player/post scripts read. Written at the start of every stage load (the globals are initialised from

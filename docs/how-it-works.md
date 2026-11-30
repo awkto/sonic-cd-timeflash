@@ -33,7 +33,7 @@ Contents:
 - [Play modes](#play-modes)
 - [Classic mode: time posts warp in place](#classic-mode-time-posts-warp-in-place)
 - [Visual transitions](#visual-transitions)
-- [Game settings: spindash style, soundtrack, transition speed](#game-settings-spindash-style-soundtrack-transition-speed)
+- [Game settings: spindash style, soundtrack, transition speed, jump sound](#game-settings-spindash-style-soundtrack-transition-speed-jump-sound)
 - [Camera style: classic | mania](#camera-style-classic--mania)
 - [Zoom out: Default | Zoom 1 | Zoom 2](#zoom-out-default--zoom-1--zoom-2)
 - [Fast-forward while held and skipping the act end](#fast-forward-while-held-and-skipping-the-act-end)
@@ -256,13 +256,14 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (1-4, 9 + toast and button, quick start dropdown).
   The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events. `tools/play.sh` defaults `RSDK_TRANS_STYLE=instant` for debug-mode runs, so the F1-F4 swap tests keep their hard cut.
 
-## Game settings: spindash style, soundtrack, transition speed
+## Game settings: spindash style, soundtrack, transition speed, jump sound
 | Setting | Values (shipped default first) | Where | Live |
 |---|---|---|---|
 | `[Game] OriginalControls` | `0` Modern (Sonic 2 style), `1` Classic (Sega CD), `-1` the save decides | ini, Android settings "Spindash", web "Spindash" (also picks the peel-out variant, see below) | yes: `TF_SetSpindash` sets `Options.OriginalControls` and the save RAM byte, and the player script re-binds `ActionSpindash` / `ActionPeelout` and the camera style at once (`TimeFlash.Controls`) |
 | `[Game] Soundtrack` | `jp` (JP/EU), `us`, `save` | ini, Android settings, web "Soundtrack"; env `RSDK_SOUNDTRACK` | yes, see below |
 | `[TimeFlash] TransitionSpeed` | `slow` (x2 = 1.33 s), `normal` (TransitionFrames, 40 = 0.67 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
 | `[TimeFlash] CameraStyle` | `classic` (Sonic CD), `mania` (Sonic Mania vertical follow) | ini, Android settings "Camera", web "Camera" (`?camera=`); env `RSDK_TF_CAMERA` | yes, next frame (see "Camera style") |
+| `[TimeFlash] JumpSound` | `cd` (Sonic CD's own), `classic` ("Sonic 3 style"), `hybrid` | ini, Android settings "Jump sound", web "Jump sound" (`?jump=`); env `RSDK_TF_JUMPSOUND` | yes, at once (see below) |
 
 - **Spindash default: Modern (Sonic 2 style).** It is what 0.1, the web build and the native packages already shipped (no surprise change for
   anyone who played them), it is the 2011 remaster's own default for a new save (`SaveRAM[35] = 0` in the options menu scripts), and it suits the
@@ -283,6 +284,15 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   from the mod's text scripts), and a playing stage track restarts in the other version with the usual crossfade (a different arrangement, so
   from the start; jingles keep playing and end into the new track). The Past tracks are the same in both. After a live switch the first swaps
   read the new oggs from the data file instead of the per-act memory cache (a few ms).
+- **Jump sound** (#60): `classic` and `hybrid` are TimeFlash's own sounds, synthesized from parameters by `tools/gen-jump.py` (a band-limited
+  pulse / sine blend with a pitch sweep; no sampled audio) and shipped in the mod as `Data/SoundFX/Global/JumpClassic.wav` / `JumpHybrid.wav`
+  (16-bit mono 44.1 kHz, about the loudness of the original). `Global/Jump.wav` is never overridden: at the end of `LoadGlobalSfx` the engine
+  finds the global SFX slot GameConfig loaded `Global/Jump.wav` into and, for `classic` / `hybrid`, loads the picked file into that slot
+  (`Audio.cpp` `TF_JumpSoundApply`); switching back to `cd` loads `Global/Jump.wav` again from the player's data. Every script that plays the
+  jump uses that slot (`SFX_G_JUMP` = global SFX 0: Sonic and Tails in `PlayerObject.txt`, the special stage, the R3 flippers, the R6 spin
+  platforms), so they all get the new sound. A live switch (`TF_SetJumpSound`: Android `nativeSetJumpSound`, web `Module.tfReq` 250-252,
+  harness `tfset jumpsound <n>`) runs on the engine thread: it stops a jump that is still playing under the audio lock, replaces the
+  slot's buffer and frees the old one, so no channel ever points into freed memory.
 - **Transition style default: `tiles`**: engine default, all ini files, the web page and the Android app. Older remembered defaults
   (`sweep`, then the 0.6.1-0.9 random pool `tiles,anchored,sweep`) move to it once; a style picked by hand is kept.
 - **Transition speed default: slow** (1.33 s, the transitions read better at half speed): engine default, all three ini files,

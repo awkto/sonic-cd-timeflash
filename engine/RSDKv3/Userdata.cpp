@@ -327,6 +327,8 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetComment("TimeFlash", "TFZoomComment", "Zoom out (#52), zone stages only: 0 = default view | 1 = 1.25x more of the level (300 lines) | 2 = 1.5x (360 lines). KeyZoom = SDL scancode of the cycle key (25 V; Shift+V back; -1 none)");
     ini.SetInteger("TimeFlash", "Zoom", tfZoomCfg);
     ini.SetInteger("TimeFlash", "KeyZoom", tfZoomKey);
+    ini.SetComment("TimeFlash", "TFJumpSoundComment", "Jump sound (#60): cd (Sonic CD's own, default) | classic (TimeFlash's Sonic 3 style jump) | hybrid (TimeFlash's hybrid jump)");
+    ini.SetString("TimeFlash", "JumpSound", (char *)TF_JumpSoundName(tfJumpSoundCfg));
 }
 #endif
 
@@ -614,6 +616,12 @@ void InitUserdata()
             tfZoomCfg = 0;
         if (!ini.GetInteger("TimeFlash", "KeyZoom", &tfZoomKey))
             tfZoomKey = 25; // V
+        {
+            // #60 jump sound
+            char js[0x100];
+            int v          = ini.GetString("TimeFlash", "JumpSound", js) ? TF_JumpSoundFromName(js) : -1;
+            tfJumpSoundCfg = v >= 0 ? v : TF_JUMP_CD;
+        }
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))
