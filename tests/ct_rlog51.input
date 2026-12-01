@@ -1,0 +1,5 @@
+200 teleport 5296 600 0
+298 objs RotatingLog 5250 5350
+300 F2 down
+301 F2 up
+302 objs RotatingLog 5250 5350

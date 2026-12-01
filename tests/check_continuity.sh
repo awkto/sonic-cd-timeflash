@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61, #62, #64.
+# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61, #62, #64, #65.
 # usage: tools/remote.sh 'tests/check_continuity.sh'      (needs the built game; about a minute)
 # Each case fails on the code before the fix (main 020bc9b) and passes after it.
 # Trace columns: 1 frame 4 stage 7 px 8 py 9 xvel 10 yvel 11 gvel 18 player state 30 angle 31 cmode 32 grav 33 plane 34 ctrl lock.
@@ -84,6 +84,27 @@ py() { sed -n "s/^TH: objs frame=$2 [A-Z0-9]* SpikePuzzle ent=[0-9]* x=[0-9]* y=
 c0=$(py $O/spikes 600 1); c1=$(py $O/spikes 603 1); p0=$(py $O/spikes 600 2); p1=$(py $O/spikes 603 2)
 [ -n "$p0" ] && [ $((p0 - c0)) -gt 100 ] && ok "the first piece dropped $((p0 - c0)) px below the stack in the Present" || bad "no drop: stack $c0 piece $p0"
 [ -n "$p1" ] && d=$(( (p1 - c1) - (p0 - c0) )) && [ $d -ge 0 ] && [ $d -le 2 ] && ok "same drop in the Past: $((p1 - c1)) px (stack at $c0 / $c1)" || bad "piece in the Past at $p1 (stack $c1), was $p0 (stack $c0)"
+
+echo "== #65 moving objects: duplicates keep their own state, hazards on timers stay in phase"
+ov() { sed -n "s/^TH: ovals frame=$2 [A-Z0-9]* $3 ent=[0-9]* //p" "$1/run.log" | cut -d' ' -f"$4" | tr '\n' ' '; }
+pos() { sed -n "s/^TH: objs frame=$2 [A-Z0-9]* $3 ent=[0-9]* x=\([0-9]*\) y=\([0-9]*\).*/\1,\2/p" "$1/run.log" | sort -u | wc -l; }
+RSDK_OBJ_VALUES=1 STAGE_POS=22 play $O/link41 330 tests/ct_link41.input
+a=$(ov $O/link41 302 LinkPlatforms 1 | tr ' ' '\n' | grep -c .); u=$(ov $O/link41 302 LinkPlatforms 1 | tr ' ' '\n' | grep . | sort -u | wc -l)
+[ "$a" -ge 9 ] && [ "$u" = "$a" ] && ok "R41C -> R41D link platform chain: $u distinct angles after the travel (was one)" || bad "chain angles after the travel: $(ov $O/link41 302 LinkPlatforms 1)"
+RSDK_OBJ_VALUES=1 STAGE_POS=60 play $O/cpab 330 tests/ct_cpab.input
+n=$(pos $O/cpab 303 CPlatforms)
+[ "$n" -ge 6 ] && ok "R81A -> R81B conveyor wheel: $n distinct platform positions (was stacked)" || bad "conveyor wheel positions after the travel: $n distinct"
+RSDK_OBJ_VALUES=1 STAGE_POS=10 play $O/mspk 330 tests/ct_mspk31.input
+t0=$(ov $O/mspk 298 MovingSpikes 1 | cut -d' ' -f1); t1=$(ov $O/mspk 302 MovingSpikes 1 | cut -d' ' -f1)
+[ -n "$t1" ] && [ $((t1 - t0)) -ge 3 ] && [ $((t1 - t0)) -le 6 ] && ok "R31A -> R31C moving spikes: timer continues ($t0 -> $t1)" || bad "moving spikes timer $t0 -> $t1"
+RSDK_OBJ_VALUES=1 STAGE_POS=50 play $O/slaunch 330 tests/ct_slaunch71.input
+t0=$(ov $O/slaunch 298 SpikeLauncher 1 | cut -d' ' -f1); t1=$(ov $O/slaunch 302 SpikeLauncher 1 | cut -d' ' -f1)
+[ -n "$t1" ] && [ $((t1 - t0)) -ge 3 ] && [ $((t1 - t0)) -le 6 ] && ok "R71A -> R71B spike launcher: timer continues ($t0 -> $t1)" || bad "spike launcher timer $t0 -> $t1"
+RSDK_OBJ_VALUES=1 STAGE_POS=10 play $O/rspk 330 tests/ct_rspk31.input
+c1=$(ov $O/rspk 302 RotatingSpikes 3 | cut -d' ' -f1); a0=$(ov $O/rspk 298 RotatingSpikes 1 | cut -d' ' -f1); a1=$(ov $O/rspk 302 RotatingSpikes 1 | cut -d' ' -f1)
+[ "$c1" = 4 ] && [ $((a0 - a1)) -ge 6 ] && [ $((a0 - a1)) -le 12 ] && ok "R31A -> R31C rotating spikes: angle continues ($a0 -> $a1), the Future keeps its 4 spikes" || bad "rotating spikes angle $a0 -> $a1, count $c1"
+RSDK_OBJ_VALUES=1 STAGE_POS=20 play $O/esc 310 tests/ct_esc41.input
+[ "$(ov $O/esc 301 Escalator 1 | cut -d' ' -f1)" = 78 ] && ok "R41A -> R41C escalator: the ride he started continues at the same share (160 of 160 -> 78 of 80)" || bad "escalator after the travel: $(ov $O/esc 301 Escalator 1-4)"
 
 echo "== determinism and cost"
 STAGE_POS=4 play $O/loop2 360 tests/ct_loop.input

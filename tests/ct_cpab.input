@@ -1,0 +1,6 @@
+290 teleport 5002 200 0
+299 objs CPlatforms 4800 5200
+300 F2 down
+301 F2 up
+303 objs CPlatforms 4800 5200
+312 objs CPlatforms 4800 5200

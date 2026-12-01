@@ -1,0 +1,6 @@
+200 teleport 4560 400 0
+299 objs LinkPlatforms 4400 4800
+300 F4 down
+301 F4 up
+302 objs LinkPlatforms 4400 4800
+360 objs LinkPlatforms 4400 4800

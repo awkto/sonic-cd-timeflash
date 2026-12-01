@@ -1,0 +1,7 @@
+200 teleport 3300 1150 0
+298 objs Escalator 3100 3500
+299 objs Escalator 3100 3500
+300 F3 down
+301 F3 up
+300 objs Escalator 3100 3500
+301 objs Escalator 3100 3500
