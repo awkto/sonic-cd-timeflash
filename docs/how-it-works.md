@@ -89,7 +89,7 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   `Global/StageSetup.txt`, called from `Global/PastPost.txt` / `FuturePost.txt`; no game art is copied or added). The narrow spin frames
   stay vanilla (they have no text); a used post shows the plate with dim text. Classic keeps the vanilla posts, Free / Rings posts are scenery.
 - **Rings / Free** travel uses the normal swap path (`TimeFlash_Swap`, spawn check and rollback, the current transition, music sync, object
-  continuity). Refusals (hurt, death, tube, act finish, boss in act 3, no safe spot, ...) = tired sound. Rings: fewer than `RingCost` = tired sound and
+  continuity). Refusals (hurt, death, tube, scripted rides, act finish, boss in act 3, no safe spot, ...) = tired sound. Scripted rides (#63) are everything that holds him in `Player_State_Static`: the Metallic Madness pipes, the Palmtree Panic / Quartz Quadrant / Wacky Workbench tunnels, the score chute, grab pole, launchers, freeze jets, spring cages, Scarab and plane shifter; a travel would drop him out of the ride (the networks differ between periods), so it is refused. Rings: fewer than `RingCost` = tired sound and
   no travel. The rings are taken in `TimeFlash_Arrive`, i.e. in the new period, and only when `Stage.ListPos != TimeFlash.From`: an engine rollback
   restores the pre-swap globals and arrives back at `From`, so it never charges (the rings carry across a swap in `Warp.Rings`, `Player.Value0`).
 - **Modern credits** (`TimeFlash.Credits`): a post touched in Modern spins and plays its sound as usual but only adds a credit; it does not set
@@ -145,7 +145,7 @@ Now the `classic` play mode (see "Play modes" above); the rest of the modes reus
   `TimeFlash.Transition`. Env overrides: `RSDK_TF_MODE`, `RSDK_TF_RUNFRAMES`, `RSDK_TF_DASHONLY`, `RSDK_TF_WARPTRANS`.
 - Carry-over: the warp uses the normal swap path, so position, speed, state, animation, rings, stage time, shield, invincibility and
   speed shoes carry (score and lives live outside the stage). The 8000-frame arrival invincibility of the vanilla warp is not given.
-- Refusals (death, hurt, tube, boss, ... or no safe landing spot in the target period): the post stays armed. A script refusal restarts
+- Refusals (death, hurt, tube, boss, ... or no safe landing spot in the target period): the post stays armed. A charge that completes during a scripted ride (#63, `Player_State_Static`) is held and fires as soon as the ride ends. A script refusal restarts
   the charge (`Warp.Timer = 1`), an engine rollback restores `Warp.Destination` and the charge starts again by itself when he runs
   fast enough. Either way the "tired" sound plays and he tries again after another `RunFrames` of running.
 - The music restarts at the warp for now.

@@ -236,6 +236,11 @@ function TimeFlash_Swap
 	if Player.State == Player_State_Death
 		TempValue5 = false
 	end if
+	// #63: scripted rides hold him in Player_State_Static: R8 pipes, R1/R5/R6 tunnels, score chute, grab pole, launchers,
+	// freeze jets, spring cages, Scarab, plane shifter, 3D ramp launch. A travel would drop him out of the ride: refuse
+	if Player.State == Player_State_Static
+		TempValue5 = false
+	end if
 	if Player.State == Player_State_Drown
 		TempValue5 = false
 	end if

@@ -788,8 +788,13 @@ function Player_ProcessUpdate
 
 		if Warp.Timer == TimeFlash.RunFrames
 			if TimeFlash.Mode > 0
-				// TimeFlash gameplay mode: swap in place instead of the TimeWarp cutscene
-				CallFunction(TimeFlash_Warp)
+				// TimeFlash gameplay mode: swap in place instead of the TimeWarp cutscene. During a scripted ride (pipe, tunnel,
+				// chute: Player_State_Static, where a travel is refused, #63) the charge is held and fires when the ride ends.
+				if Player.State == Player_State_Static
+					Warp.Timer--
+				else
+					CallFunction(TimeFlash_Warp)
+				end if
 			else
 				Screen.CameraEnabled = false
 				CreateTempObject(TypeName[Time Warp], 0, 0, 0)

@@ -51,6 +51,11 @@ T=shots/sp_drown; STAGE_POS=20 tools/play.sh $T 2200 tests/spawn_blocked_drown.i
 expect "drowning" $T/trace.txt 2150 18 Player_State_Drown
 [ "$(swaps $T)" = 0 ] && ok "swap refused while drowning" || bad "swapped while drowning"
 
+T=shots/sp_tunnel; STAGE_POS=0 tools/play.sh $T 420 tests/pipe_refuse.input >/dev/null
+expect "riding the R11A tunnel at the request" $T/trace.txt 250 18 Player_State_Static
+[ "$(swaps $T)" = 0 ] && ok "no swap during a scripted ride (Static: pipes, tunnels, chutes, cages, #63)" || bad "swapped during the tunnel ride"
+expect "the ride ends normally" $T/trace.txt 400 18 Player_State_Ground
+
 echo "== act 3 (R13C): F1/F2 refused, C<->D allowed, refused near the boss"
 T=shots/sp_act3; STAGE_POS=8 tools/play.sh $T 1700 tests/r13c_boss_swap.input >/dev/null
 expect "F1/F2 refused (still C)" $T/trace.txt 322 4 R13C

@@ -124,11 +124,12 @@ T=shots/md_modern_fail; RSDK_SWAP_FAIL=1 RSDK_TF_GAMEMODE=modern RSDK_TF_MODERNR
 [ "$(awk 'NR>1 && $1>=306 && $1<=340 && $25!=1' $T/trace.txt | wc -l)" = 0 ] && ok "modern rollback: still armed, it retries" || bad "modern rollback: arm lost"
 
 echo "== Modern: default ModernRunFrames=90, natural run, 2 credits -> 1 left (credits survive the travel)"
-T=shots/md_modern_run; RSDK_TF_GAMEMODE=modern play $T 560 tests/md_modern_run.input
+# the charge completes in the R11A tunnel ride (Static, #63): it is held and fires when the ride ends
+T=shots/md_modern_run; RSDK_TF_GAMEMODE=modern play $T 720 tests/md_modern_run.input
 F=$(grep "^TF: swap frame=" $T/run.log | head -1 | sed 's/.*frame=\([0-9]*\).*/\1/')
 [ "$(swaps $T)" = 1 ] && [ "$(col $T/trace.txt ${F:-0} 3)" = 1 ] && ok "modern 90: warped to the Past at $F" || bad "modern 90: swaps $(swapat $T)"
 [ "$(col $T/trace.txt $((F-1)) 19)" = 89 ] && ok "modern 90: fired at Warp.Timer 90" || bad "modern 90: timer $(col $T/trace.txt $((F-1)) 19)"
-[ "$(col $T/trace.txt 559 26)" = 1 ] && ok "modern 90: one credit left in the new period" || bad "modern 90: credits $(col $T/trace.txt 559 26)"
+[ "$(col $T/trace.txt 719 26)" = 1 ] && ok "modern 90: one credit left in the new period" || bad "modern 90: credits $(col $T/trace.txt 719 26)"
 
 echo "== Modern: a real time post = one credit, no vanilla charge; used for the Future"
 T=shots/md_modern_post; RSDK_TF_GAMEMODE=modern play $T 560 tests/md_modern_post.input
@@ -214,7 +215,7 @@ echo "        jp: $(mus $T) | us: $(mus $T2)"
 mus $T2 | grep -q "US/R1D.ogg" && ok "us: B from the Past = Bad Future plays US/R1D (title card on the swap)" || bad "us: travel music $(mus $T2)"
 T3=shots/md_ost_live; RSDK_TF_GAMEMODE=free play $T3 420 tests/md_soundtrack.input
 echo "        live: $(mus $T3)"
-grep -q "soundtrack switch to US: .* stage track Data/Music/US/R1A.ogg" $T3/run.log && ok "live switch at 300: the playing JP/R1A restarts as US/R1A" || bad "live: $(grep 'soundtrack switch' $T3/run.log)"
+grep -q "soundtrack switch to US: .* stage track Data/Music/US/R1A.ogg" $T3/run.log && ok "live switch at 280: the playing JP/R1A restarts as US/R1A" || bad "live: $(grep 'soundtrack switch' $T3/run.log)"
 [ "$(mus $T3)" = "JP/R1A.ogg US/R1A.ogg US/R1D.ogg JP/R1D.ogg" ] && ok "live: then the Bad Future travel plays US/R1D, back to JP = JP/R1D" || bad "live: loads $(mus $T3)"
 grep -q "soundtrack table: [1-9][0-9]* tracks" $T3/run.log && ok "live: loop points from the title card scripts ($(grep -o 'table: [0-9]* tracks' $T3/run.log))" || bad "live: no soundtrack table"
 grep -q "^Soundtrack=jp" tools/native/settings.native.ini && grep -q "^Soundtrack=jp" web/settings.web.ini && ok "shipped: JP soundtrack" || bad "shipped soundtrack"

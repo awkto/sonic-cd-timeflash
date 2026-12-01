@@ -1,0 +1,5 @@
+# Issue #63: R11A (STAGE_POS=0) step into the Palmtree Panic tunnel ride (TunnelPath at 5084,236, Player_State_Static)
+# and press F2 (Past) during the ride: the travel must be refused and the ride must go on.
+230 teleport 5084 236 0
+250 F2 down
+251 F2 up
