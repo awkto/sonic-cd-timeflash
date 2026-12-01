@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61, #62.
+# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61, #62, #64.
 # usage: tools/remote.sh 'tests/check_continuity.sh'      (needs the built game; about a minute)
 # Each case fails on the code before the fix (main 020bc9b) and passes after it.
 # Trace columns: 1 frame 4 stage 7 px 8 py 9 xvel 10 yvel 11 gvel 18 player state 30 angle 31 cmode 32 grav 33 plane 34 ctrl lock.
@@ -77,6 +77,13 @@ STAGE_POS=20 play $O/water 2250 tests/ct_water.input
 d0=$(awk '$18=="Player_State_Drown"{print $1; exit}' $O/wdrown/trace.txt); d1=$(awk '$18=="Player_State_Drown"{print $1; exit}' $O/water/trace.txt)
 [ "$(grep -c '^TF: swap frame=' $O/water/run.log)" = 2 ] && [ -n "$d1" ] && [ $((d1 - d0)) -le 0 ] && [ $((d0 - d1)) -le 4 ] \
   && ok "two travels under water: still drowns at frame $d1 (no travel: $d0), the travels give no fresh air" || bad "drown frame $d1 with travels, $d0 without"
+
+echo "== #64 Metallic Madness: the Spike Puzzle's dropping pieces stay where they are (R82A -> R82B)"
+RSDK_OBJ_VALUES=1 STAGE_POS=64 play $O/spikes 620 tests/ct_spikes.input
+py() { sed -n "s/^TH: objs frame=$2 [A-Z0-9]* SpikePuzzle ent=[0-9]* x=[0-9]* y=\([0-9]*\) .*/\1/p" "$1/run.log" | sed -n "$3p"; }
+c0=$(py $O/spikes 600 1); c1=$(py $O/spikes 603 1); p0=$(py $O/spikes 600 2); p1=$(py $O/spikes 603 2)
+[ -n "$p0" ] && [ $((p0 - c0)) -gt 100 ] && ok "the first piece dropped $((p0 - c0)) px below the stack in the Present" || bad "no drop: stack $c0 piece $p0"
+[ -n "$p1" ] && d=$(( (p1 - c1) - (p0 - c0) )) && [ $d -ge 0 ] && [ $d -le 2 ] && ok "same drop in the Past: $((p1 - c1)) px (stack at $c0 / $c1)" || bad "piece in the Past at $p1 (stack $c1), was $p0 (stack $c0)"
 
 echo "== determinism and cost"
 STAGE_POS=4 play $O/loop2 360 tests/ct_loop.input

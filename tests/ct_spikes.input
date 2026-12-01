@@ -1,0 +1,8 @@
+# Issue #64: the R82A Spike Puzzle (controller at 6784,268; 6784,252 in the Past) lowers its spike pieces once he is under it.
+# Stand under it, let it drop, then travel Present -> Past: the pieces must be as far down in the Past (moved by the 16 px
+# the stack hangs higher there), not back at the start.
+230 teleport 6784 440 0
+600 objs SpikePuzzle
+601 F2 down
+602 F2 up
+603 objs SpikePuzzle
