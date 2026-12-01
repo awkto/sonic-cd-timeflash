@@ -31,6 +31,7 @@ static struct {
     int lw, lh, yb2, nyb2, xb2, water;
     bool hasWater; int waterObjY, newWater; // Tidal Tempest water object (Y of the entity) and Stage.NewWaterLevel
     int extraLife; // Ring.ExtraLife (next ring count that gives a life); StageSetup's startup resets it to 100
+    int phys[10], airTimer, xvel, yvel, speed; byte inWater; bool waterEnt; int waterState, waterValues[4]; // Tidal Tempest underwater physics (#62)
     int mini, jumpOffset; // Metallic Madness shrink (#61): Mini_PlayerFlag (-1: no such global) and Player.JumpOffset (values[1])
     char folder[64];
 } tfCarry;
@@ -603,8 +604,23 @@ void TF_SaveCarryState()
         tfCarry.hasWater  = w && nw >= 0;
         tfCarry.waterObjY = w ? w->YPos : 0;
         tfCarry.newWater  = nw >= 0 ? globalVariables[nw] : 0;
+        tfCarry.waterEnt  = w != NULL;
+        if (w) {
+            tfCarry.waterState = w->state;
+            memcpy(tfCarry.waterValues, w->values, sizeof(tfCarry.waterValues));
+        }
     }
     Player &p = playerList[0];
+    {
+        int ph[10] = { p.topSpeed, p.acceleration, p.deceleration, p.airAcceleration, p.airDeceleration,
+                       p.gravityStrength, p.jumpStrength, p.jumpCap, p.rollingAcceleration, p.rollingDeceleration };
+        memcpy(tfCarry.phys, ph, sizeof(ph));
+        tfCarry.airTimer = TF_GetGlobal("Player.AirTimer"); // a script global, not Player.Timer
+        tfCarry.inWater  = p.water;
+        tfCarry.xvel     = p.XVelocity;
+        tfCarry.yvel     = p.YVelocity;
+        tfCarry.speed    = p.speed;
+    }
     tfCarry.xScrollOffset = xScrollOffset;
     tfCarry.yScrollOffset = yScrollOffset;
     tfCarry.xScrollA      = xScrollA;
@@ -674,6 +690,33 @@ void TF_RestoreCarryState()
         if (w && nw >= 0) {
             w->YPos            = tfCarry.waterObjY;
             globalVariables[nw] = tfCarry.newWater;
+        }
+        // #62: under water before the travel. The arrival gave him the land physics (player startup), and the Water object's
+        // startup halved his speed again because he starts below the water line; its first update then took him for one just
+        // jumping in (splash) and reset the air timer, so a travel gave fresh air (no drowning). Keep the underwater physics,
+        // the speed, the air timer and the water object's countdown state as they were. If the new period's water is lower,
+        // the Water object takes him out of it as usual; entering water by a travel is left to the Water startup.
+        if (w && tfCarry.waterEnt && tfCarry.phys[5] != 0x3800) {
+            const int *ph         = tfCarry.phys;
+            p.topSpeed            = ph[0];
+            p.acceleration        = ph[1];
+            p.deceleration        = ph[2];
+            p.airAcceleration     = ph[3];
+            p.airDeceleration     = ph[4];
+            p.gravityStrength     = ph[5];
+            p.jumpStrength        = ph[6];
+            p.jumpCap             = ph[7];
+            p.rollingAcceleration = ph[8];
+            p.rollingDeceleration = ph[9];
+            p.XVelocity           = tfCarry.xvel;
+            p.YVelocity           = tfCarry.yvel;
+            p.speed               = tfCarry.speed;
+            p.water               = tfCarry.inWater;
+            int at = FindGlobal("Player.AirTimer");
+            if (at >= 0)
+                globalVariables[at] = tfCarry.airTimer;
+            w->state = tfCarry.waterState;
+            memcpy(w->values, tfCarry.waterValues, sizeof(tfCarry.waterValues));
         }
     }
 }

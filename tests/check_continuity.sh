@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61.
+# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61, #62.
 # usage: tools/remote.sh 'tests/check_continuity.sh'      (needs the built game; about a minute)
 # Each case fails on the code before the fix (main 020bc9b) and passes after it.
 # Trace columns: 1 frame 4 stage 7 px 8 py 9 xvel 10 yvel 11 gvel 18 player state 30 angle 31 cmode 32 grav 33 plane 34 ctrl lock.
@@ -67,6 +67,16 @@ STAGE_POS=64 play $O/mini 420 tests/ct_mini.input
 gp() { sed -n "s/^TH: gprint frame=$2 [A-Z0-9]* Mini_PlayerFlag=//p" "$1/run.log"; }
 [ "$(gp $O/mini 380)" = 1 ] && [ "$(gp $O/mini 403)" = 1 ] && grep -q "TF: carried the mini player size" $O/mini/run.log \
   && ok "shrunk by the laser, still mini in the Past" || bad "Mini_PlayerFlag $(gp $O/mini 380) -> $(gp $O/mini 403)"
+
+echo "== #62 Tidal Tempest: under water a travel keeps the speed and the air timer (R41A)"
+STAGE_POS=20 play $O/wspeed 440 tests/ct_water_speed.input
+x0=$(col $O/wspeed/trace.txt 409 9); x1=$(col $O/wspeed/trace.txt 410 9)
+[ "$(col $O/wspeed/trace.txt 410 4)" = R41B ] && [ "$x1" = "$x0" ] && ok "underwater speed kept through the travel ($x0 -> $x1)" || bad "x velocity $x0 -> $x1 at the travel"
+STAGE_POS=20 play $O/wdrown 2250 tests/spawn_blocked_drown.input
+STAGE_POS=20 play $O/water 2250 tests/ct_water.input
+d0=$(awk '$18=="Player_State_Drown"{print $1; exit}' $O/wdrown/trace.txt); d1=$(awk '$18=="Player_State_Drown"{print $1; exit}' $O/water/trace.txt)
+[ "$(grep -c '^TF: swap frame=' $O/water/run.log)" = 2 ] && [ -n "$d1" ] && [ $((d1 - d0)) -le 0 ] && [ $((d0 - d1)) -le 4 ] \
+  && ok "two travels under water: still drowns at frame $d1 (no travel: $d0), the travels give no fresh air" || bad "drown frame $d1 with travels, $d0 without"
 
 echo "== determinism and cost"
 STAGE_POS=4 play $O/loop2 360 tests/ct_loop.input
