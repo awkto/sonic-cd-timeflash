@@ -64,10 +64,12 @@ transition the old period keeps animating underneath, or can be frozen.
 
 **More.**
 
-- Its own title screen with **8 save slots** (continue, new game, load, change mode, delete; on Android a native slot screen that also has
-  a level select for Free slots and finished games). Each slot remembers its play mode. The original Sega intro and menus are still in Extras.
+- Its own title screen with **8 save slots** (continue, new game, load, change mode, delete; on Android a native slot screen: tap a slot
+  to play it, hold it for its options, with a level select for Free slots and finished games). Each slot remembers its play mode. The original Sega intro and menus are still in Extras.
 - **Level map** (web and Android): the whole act in all four periods, drawn from your data, with rings, item boxes, enemies, time
   posts and the Past machines marked. The game pauses while it is open.
+- **Pause status**: the pause screen shows the zone and act, the time period, whether this act's Past machine and Metal Sonic
+  hologram are destroyed, and the time stones collected.
 - **Zoom out**: Default, Zoom 1 (1.25x more of the level) or Zoom 2 (1.5x), switchable while playing, in the zones only.
 - **Camera style**: Sonic CD's camera, or Sonic Mania's looser vertical follow.
 - **Fast-forward** while held (2x, 3x, 4x or 6x); the game plays exactly as at normal speed, the music keeps its tempo.

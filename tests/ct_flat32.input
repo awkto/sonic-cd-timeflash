@@ -1,0 +1,6 @@
+# #66 R32A -> R32B: the FlatBumper (2304,880) keeps sliding from where it was
+200 teleport 2200 820 0
+298 objs FlatBumper 2100 2500
+300 F2 down
+301 F2 up
+302 objs FlatBumper 2100 2500

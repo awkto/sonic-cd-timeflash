@@ -1,0 +1,6 @@
+# #66 R81A: the R8 setup rotation (slot 19) every Spinning Platform copies continues across a travel to the Past
+290 teleport 600 1700 0
+298 objs R8Setup 0 10
+300 F2 down
+301 F2 up
+302 objs R8Setup 0 10

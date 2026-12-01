@@ -1,0 +1,8 @@
+# #66 R31A Collision Chaos bumpers: the oscillating Bumpers (10064-10448, 672-928) and their shared oscillation (R3Setup slot 29 V2)
+200 teleport 10300 560 0
+298 objs Bumper 10000 10700
+298 objs R3Setup 0 10
+300 F3 down
+301 F3 up
+302 objs Bumper 10000 10700
+302 objs R3Setup 0 10

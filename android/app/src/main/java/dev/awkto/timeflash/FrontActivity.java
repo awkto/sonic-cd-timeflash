@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
@@ -129,7 +130,7 @@ public class FrontActivity extends Activity {
             }
             page.addView(row, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, r == 0 ? 0 : ui.dp(10)));
         }
-        TextView help = ui.text("Tap a slot. Each slot keeps the play mode it was started in. In game: gear or Back = settings, "
+        TextView help = ui.text("Tap a slot to play it, hold it for options (level select, mode, delete). Each slot keeps the play mode it was started in. In game: gear or Back = settings, "
                 + "pause > Exit = back here.", 12, Ui.DIM, false);
         help.setGravity(Gravity.CENTER);
         page.addView(help, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(12)));
@@ -171,8 +172,14 @@ public class FrontActivity extends Activity {
                 ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(4)));
         c.addView(ui.text(score(s.score) + " · " + time(s.secs) + (s.completed ? " · ✓" : ""), 12, Ui.DIM, false),
                 ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(2)));
-        c.setOnClickListener(v -> slotMenu(s));
-        c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode));
+        // tap: straight back into the slot; hold: the slot's options (level select, mode, overwrite, delete)
+        c.setOnClickListener(v -> play("continue " + s.index));
+        c.setOnLongClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            slotMenu(s);
+            return true;
+        });
+        c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode) + ". Tap to continue, hold for options");
         return c;
     }
 
@@ -277,16 +284,14 @@ public class FrontActivity extends Activity {
 
     private void slotMenu(SaveSlots.Slot s) {
         boolean levelOk = "free".equals(s.mode) || s.completed;
-        String[] titles = { "Continue", "Level select", "Change mode", "New game here", "Delete" };
-        String[] hints = { s.title() + " · " + modeTitle(s.mode),
-                           levelOk ? "Play any act with this slot's lives, stones and Good Futures"
+        String[] titles = { "Level select", "Change mode", "New game here", "Delete" };
+        String[] hints = { levelOk ? "Play any act with this slot's lives, stones and Good Futures"
                                    : "Unlocked once the game in this slot is finished (Free mode: always)",
                            "Now " + modeTitle(s.mode), "Start over in this slot", "Remove this save" };
-        boolean[] on = { true, levelOk, true, true, true };
-        int[] colors = { Ui.ACCENT, 0, 0, 0, Ui.DANGER };
-        choose("Slot " + s.index, null, titles, hints, on, colors, i -> {
-            switch (i) {
-                case 0: play("continue " + s.index); break;
+        boolean[] on = { levelOk, true, true, true };
+        int[] colors = { 0, 0, 0, Ui.DANGER };
+        choose("Slot " + s.index, s.title() + " · " + modeTitle(s.mode), titles, hints, on, colors, i -> {
+            switch (i + 1) {
                 case 1:
                     pickLevel("Level select · slot " + s.index, null, li -> play("level " + s.index + " " + levels().get(li).folder));
                     break;

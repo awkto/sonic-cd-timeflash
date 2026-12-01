@@ -629,6 +629,10 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
     the new period sets for itself (spike count, speeds; an escalator ride and an R7 spike ball move keep the same share).
     Zone state outside the entities is carried too: the R8 setup rotation every Spinning Platform copies, the R3 drum timer
     (not into or out of the Past, which freezes it) and the R5 conveyor belt direction. Boss platforms are left out.
+  - Bumpers (#66): Collision Chaos's oscillating Bumpers (origin in values 4 / 5; props 1, 2, 5, 6 follow the shared oscillation in
+    the R3 setup object, slot 29, whose values 2 / 3 are carried like the R8 rotation), its sliding FlatBumpers and Metallic Madness's
+    Bumpers are linked. The R8 setup rotation carry from #65 compared the type name with a space ("R8 Setup") while type names are
+    stored without spaces, so it never fired; fixed and now tested.
   - Metallic Madness's Spike Puzzle (#64, R82 6784,252-268 and R83 912,780): a controller lowers five spike pieces kept in the
     five slots after it. The stack hangs up to 16 px higher or lower in the other periods, so it is matched within 24 px, and the
     controller's state plus the five pieces are taken over, moved by the difference.
@@ -701,7 +705,8 @@ has its own native one and runs the engine in the native front mode below.
   from that act), `intro` (the original Sega logo and title; when it would go on, to the menu or the demo, the engine quits) or empty (with
   `ClassicMenus=true` the original menus, which then stay; otherwise the engine quits). Wherever the title or the main menu would load after
   that (the pause menu's Exit, game over, the end of the credits) the engine writes the slot's play time and quits, and the app shows its slot
-  screen again. The sidecar has `Completed=1` for a slot whose game reached the ending (a save past Metallic Madness 3), which the app's level
+  screen again. On that screen a tap on a used slot continues it at once; holding it (long press) opens the slot's options: level select,
+  change mode, new game here, delete (#68). The sidecar has `Completed=1` for a slot whose game reached the ending (a save past Metallic Madness 3), which the app's level
   select uses. `RSDK_SLOT_DUMP=1` prints the slots as the engine sees them (compared with the app's `SaveSlots.java` by `tests/check_native.sh`).
   The Android Back key in game opens the settings (`TF_FrontBackKey`).
 - **Save slots** are the game's own (`SData.bin`), so the scripts' time stone, Good Future and ending logic is unchanged: slots 1-4 are
@@ -716,6 +721,14 @@ has its own native one and runs the engine in the native front mode below.
 - Tests: `tests/check_front.sh` (boot, new game, act end save, reload, mode lock, slots 5-8, change mode, delete, overwrite warning, original
   intro, classic menus, StartStage quick play; the harness screenshot is the UI composited at `RSDK_UI_SHOT_SCALE` x, default 3),
   `tests/fe_present.sh` (X screenshots of both presentation paths + a mouse click), web: `node tools/fe-web-test.js <bundled-url> <outdir>`.
+
+## Pause status panel
+While the game's own pause menu is open in a zone stage, a card left of the menu shows the zone and act, the time period you are in
+(`HUD.CurrentTimePeriod`), in acts 1 and 2 whether the Past's robot machine (`Transporter_Destroyed`, the Good Future) and the Metal
+Sonic hologram (`MetalSonic_Destroyed`) are destroyed, and the time stones collected (`SpecialStage.TimeStones`) (#67). It fades in and
+out with the menu (pause entity 9, states 1-4) and is drawn on the UI layer (`engine/RSDKv3/TFPause.cpp`, the front end's toolkit on a
+see-through canvas) over the scaled picture, so the game, its scripts and the frame buffer are untouched (same trace). Harness screenshots
+taken while it is shown are the UI composite (3x).
 
 ## Level map
 A map of the act you are playing, in all four time periods, drawn at runtime from your own Data.rsdk (nothing is committed or shipped

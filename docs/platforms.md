@@ -104,7 +104,7 @@ debug key. An APK signed with a different key cannot update one signed with the 
   time stones, Good Futures, lives, score, play time, the mode as a coloured chip, a tick once the game was finished; "Empty / + New game"),
   an **Extras** card (play the original intro; the Classic menus switch, and with it on a button that starts the original Sega title and
   menus) and the settings gear. Tap an empty slot: pick Rings / Free / Modern / Classic (one line each), Free also picks the act to start in;
-  the game starts at once. Tap a used slot: Continue, Level select (Free slots always, other modes once the game in the slot was finished),
+  the game starts at once. Tap a used slot: it continues at once. Hold it (long press, with a haptic tick): Level select (Free slots always, other modes once the game in the slot was finished),
   Change mode (asks), New game here (asks), Delete (asks). The same rules as the engine's own front end: a slot keeps its mode, slots 1-4 are
   the original menus' slots.
   **The engine never shows a menu of its own on Android**: `GameFiles.java` writes `[TimeFlash] NativeFront=true` and `NativeStart` (what this

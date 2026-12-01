@@ -1,0 +1,7 @@
+# #67 pause status panel, other states: R12A (act 2) in the Past, machine destroyed, 3 time stones, hologram intact
+200 F2 down
+201 F2 up
+215 global Transporter_Destroyed 1
+215 global SpecialStage.TimeStones 37
+220 start down
+221 start up

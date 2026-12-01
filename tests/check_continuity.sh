@@ -106,6 +106,19 @@ c1=$(ov $O/rspk 302 RotatingSpikes 3 | cut -d' ' -f1); a0=$(ov $O/rspk 298 Rotat
 RSDK_OBJ_VALUES=1 STAGE_POS=20 play $O/esc 310 tests/ct_esc41.input
 [ "$(ov $O/esc 301 Escalator 1 | cut -d' ' -f1)" = 78 ] && ok "R41A -> R41C escalator: the ride he started continues at the same share (160 of 160 -> 78 of 80)" || bad "escalator after the travel: $(ov $O/esc 301 Escalator 1-4)"
 
+echo "== #66 bumpers and the R8 spinning platforms"
+RSDK_OBJ_VALUES=1 STAGE_POS=10 play $O/bump31 330 tests/ct_bump31.input
+o0=$(ov $O/bump31 298 R3Setup 3); o1=$(ov $O/bump31 302 R3Setup 3)
+[ -n "$o1" ] && d=$(( (${o1// /} - ${o0// /}) / 65536 )) && [ ${d#-} -ge 2 ] && [ ${d#-} -le 6 ] && ok "R31A -> R31C bumper oscillation (R3Setup V2) continues (${o0// /} -> ${o1// /})" || bad "R3Setup V2 ${o0:-?} -> ${o1:-?}"
+b0=$(ov $O/bump31 298 Bumper 3 | cut -d' ' -f1); b1=$(ov $O/bump31 302 Bumper 3 | cut -d' ' -f1)
+[ -n "$b1" ] && d=$(( (b1 - b0) / 65536 )) && [ ${d#-} -ge 2 ] && [ ${d#-} -le 6 ] && ok "R31A -> R31C oscillating bumper: phase continues ($b0 -> $b1)" || bad "bumper V2 ${b0:-?} -> ${b1:-?}"
+RSDK_OBJ_VALUES=1 STAGE_POS=14 play $O/flat32 330 tests/ct_flat32.input
+f0=$(ov $O/flat32 298 FlatBumper 1 | cut -d' ' -f1); f1=$(ov $O/flat32 302 FlatBumper 1 | cut -d' ' -f1)
+[ -n "$f1" ] && d=$((f1 - f0)) && [ ${d#-} -ge 2 ] && [ ${d#-} -le 6 ] && ok "R32A -> R32B flat bumper: slide continues ($f0 -> $f1)" || bad "flat bumper V0 ${f0:-?} -> ${f1:-?}"
+RSDK_OBJ_VALUES=1 STAGE_POS=60 play $O/spin81 330 tests/ct_spin81.input
+r0=$(sed -n 's/^TH: ovals frame=298 .* R8Setup .*rot=//p' $O/spin81/run.log); r1=$(sed -n 's/^TH: ovals frame=302 .* R8Setup .*rot=//p' $O/spin81/run.log)
+[ -n "$r1" ] && d=$(( (r1 - r0 + 144) % 144 )) && [ $d -ge 1 ] && [ $d -le 24 ] && ok "R81A -> R81B spinning platforms: R8 setup rotation continues ($r0 -> $r1)" || bad "R8 setup rotation ${r0:-?} -> ${r1:-?}"
+
 echo "== determinism and cost"
 STAGE_POS=4 play $O/loop2 360 tests/ct_loop.input
 cmp -s $O/loop/trace.txt $O/loop2/trace.txt && ok "loop run: identical trace on a second run" || bad "loop trace differs"
