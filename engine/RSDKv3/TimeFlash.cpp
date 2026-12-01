@@ -2316,6 +2316,68 @@ enum { TF_LINK_PLATFORM = 1, TF_LINK_TRIGGER = 2, TF_LINK_SPIKEPUZZLE = 3 };
 #define TF_LINK_TOL_SP 24 // px
 #define TF_SP_PIECES 5
 
+// Per-type link rules (#65, from a survey of every moving object in all acts). zone NULL = any zone. tol: match distance in px
+// (default TF_LINK_TOL; never raise it globally: R8 crumble segments are 16 px apart). anyProp: the property value only picks a
+// sprite / size, so match across it. xm / ym: values holding absolute X / Y positions (origins), moved by the placement
+// difference like the position itself. keep: values the new period's startup sets for that period (speed, spike count, ...),
+// kept from the new entity. special: 1 escalator (progress V0 rescaled by the ride length V3), 2 R7 spike ball (move timer
+// V1 rescaled by the speed V2).
+struct TFLinkType {
+    const char *zone, *key;
+    byte tol;
+    bool anyProp;
+    byte xm, ym, keep, special;
+};
+#define TFV(n) (1 << (n))
+static const TFLinkType tfLinkTypes[] = {
+    // platforms whose values hold their start / origin position
+    { "R1", "fallplatform", 0, false, 0, TFV(5), 0, 0 },
+    { "R1", "riseplatform", 0, false, 0, TFV(5), 0, 0 },
+    { "R3", "fplatform", 0, false, 0, TFV(3), 0, 0 },
+    { "R3", "rplatform", 0, false, 0, TFV(4), 0, 0 },
+    { "R3", "movingblock", 0, false, TFV(1), 0, 0, 0 },
+    { "R5", "fallingplatform", 32, true, 0, TFV(5), 0, 0 },
+    { "R5", "dippingplatform", 16, true, 0, 0, 0, 0 },
+    { "R5", "riseplatform", 0, false, 0, TFV(4), 0, 0 },
+    { "R5", "riseplatform2", 0, false, 0, TFV(4), 0, 0 },
+    { "R6", "movingblocks", 0, false, TFV(0) | TFV(2) | TFV(4) | TFV(6), TFV(1) | TFV(3) | TFV(5) | TFV(7), 0, 0 },
+    { "R6", "bigplatform", 0, false, 0, TFV(1), 0, 0 },
+    { "R8", "crushplatform", 0, false, 0, TFV(1), 0, 0 },
+    { "R8", "twinwalker", 0, false, TFV(1) | TFV(6), TFV(2) | TFV(7), 0, 0 }, // #61: foot position and origin
+    // moving hazards and gadgets on their own timers (not platforms by name)
+    { NULL, "movingspikes", 0, false, 0, 0, 0, 0 },
+    { "R3", "rotatingspikes", 0, false, 0, 0, TFV(2), 0 }, // V2 spike count is per period
+    { "R6", "rotatingspikes", 0, false, 0, 0, TFV(2), 0 },
+    { "R4", "rotatingspikes", 0, false, 0, 0, 0, 0 },
+    { "R4", "rotatingspikes2", 0, false, 0, 0, 0, 0 },
+    { "R3", "piston", 0, false, 0, 0, 0, 0 },
+    { "R3", "rotatingdrum", 0, false, 0, TFV(3), 0, 0 },
+    { "R4", "blockrowsa", 0, false, 0, 0, 0, 0 },
+    { "R4", "blockrowsb", 0, false, 0, 0, 0, 0 },
+    { "R4", "blockrowsc", 0, false, 0, 0, 0, 0 },
+    { "R4", "crushblocks", 0, false, 0, 0, 0, 0 },
+    { "R4", "escalator", 0, false, 0, 0, TFV(2) | TFV(3), 1 },
+    { "R4", "fanelevator", 0, false, 0, TFV(1), 0, 0 },
+    { "R5", "rotatinglog", 0, false, 0, 0, 0, 0 },
+    { "R5", "cbswitch", 0, false, 0, 0, 0, 0 },
+    { "R6", "climber", 0, false, 0, TFV(1), 0, 0 },
+    { "R6", "tubetrapdoor", 0, false, 0, 0, 0, 0 },
+    { "R7", "spikeball", 0, false, 0, 0, TFV(2) | TFV(4) | TFV(5) | TFV(6), 2 },
+    { "R7", "spikelauncher", 0, false, 0, 0, 0, 0 },
+    { "R8", "buzzsaw", 0, false, 0, 0, 0, 0 },
+    { "R8", "bladepole", 0, false, 0, 0, 0, 0 },
+    { "R8", "seesaw", 16, false, 0, TFV(3), 0, 0 },
+};
+static const TFLinkType tfLinkDefault = { NULL, NULL, 0, false, 0, 0, 0, 0 };
+
+static const TFLinkType *TF_LinkType(const char *key)
+{
+    for (const TFLinkType &t : tfLinkTypes)
+        if (!strcmp(t.key, key) && (!t.zone || !strncmp(currentStageFolder, t.zone, 2)))
+            return &t;
+    return NULL;
+}
+
 struct TFLinkObj {
     byte kind;
     char name[0x40];
@@ -2327,10 +2389,14 @@ struct TFLinkObj {
 };
 
 static std::vector<TFLinkObj> tfLinkOld;
+static std::vector<char> tfLinkUsed;
 static std::vector<ushort> tfLinkFg;
 static int tfLinkFgH = 0;
 static char tfLinkFolder[0x40];
 static bool tfLinkOnObject = false; // the player stood on an object (not on tiles) when he left
+// #65 zone state outside the linked entities: R8 setup rotation (slot 19, drives every Spinning Platform), the R3 drum timer
+// (global, frozen in the Past) and the R5 conveyor belt direction (globals, cleared by the belt's startup)
+static int tfLinkR8Rot = -1, tfLinkDrum = -1, tfLinkBeltFlag = -1, tfLinkBeltFrame = -1, tfLinkPeriod = -1;
 bool tfLinkPlatformUnder = false;   // ... and a linked platform is under him in the new period (TF_FixSpawn)
 
 static void TF_LinkKey(const char *src, char *dst)
@@ -2346,8 +2412,10 @@ static int TF_LinkKind(const char *key)
 {
     if (!strcmp(key, "tiletriggerl") || !strcmp(key, "tiletriggerv") || !strcmp(key, "tiletriggerh"))
         return TF_LINK_TRIGGER;
+    if (!strcmp(key, "bossplatform")) // R5 / R6 boss arenas
+        return 0;
     if (strstr(key, "platform") || strstr(key, "swingplat") || !strcmp(key, "movingblock") || !strcmp(key, "movingblocks")
-        || !strcmp(key, "twinwalker")) // R8 walking legs (#61)
+        || TF_LinkType(key))
         return TF_LINK_PLATFORM;
     if (!strcmp(key, "spikepuzzle"))
         return TF_LINK_SPIKEPUZZLE;
@@ -2406,6 +2474,11 @@ void TF_LinkSwapOut()
         }
         tfLinkOld.push_back(o);
     }
+    tfLinkPeriod   = objectEntityList[24].propertyValue; // HUD.CurrentTimePeriod: 0 Present, 1 Past, 2/3 Futures
+    tfLinkR8Rot    = !strncmp(currentStageFolder, "R8", 2) && StrComp(typeNames[objectEntityList[19].type], "R8 Setup") ? objectEntityList[19].rotation : -1;
+    tfLinkDrum     = TF_GetGlobal("RotatingDrum_Timer");
+    tfLinkBeltFlag = TF_GetGlobal("ConveyorBelt_Flag");
+    tfLinkBeltFrame = TF_GetGlobal("ConveyorBelt_Frame");
     tfLinkFgH = stageLayouts[0].ysize;
     tfLinkFg.assign(stageLayouts[0].tiles, stageLayouts[0].tiles + TILELAYER_CHUNK_W * tfLinkFgH);
     StrCopy(tfLinkFolder, currentStageFolder);
@@ -2439,6 +2512,7 @@ void TF_LinkSwapIn()
         return;
     double t0  = NowMs();
     int trigs = 0, blocks = 0, plats = 0;
+    tfLinkUsed.assign(tfLinkOld.size(), 0);
     TFPeriodWorld *w = TF_WorldOn() ? TF_WorldFor(activeStageList, stageListPosition, false) : NULL;
     bool placeOk     = w && (int)w->place.size() == TEMPENTITY_START - 32;
     char key[0x40];
@@ -2460,29 +2534,36 @@ void TF_LinkSwapIn()
         }
         if (kind == TF_LINK_SPIKEPUZZLE && (en.values[2] != 0 || e + TF_SP_PIECES >= TEMPENTITY_START))
             continue;
-        int tol = kind == TF_LINK_SPIKEPUZZLE ? TF_LINK_TOL_SP : TF_LINK_TOL;
-        const TFLinkObj *best = NULL;
-        int bd                = 1 << 30;
+        const TFLinkType *lt = kind == TF_LINK_PLATFORM ? TF_LinkType(key) : NULL;
+        if (!lt)
+            lt = &tfLinkDefault;
+        int tol = kind == TF_LINK_SPIKEPUZZLE ? TF_LINK_TOL_SP : lt->tol ? lt->tol : TF_LINK_TOL;
+        // One to one (#65): several objects can share one placement (R4 link platform chains, R8 conveyor wheels, R5 log rings).
+        // Each old one is taken once, the first unused on a tie, so the k-th duplicate gets the k-th one's state; before, all of
+        // them took the first one's and the chain collapsed into one platform.
+        int best = -1, bd = 1 << 30;
         for (size_t i = 0; i < tfLinkOld.size(); ++i) {
             const TFLinkObj &o = tfLinkOld[i];
-            if (o.kind != kind || strcmp(o.name, key) || abs(o.px - x) > tol || abs(o.py - y) > tol)
+            if (tfLinkUsed[i] || o.kind != kind || strcmp(o.name, key) || abs(o.px - x) > tol || abs(o.py - y) > tol)
                 continue;
-            if (kind != TF_LINK_TRIGGER && o.prop != en.propertyValue)
+            if (kind != TF_LINK_TRIGGER && !lt->anyProp && o.prop != en.propertyValue)
                 continue;
             int d = abs(o.px - x) + abs(o.py - y);
             if (d < bd)
-                bd = d, best = &o;
+                bd = d, best = (int)i;
         }
-        if (!best)
+        if (best < 0)
             continue;
+        tfLinkUsed[best] = 1;
+        const TFLinkObj *bo = &tfLinkOld[best];
         if (kind == TF_LINK_SPIKEPUZZLE) {
-            int dx = (x - best->px) << 16, dy = (y - best->py) << 16;
+            int dx = (x - bo->px) << 16, dy = (y - bo->py) << 16;
             Entity keep = en;
-            en          = best->ent;
+            en          = bo->ent;
             en.type = keep.type; en.propertyValue = keep.propertyValue; en.XPos = keep.XPos; en.YPos = keep.YPos;
             for (int k = 0; k < TF_SP_PIECES; ++k) {
                 Entity &pc = objectEntityList[e + 1 + k];
-                pc         = best->grp[k];
+                pc         = bo->grp[k];
                 pc.XPos += dx;
                 pc.YPos += dy;
             }
@@ -2491,30 +2572,48 @@ void TF_LinkSwapIn()
         }
         if (kind == TF_LINK_TRIGGER) {
             sbyte now = TF_TriggerState(en);
-            if (best->trig >= 0 && now >= 0 && now != best->trig) {
-                TF_SetBlock(en.values[2], en.values[3], best->trig ? en.values[7] : en.values[6]);
+            if (bo->trig >= 0 && now >= 0 && now != bo->trig) {
+                TF_SetBlock(en.values[2], en.values[3], bo->trig ? en.values[7] : en.values[6]);
                 ++trigs;
             }
         }
         else {
-            byte type = en.type, prop = en.propertyValue;
-            en        = best->ent;
-            en.type   = type;
-            en.propertyValue = prop;
-            int dx = (x - best->px) << 16, dy = (y - best->py) << 16;
+            Entity nw = en;
+            en        = bo->ent;
+            en.type   = nw.type;
+            en.propertyValue = nw.propertyValue;
+            int dx = (x - bo->px) << 16, dy = (y - bo->py) << 16;
             en.XPos += dx;
             en.YPos += dy;
-            if (!strcmp(key, "twinwalker")) { // it keeps absolute positions: draw/foot position (values 1, 2) and origin (6, 7)
-                en.values[1] += dx;
-                en.values[2] += dy;
-                en.values[6] += dx;
-                en.values[7] += dy;
+            for (int v = 0; v < 8; ++v) {
+                if (lt->xm & TFV(v))
+                    en.values[v] += dx;
+                if (lt->ym & TFV(v))
+                    en.values[v] += dy;
+                if (lt->keep & TFV(v))
+                    en.values[v] = nw.values[v];
             }
+            if (lt->special == 1 && bo->ent.values[3] > 0) // escalator: same share of the ride
+                en.values[0] = (int)((long long)bo->ent.values[0] * nw.values[3] / bo->ent.values[3]);
+            if (lt->special == 2 && nw.values[2] != 0) // R7 spike ball: same share of the move
+                en.values[1] = (int)((long long)bo->ent.values[1] * bo->ent.values[2] / nw.values[2]);
             ++plats;
             if (tfLinkOnObject && abs((en.XPos >> 16) - px) < 96 && abs((en.YPos >> 16) - py) < 96)
                 tfLinkPlatformUnder = true;
         }
     }
+    // #65 zone state outside the linked entities
+    bool sameZone = !strncmp(currentStageFolder, tfLinkFolder, 2);
+    if (sameZone && tfLinkR8Rot >= 0 && StrComp(typeNames[objectEntityList[19].type], "R8 Setup"))
+        objectEntityList[19].rotation = tfLinkR8Rot; // every Spinning Platform copies it each frame
+    int g;
+    int period = objectEntityList[24].propertyValue;
+    if (sameZone && tfLinkDrum >= 0 && tfLinkPeriod != 1 && period != 1 && (g = FindGlobal("RotatingDrum_Timer")) >= 0)
+        globalVariables[g] = tfLinkDrum; // the Past freezes the drums by design
+    if (sameZone && tfLinkBeltFlag >= 0 && (g = FindGlobal("ConveyorBelt_Flag")) >= 0)
+        globalVariables[g] = tfLinkBeltFlag;
+    if (sameZone && tfLinkBeltFrame >= 0 && (g = FindGlobal("ConveyorBelt_Frame")) >= 0)
+        globalVariables[g] = tfLinkBeltFrame;
     // R7 (Stardust Speedway): the setup scripts swap 2x2 blocks of chunks 16-19 <-> 20-23 (loops) and 24-27 <-> 28-31 (waves)
     if (!strncmp(currentStageFolder, "R7", 2) && !strncmp(tfLinkFolder, "R7", 2)) {
         int h = std::min(tfLinkFgH, (int)stageLayouts[0].ysize);

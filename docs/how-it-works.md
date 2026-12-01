@@ -619,6 +619,16 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
     values, state, timers), shifted by the placement difference. Placements differing in the property value (R12 1897,427: a different start direction)
     stay as they are. Needs the placements, i.e. `ObjectContinuity=world|period`. Metallic Madness's Twin Walker (the walking legs, R82 5810,1624
     in all four periods) is linked the same way (#61); its foot and origin positions (values 1, 2, 6, 7) are shifted along.
+  - Moving objects survey (#65): every moving object type of all acts was compared across the periods. Links are now one to
+    one (several objects can share one placement: R4 link platform chains, R8 conveyor wheels, R5 log rings; before, all of them
+    took the first one's state and the chain collapsed into one platform). A per-type table (`tfLinkTypes`) adds the moving
+    hazards and gadgets on their own timers (moving / rotating spikes, pistons, drums, block rows, escalators, fan elevators,
+    rotating logs, conveyor switches, climbers, trap doors, spike balls and launchers, buzzsaws, blade poles, seesaws) and, per
+    type, a match distance (16 / 32 px where the periods place it a little apart), matching across the property value where it
+    only picks a sprite (R5 dipping / falling platforms), values holding absolute origins that move with the placement, and values
+    the new period sets for itself (spike count, speeds; an escalator ride and an R7 spike ball move keep the same share).
+    Zone state outside the entities is carried too: the R8 setup rotation every Spinning Platform copies, the R3 drum timer
+    (not into or out of the Past, which freezes it) and the R5 conveyor belt direction. Boss platforms are left out.
   - Metallic Madness's Spike Puzzle (#64, R82 6784,252-268 and R83 912,780): a controller lowers five spike pieces kept in the
     five slots after it. The stack hangs up to 16 px higher or lower in the other periods, so it is matched within 24 px, and the
     controller's state plus the five pieces are taken over, moved by the difference.
@@ -640,7 +650,7 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
   Future, the lamp post respawn, a layout edit, determinism and the reload path. The same input with `RSDK_OBJ_CONT=off` is the baseline that shows the old farming.
   Contact sheets: `tests/obj_sheets.sh` writes `shots/issue9/`.
 - Tests for period links, chunk edits and grounded arrivals: `tests/check_continuity.sh` (inputs `tests/ct_*.input`: R12A loop, R12A swing platform, R71A rotating platform, R32A glass
-  bumpers, R11A red spring, R82A Twin Walker, shrink laser and Spike Puzzle, R41A under water), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
+  bumpers, R11A red spring, R82A Twin Walker, shrink laser and Spike Puzzle, R41A under water, #65 moving objects), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
   (before/after contact sheets and GIFs).
 Known gaps: badniks are not linked across periods; objects of a period you are not in do not move (a badnik mid-patrol is where you left it, as in a paused
 game; linked platforms are the exception); special rings, springs and other non-collectibles at the same position are not linked; loops whose position
