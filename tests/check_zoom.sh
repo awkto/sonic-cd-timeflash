@@ -153,7 +153,8 @@ cat > $OUT/pause.input <<'EOF'
 EOF
 D=$OUT/pause; RSDK_TF_ZOOM=0 play $D 480 $OUT/pause.input 379,400,440,479
 back=$(awk '$1>421 && $6==1 {print $1; exit}' $D/trace.txt)
-[ "$(dims $D/frame00400.png)" = "${W0}x240" ] && ok "pause: a change while paused waits (frame 400 ${W0}x240)" || bad "pause: frame 400 is $(dims $D/frame00400.png) while paused"
+# (paused, the shot is the pause status panel's UI composite at 3x, #67)
+pd=$(dims $D/frame00400.png); { [ "$pd" = "${W0}x240" ] || [ "$pd" = "$((W0 * 3))x720" ]; } && ok "pause: a change while paused waits (frame 400 ${W0}x240)" || bad "pause: frame 400 is $(dims $D/frame00400.png) while paused"
 [ "$(dims $D/frame00479.png)" = "$(width 2)x360" ] && ok "pause: applied once the game runs again (running from frame $back, $(width 2)x360)" || bad "pause: frame 479 is $(dims $D/frame00479.png)"
 grep -q "TF: zoom 2: screen" $D/run.log && ok "pause: $(grep -m1 'TF: zoom 2: screen' $D/run.log)" || bad "pause: never applied"
 cp $D/frame00400.png $RES/pause_change_waits_f400.png 2>/dev/null; cp $D/frame00479.png $RES/pause_after_f479.png 2>/dev/null

@@ -61,6 +61,7 @@ int TFUI_Wrap(int font, float size, const char *utf8, float maxW, char out[][0x8
 // The canvas the front end draws into, sized for an output of pw x ph pixels showing the whole game picture.
 // Returns NULL when nothing is to be drawn (no UI visible).
 TFCanvas *TFUI_Render(int pw, int ph);
+bool TFUI_Visible(); // the front end or the pause status panel (TFPause.cpp) is shown
 float TFUI_Alpha(); // overall opacity of the UI layer (0..1)
 // harness screenshot: composites the UI over the frame buffer at `scale` x the game size. Returns false = no UI shown.
 bool TFUI_CompositeShot(int scale, int *w, int *h, unsigned char **rgb);

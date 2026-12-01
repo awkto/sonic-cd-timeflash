@@ -414,7 +414,7 @@ static int tfUITexW = 0, tfUITexH = 0;
 // dst: where the game picture is, in the renderer's (logical) coordinates; NULL = all of it
 static void TF_UIPresentSDL(const SDL_Rect *dst)
 {
-    if (!TF_FrontVisible() || Engine.gameMode == ENGINE_VIDEOWAIT)
+    if (!TFUI_Visible() || Engine.gameMode == ENGINE_VIDEOWAIT)
         return;
     float sx = 1, sy = 1;
     SDL_RenderGetScale(Engine.renderer, &sx, &sy);
@@ -449,7 +449,7 @@ static GLuint tfUITexGL = 0;
 static int tfUITexGLW = 0, tfUITexGLH = 0;
 static void TF_UIPresentGL()
 {
-    if (!TF_FrontVisible() || Engine.gameMode == ENGINE_VIDEOWAIT)
+    if (!TFUI_Visible() || Engine.gameMode == ENGINE_VIDEOWAIT)
         return;
     TFCanvas *c = TFUI_Render(viewWidth, viewHeight);
     if (!c)

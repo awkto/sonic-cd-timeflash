@@ -111,6 +111,19 @@ static inline void Blend(uint32_t *d, uint32_t c, int a) // c canvas order, a 0.
     uint32_t s = *d;
     int r = s & 0xFF, g = (s >> 8) & 0xFF, b = (s >> 16) & 0xFF;
     int cr = c & 0xFF, cg = (c >> 8) & 0xFF, cb = (c >> 16) & 0xFF;
+    int da = s >> 24;
+    if (da < 255) { // a see-through canvas (the pause panel): "over" with straight alpha
+        int sa = a * 255 >> 8;
+        int oa = sa + (da * (255 - sa) + 127) / 255;
+        if (oa <= 0)
+            return;
+        int wd = da * (255 - sa) / 255;
+        r = (cr * sa + r * wd) / oa;
+        g = (cg * sa + g * wd) / oa;
+        b = (cb * sa + b * wd) / oa;
+        *d = ((uint32_t)oa << 24) | (b << 16) | (g << 8) | r;
+        return;
+    }
     r += ((cr - r) * a) >> 8;
     g += ((cg - g) * a) >> 8;
     b += ((cb - b) * a) >> 8;
@@ -421,13 +434,19 @@ int TFUI_Wrap(int font, float size, const char *s, float maxW, char out[][0x80],
 bool TF_FrontVisible();
 float TF_FrontAlpha();
 void TF_FrontDraw(TFCanvas *c);
+bool TF_PauseInfoVisible();
+float TF_PauseInfoAlpha();
+void TF_PauseInfoDraw(TFCanvas *c);
+
+bool TFUI_Visible() { return TF_FrontVisible() || TF_PauseInfoVisible(); }
 
 static TFCanvas tfCanvas;
 static std::vector<uint32_t> tfCanvasPx;
 
 TFCanvas *TFUI_Render(int pw, int ph)
 {
-    if (!TF_FrontVisible())
+    bool front = TF_FrontVisible();
+    if (!front && !TF_PauseInfoVisible())
         return NULL;
     // cap the canvas so a 4K window does not cost a 4K software render every frame; the GPU scales the rest
     float s = fminf((float)pw / SCREEN_XSIZE, (float)ph / SCREEN_YSIZE);
@@ -448,12 +467,18 @@ TFCanvas *TFUI_Render(int pw, int ph)
     tfCanvas.vw = (float)SCREEN_XSIZE;
     tfCanvas.vh = (float)SCREEN_YSIZE;
     TFUI_ClipReset(&tfCanvas);
-    TF_FrontDraw(&tfCanvas);
+    if (front) {
+        TF_FrontDraw(&tfCanvas);
+    }
+    else {
+        memset(tfCanvas.px, 0, (size_t)w * h * 4); // see-through: only the panel covers the game
+        TF_PauseInfoDraw(&tfCanvas);
+    }
     TFUI_ClipReset(&tfCanvas);
     return &tfCanvas;
 }
 
-float TFUI_Alpha() { return TF_FrontAlpha(); }
+float TFUI_Alpha() { return TF_FrontVisible() ? TF_FrontAlpha() : TF_PauseInfoAlpha(); }
 
 bool TFUI_CompositeShot(int scale, int *pw, int *ph, unsigned char **out)
 {
@@ -476,10 +501,11 @@ bool TFUI_CompositeShot(int scale, int *pw, int *ph, unsigned char **out)
             b = (b << 3) | (b >> 2);
             uint32_t u = c->px[(size_t)y * w + x];
             int ur = u & 0xFF, ug = (u >> 8) & 0xFF, ub = (u >> 16) & 0xFF;
+            float pa = a * (u >> 24) / 255.f; // per-pixel alpha (the pause panel's canvas is see-through)
             unsigned char *o = &buf[((size_t)y * w + x) * 3];
-            o[0] = (unsigned char)(r + (ur - r) * a);
-            o[1] = (unsigned char)(g + (ug - g) * a);
-            o[2] = (unsigned char)(b + (ub - b) * a);
+            o[0] = (unsigned char)(r + (ur - r) * pa);
+            o[1] = (unsigned char)(g + (ug - g) * pa);
+            o[2] = (unsigned char)(b + (ub - b) * pa);
         }
     }
     *pw  = w;

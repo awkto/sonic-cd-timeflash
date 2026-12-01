@@ -317,8 +317,8 @@ void TH_BeginFrame()
                     printf("TH: objs frame=%d %s %s ent=%d x=%d y=%d state=%d prop=%d\n", thFrame, currentStageFolder, typeNames[en.type], i, x,
                            en.YPos >> 16, en.state, en.propertyValue);
                     if (getenv("RSDK_OBJ_VALUES")) // and its values (phase / timer checks, #37)
-                        printf("TH: ovals frame=%d %s %s ent=%d %d %d %d %d %d %d %d %d\n", thFrame, currentStageFolder, typeNames[en.type], i, en.values[0],
-                               en.values[1], en.values[2], en.values[3], en.values[4], en.values[5], en.values[6], en.values[7]);
+                        printf("TH: ovals frame=%d %s %s ent=%d %d %d %d %d %d %d %d %d rot=%d\n", thFrame, currentStageFolder, typeNames[en.type], i, en.values[0],
+                               en.values[1], en.values[2], en.values[3], en.values[4], en.values[5], en.values[6], en.values[7], en.rotation);
                     ++n;
                 }
             }

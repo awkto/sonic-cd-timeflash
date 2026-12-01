@@ -2367,6 +2367,11 @@ static const TFLinkType tfLinkTypes[] = {
     { "R8", "buzzsaw", 0, false, 0, 0, 0, 0 },
     { "R8", "bladepole", 0, false, 0, 0, 0, 0 },
     { "R8", "seesaw", 16, false, 0, TFV(3), 0, 0 },
+    // bouncy bumpers (#66): R3 / R8 Bumper oscillate around V4 / V5 (origin), R3 props 1/2/5/6 follow R3Setup's V2 (slot 29);
+    // the R3 FlatBumper slides on its own V0 counter
+    { "R3", "bumper", 0, false, TFV(4), TFV(5), 0, 0 },
+    { "R8", "bumper", 0, false, TFV(4), TFV(5), 0, 0 },
+    { "R3", "flatbumper", 0, false, 0, 0, 0, 0 },
 };
 static const TFLinkType tfLinkDefault = { NULL, NULL, 0, false, 0, 0, 0, 0 };
 
@@ -2396,6 +2401,8 @@ static char tfLinkFolder[0x40];
 static bool tfLinkOnObject = false; // the player stood on an object (not on tiles) when he left
 // #65 zone state outside the linked entities: R8 setup rotation (slot 19, drives every Spinning Platform), the R3 drum timer
 // (global, frozen in the Past) and the R5 conveyor belt direction (globals, cleared by the belt's startup)
+static int tfLinkR3Osc[2] = { 0, 0 };
+static bool tfLinkR3Has = false; // R3 setup (slot 29) V2/V3: the shared oscillation of the Collision Chaos bumpers (#66)
 static int tfLinkR8Rot = -1, tfLinkDrum = -1, tfLinkBeltFlag = -1, tfLinkBeltFrame = -1, tfLinkPeriod = -1;
 bool tfLinkPlatformUnder = false;   // ... and a linked platform is under him in the new period (TF_FixSpawn)
 
@@ -2475,8 +2482,13 @@ void TF_LinkSwapOut()
         tfLinkOld.push_back(o);
     }
     tfLinkPeriod   = objectEntityList[24].propertyValue; // HUD.CurrentTimePeriod: 0 Present, 1 Past, 2/3 Futures
-    tfLinkR8Rot    = !strncmp(currentStageFolder, "R8", 2) && StrComp(typeNames[objectEntityList[19].type], "R8 Setup") ? objectEntityList[19].rotation : -1;
+    tfLinkR8Rot    = !strncmp(currentStageFolder, "R8", 2) && StrComp(typeNames[objectEntityList[19].type], "R8Setup") ? objectEntityList[19].rotation : -1;
     tfLinkDrum     = TF_GetGlobal("RotatingDrum_Timer");
+    tfLinkR3Has    = !strncmp(currentStageFolder, "R3", 2) && StrComp(typeNames[objectEntityList[29].type], "R3Setup");
+    if (tfLinkR3Has) {
+        tfLinkR3Osc[0] = objectEntityList[29].values[2];
+        tfLinkR3Osc[1] = objectEntityList[29].values[3];
+    }
     tfLinkBeltFlag = TF_GetGlobal("ConveyorBelt_Flag");
     tfLinkBeltFrame = TF_GetGlobal("ConveyorBelt_Frame");
     tfLinkFgH = stageLayouts[0].ysize;
@@ -2604,8 +2616,12 @@ void TF_LinkSwapIn()
     }
     // #65 zone state outside the linked entities
     bool sameZone = !strncmp(currentStageFolder, tfLinkFolder, 2);
-    if (sameZone && tfLinkR8Rot >= 0 && StrComp(typeNames[objectEntityList[19].type], "R8 Setup"))
+    if (sameZone && tfLinkR8Rot >= 0 && StrComp(typeNames[objectEntityList[19].type], "R8Setup"))
         objectEntityList[19].rotation = tfLinkR8Rot; // every Spinning Platform copies it each frame
+    if (sameZone && tfLinkR3Has && StrComp(typeNames[objectEntityList[29].type], "R3Setup")) {
+        objectEntityList[29].values[2] = tfLinkR3Osc[0]; // the bumpers on props 1/2/5/6 read it every frame
+        objectEntityList[29].values[3] = tfLinkR3Osc[1];
+    }
     int g;
     int period = objectEntityList[24].propertyValue;
     if (sameZone && tfLinkDrum >= 0 && tfLinkPeriod != 1 && period != 1 && (g = FindGlobal("RotatingDrum_Timer")) >= 0)
