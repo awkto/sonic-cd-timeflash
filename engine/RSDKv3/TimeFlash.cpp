@@ -2310,7 +2310,11 @@ void TF_WorldSwapIn()
 
 #define TF_LINK_TOL 8 // px
 
-enum { TF_LINK_PLATFORM = 1, TF_LINK_TRIGGER = 2 };
+enum { TF_LINK_PLATFORM = 1, TF_LINK_TRIGGER = 2, TF_LINK_SPIKEPUZZLE = 3 };
+// R8 Spike Puzzle (#64): one controller (PieceType 0) and its five falling pieces in the next five slots. The stack hangs
+// 4-16 px higher or lower in the other periods, so it is matched within TF_LINK_TOL_SP and moved by the difference.
+#define TF_LINK_TOL_SP 24 // px
+#define TF_SP_PIECES 5
 
 struct TFLinkObj {
     byte kind;
@@ -2319,6 +2323,7 @@ struct TFLinkObj {
     byte prop;
     sbyte trig; // triggers: 0 startup chunks, 1 next chunks, -1 neither
     Entity ent;
+    Entity grp[TF_SP_PIECES]; // spike puzzle: the pieces after the controller
 };
 
 static std::vector<TFLinkObj> tfLinkOld;
@@ -2344,6 +2349,8 @@ static int TF_LinkKind(const char *key)
     if (strstr(key, "platform") || strstr(key, "swingplat") || !strcmp(key, "movingblock") || !strcmp(key, "movingblocks")
         || !strcmp(key, "twinwalker")) // R8 walking legs (#61)
         return TF_LINK_PLATFORM;
+    if (!strcmp(key, "spikepuzzle"))
+        return TF_LINK_SPIKEPUZZLE;
     return 0;
 }
 
@@ -2382,6 +2389,14 @@ void TF_LinkSwapOut()
             o.px   = en.XPos >> 16;
             o.py   = en.YPos >> 16;
             o.trig = TF_TriggerState(en);
+        }
+        else if (kind == TF_LINK_SPIKEPUZZLE) {
+            if (en.values[2] != 0 || e + TF_SP_PIECES >= TEMPENTITY_START) // a piece, not the controller
+                continue;
+            o.px = en.XPos >> 16; // the controller never moves
+            o.py = en.YPos >> 16;
+            for (int k = 0; k < TF_SP_PIECES; ++k)
+                o.grp[k] = objectEntityList[e + 1 + k];
         }
         else {
             if (!w || (int)w->place.size() != TEMPENTITY_START - 32 || w->place[e - 32].type != en.type)
@@ -2443,13 +2458,16 @@ void TF_LinkSwapIn()
             x = w->place[e - 32].x;
             y = w->place[e - 32].y;
         }
+        if (kind == TF_LINK_SPIKEPUZZLE && (en.values[2] != 0 || e + TF_SP_PIECES >= TEMPENTITY_START))
+            continue;
+        int tol = kind == TF_LINK_SPIKEPUZZLE ? TF_LINK_TOL_SP : TF_LINK_TOL;
         const TFLinkObj *best = NULL;
         int bd                = 1 << 30;
         for (size_t i = 0; i < tfLinkOld.size(); ++i) {
             const TFLinkObj &o = tfLinkOld[i];
-            if (o.kind != kind || strcmp(o.name, key) || abs(o.px - x) > TF_LINK_TOL || abs(o.py - y) > TF_LINK_TOL)
+            if (o.kind != kind || strcmp(o.name, key) || abs(o.px - x) > tol || abs(o.py - y) > tol)
                 continue;
-            if (kind == TF_LINK_PLATFORM && o.prop != en.propertyValue)
+            if (kind != TF_LINK_TRIGGER && o.prop != en.propertyValue)
                 continue;
             int d = abs(o.px - x) + abs(o.py - y);
             if (d < bd)
@@ -2457,6 +2475,20 @@ void TF_LinkSwapIn()
         }
         if (!best)
             continue;
+        if (kind == TF_LINK_SPIKEPUZZLE) {
+            int dx = (x - best->px) << 16, dy = (y - best->py) << 16;
+            Entity keep = en;
+            en          = best->ent;
+            en.type = keep.type; en.propertyValue = keep.propertyValue; en.XPos = keep.XPos; en.YPos = keep.YPos;
+            for (int k = 0; k < TF_SP_PIECES; ++k) {
+                Entity &pc = objectEntityList[e + 1 + k];
+                pc         = best->grp[k];
+                pc.XPos += dx;
+                pc.YPos += dy;
+            }
+            ++plats;
+            continue;
+        }
         if (kind == TF_LINK_TRIGGER) {
             sbyte now = TF_TriggerState(en);
             if (best->trig >= 0 && now >= 0 && now != best->trig) {
