@@ -140,6 +140,19 @@ public final class Prefs {
             if (JUMP_SOUNDS[i].equals(s)) return i;
         return 0;
     }
+    /** #69: jump volume, percent of the sound effect volume (any jump sound): 100 (default), 70, 50 */
+    public static final int[] JUMP_VOLUMES = { 100, 70, 50 };
+    public static final String[] JUMP_VOLUME_TITLES = { "Full", "70%", "50%" };
+    public static int jumpVolume(Context c) {
+        int v;
+        try { v = Integer.parseInt(get(c, "jumpVolume", "100")); } catch (NumberFormatException e) { v = 100; }
+        for (int p : JUMP_VOLUMES) if (p == v) return v;
+        return 100;
+    }
+    public static int jumpVolumeIndex(int pct) {
+        for (int i = 0; i < JUMP_VOLUMES.length; i++) if (JUMP_VOLUMES[i] == pct) return i;
+        return 0;
+    }
     /** #42: classic (Sonic CD camera, default) | mania (Sonic Mania vertical follow) */
     public static String camera(Context c) { return "mania".equals(get(c, "camera", "classic")) ? "mania" : "classic"; }
     /** #33: fast-forward speed while the >> button / RT / Tab is held: 2, 3, 4 (default) or 6 engine frames per shown frame */

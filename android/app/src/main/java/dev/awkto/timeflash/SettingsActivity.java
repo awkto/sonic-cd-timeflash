@@ -178,6 +178,11 @@ public class SettingsActivity extends Activity {
                 new String[] { "The game's own jump (default)", "TimeFlash's own jump in the style of Sonic 3",
                                "TimeFlash's own jump, between the two" },
                 Prefs.jumpSoundEngineId(Prefs.jumpSound(this)), i -> Prefs.set(this, "jumpSound", Prefs.JUMP_SOUNDS[i]));
+        // #69
+        seg(card, "Jump volume", Prefs.JUMP_VOLUME_TITLES,
+                new String[] { "The jump as loud as the other sounds (default)", "The jump 30% quieter, whichever jump sound is picked",
+                               "The jump at half volume, whichever jump sound is picked" },
+                Prefs.jumpVolumeIndex(Prefs.jumpVolume(this)), i -> Prefs.set(this, "jumpVolume", String.valueOf(Prefs.JUMP_VOLUMES[i])));
         seg(card, "Camera", new String[] { "Classic", "Mania" },
                 new String[] { "Sonic CD: the camera keeps Sonic near the middle (default)",
                                "Sonic Mania: jumps and small drops do not move the camera, it eases back after landing" },

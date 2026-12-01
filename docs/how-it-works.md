@@ -33,7 +33,7 @@ Contents:
 - [Play modes](#play-modes)
 - [Classic mode: time posts warp in place](#classic-mode-time-posts-warp-in-place)
 - [Visual transitions](#visual-transitions)
-- [Game settings: spindash style, soundtrack, transition speed, jump sound](#game-settings-spindash-style-soundtrack-transition-speed-jump-sound)
+- [Game settings: spindash style, soundtrack, transition speed, jump sound, jump volume](#game-settings-spindash-style-soundtrack-transition-speed-jump-sound-jump-volume)
 - [Camera style: classic | mania](#camera-style-classic--mania)
 - [Zoom out: Default | Zoom 1 | Zoom 2](#zoom-out-default--zoom-1--zoom-2)
 - [Fast-forward while held and skipping the act end](#fast-forward-while-held-and-skipping-the-act-end)
@@ -256,7 +256,7 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   `node tools/wasm-test.js <url> <outdir> trans` checks the web keys (1-4, 9 + toast and button, quick start dropdown).
   The harness accepts `LShift`/`RShift`/`LCtrl` in input files and sets the modifier on injected key events. `tools/play.sh` defaults `RSDK_TRANS_STYLE=instant` for debug-mode runs, so the F1-F4 swap tests keep their hard cut.
 
-## Game settings: spindash style, soundtrack, transition speed, jump sound
+## Game settings: spindash style, soundtrack, transition speed, jump sound, jump volume
 | Setting | Values (shipped default first) | Where | Live |
 |---|---|---|---|
 | `[Game] OriginalControls` | `0` Modern (Sonic 2 style), `1` Classic (Sega CD), `-1` the save decides | ini, Android settings "Spindash", web "Spindash" (also picks the peel-out variant, see below) | yes: `TF_SetSpindash` sets `Options.OriginalControls` and the save RAM byte, and the player script re-binds `ActionSpindash` / `ActionPeelout` and the camera style at once (`TimeFlash.Controls`) |
@@ -264,6 +264,7 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
 | `[TimeFlash] TransitionSpeed` | `slow` (x2 = 1.33 s), `normal` (TransitionFrames, 40 = 0.67 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
 | `[TimeFlash] CameraStyle` | `classic` (Sonic CD), `mania` (Sonic Mania vertical follow) | ini, Android settings "Camera", web "Camera" (`?camera=`); env `RSDK_TF_CAMERA` | yes, next frame (see "Camera style") |
 | `[TimeFlash] JumpSound` | `cd` (Sonic CD's own), `classic` ("Sonic 3 style"), `hybrid` | ini, Android settings "Jump sound", web "Jump sound" (`?jump=`); env `RSDK_TF_JUMPSOUND` | yes, at once (see below) |
+| `[TimeFlash] JumpVolume` | `100` (default), `70`, `50`: percent of the sound effect volume for the jump | ini, Android settings "Jump volume", web "Jump volume" (`?jumpvol=`); env `RSDK_TF_JUMPVOLUME` | yes, at once |
 
 - **Spindash default: Modern (Sonic 2 style).** It is what 0.1, the web build and the native packages already shipped (no surprise change for
   anyone who played them), it is the 2011 remaster's own default for a new save (`SaveRAM[35] = 0` in the options menu scripts), and it suits the
@@ -293,6 +294,10 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   platforms), so they all get the new sound. A live switch (`TF_SetJumpSound`: Android `nativeSetJumpSound`, web `Module.tfReq` 250-252,
   harness `tfset jumpsound <n>`) runs on the engine thread: it stops a jump that is still playing under the audio lock, replaces the
   slot's buffer and frees the old one, so no channel ever points into freed memory.
+- **Jump volume** (#69): Sonic CD's jump peaks at about -3 dBFS at full volume, loud next to the music. `JumpVolume` mixes every channel
+  playing the jump's slot at that share of the SFX volume (`Audio.cpp` `TF_SfxMixVolume`, at mix time), so it works for whichever jump
+  sound is loaded and changes at once (Android `nativeSetJumpVolume`, web `Module.tfReq` 260-262, harness `tfset jumpvolume <percent>`).
+  `tests/check_jumpsound.sh` measures the mixed output with the music off: peak 0.70 / 0.50 of full for Sonic CD's jump, 0.50 for hybrid.
 - **Transition style default: `tiles`**: engine default, all ini files, the web page and the Android app. Older remembered defaults
   (`sweep`, then the 0.6.1-0.9 random pool `tiles,anchored,sweep`) move to it once; a style picked by hand is kept.
 - **Transition speed default: slow** (1.33 s, the transitions read better at half speed): engine default, all three ini files,

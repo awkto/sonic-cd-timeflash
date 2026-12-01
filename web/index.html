@@ -481,6 +481,12 @@
             <option value="classic" data-hint="TimeFlash's own jump in the style of Sonic 3">Sonic 3 style</option>
             <option value="hybrid" data-hint="TimeFlash's own jump, between the two">Hybrid</option>
           </select></div>
+        <div class="row"><div class="name">Jump volume</div>
+          <select id="jumpvolume" class="sr" tabindex="-1">
+            <option value="100" data-hint="The jump as loud as the other sounds (default)" selected>Full</option>
+            <option value="70" data-hint="The jump 30% quieter, whichever jump sound is picked">70%</option>
+            <option value="50" data-hint="The jump at half volume, whichever jump sound is picked">50%</option>
+          </select></div>
       </div></section>
 
     <section class="group" id="g-display"><h3><svg class="i"><use href="#i-screen"/></svg>Display</h3>
@@ -892,6 +898,13 @@
     jsSel.onchange = function () { lsSet("tfJumpSound", jsSel.value); if (window.__tfStarted) Module.tfReq = 250 + JUMPS.indexOf(jsSel.value); };
   })();
 
+  // #69: jump volume (100 default), remembered, live while playing (Module.tfReq 260 full / 261 70% / 262 50%)
+  var jvSel = $("jumpvolume"), JVOLS = ["100", "70", "50"];
+  (function () {
+    var v = qs.get("jumpvol") || lsGet("tfJumpVolume"); jvSel.value = JVOLS.indexOf(v) >= 0 ? v : "100";
+    jvSel.onchange = function () { lsSet("tfJumpVolume", jvSel.value); if (window.__tfStarted) Module.tfReq = 260 + JVOLS.indexOf(jvSel.value); };
+  })();
+
   // #52: zoom out (zones only), remembered, live while playing (Module.tfReq 240 default / 241 zoom 1 / 242 zoom 2); V in the game cycles it
   var zoomSel = $("zoom"), ZOOMS = ["Default", "Zoom 1", "Zoom 2"];
   function zoomShow(l) {
@@ -1109,6 +1122,7 @@
       ini = ini.replace(/^WarpStripSound=.*$/m, "WarpStripSound=" + ($("warpsound").checked ? "true" : "false")); // #47
       ini = ini.replace(/^ClassicMenus=.*$/m, "ClassicMenus=" + ($("classicmenus").checked ? "true" : "false")); // #36
       ini = /^JumpSound=/m.test(ini) ? ini.replace(/^JumpSound=.*$/m, "JumpSound=" + jsSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nJumpSound=" + jsSel.value); // #60
+      ini = /^JumpVolume=/m.test(ini) ? ini.replace(/^JumpVolume=.*$/m, "JumpVolume=" + jvSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nJumpVolume=" + jvSel.value); // #69
       ini = /^Zoom=/m.test(ini) ? ini.replace(/^Zoom=.*$/m, "Zoom=" + zoomSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nZoom=" + zoomSel.value); // #52
       Module.FS.writeFile("/game/settings.ini", ini);
     } catch (e) { console.warn("could not apply Start at / mode / transition:", e); }

@@ -27,6 +27,7 @@ static std::atomic<int> tfReqFullscreen(-1);
 static std::atomic<int> tfReqCamera(-1);
 static std::atomic<int> tfReqZoom(-1); // #52
 static std::atomic<int> tfReqJump(-1); // #60
+static std::atomic<int> tfReqJumpVol(-1); // #69
 static std::atomic<int> tfReqQuit(0);  // the settings page's Quit game / Restart game now: end the run from the engine thread
 static std::atomic<int> tfReqBack(0);  // a Back key press: 1 from a gamepad, 2 the system Back (TF_FrontBackKey decides what it does)
 static int tfTouchStep = 0; // what this engine step sees
@@ -130,6 +131,9 @@ void TF_AndroidPoll()
     int js = tfReqJump.exchange(-1);
     if (js >= 0 && js < TF_JUMP_COUNT && js != tfJumpSound)
         TF_SetJumpSound(js); // #60: swaps the jump's sound slot here, on the engine thread
+    int jv = tfReqJumpVol.exchange(-1);
+    if (jv >= 1 && jv <= 100 && jv != tfJumpVolume)
+        TF_SetJumpVolume(jv); // #69
     if (tfReqQuit.exchange(0) > 0 && Engine.gameMode != ENGINE_EXITGAME) {
         TF_FrontLeave(); // the slot's play time into the sidecar first
         printf("TF: quit requested by the app\n");
@@ -183,6 +187,8 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetCameraStyl
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetZoom(JNIEnv *, jclass, jint level) { tfReqZoom.store(level); }
 // #60: jump sound 0 Sonic CD, 1 Sonic 3 style (classic), 2 hybrid
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpSound(JNIEnv *, jclass, jint js) { tfReqJump.store(js); }
+// #69: jump volume, percent (100, 70, 50)
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpVolume(JNIEnv *, jclass, jint pct) { tfReqJumpVol.store(pct); }
 // the Back key: back in the title menus, quit on the title itself (not from a gamepad), the settings page in a stage (next frame)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeQuit(JNIEnv *, jclass) { tfReqQuit.store(1); }
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeBackKey(JNIEnv *, jclass, jboolean mayQuit) { tfReqBack.store(mayQuit ? 2 : 1); }

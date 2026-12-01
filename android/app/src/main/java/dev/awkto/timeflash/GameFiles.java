@@ -138,6 +138,7 @@ public final class GameFiles {
         set.put("FullScreen", Prefs.fullscreen(c) ? "true" : "false");
         set.put("CameraStyle", Prefs.camera(c)); // #42
         set.put("JumpSound", Prefs.jumpSound(c)); // #60
+        set.put("JumpVolume", String.valueOf(Prefs.jumpVolume(c))); // #69
         set.put("Zoom", String.valueOf(Prefs.zoom(c))); // #52
         set.put("FastForwardSpeed", String.valueOf(Prefs.ffSpeed(c))); // #33
         set.put("SkipActEnd", Prefs.skipActEnd(c) ? "true" : "false"); // #32

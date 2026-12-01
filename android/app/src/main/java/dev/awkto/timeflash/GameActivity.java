@@ -37,6 +37,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetSpindash(int segaCd);         // #28: 0 Sonic 2 style, 1 Sega CD style
     public static native void nativeSetFullscreen(int on);           // #28: 1 immersive, 0 system bars visible
     public static native void nativeSetCameraStyle(int mania);       // #42: 0 classic, 1 mania
+    public static native void nativeSetJumpVolume(int percent);       // #69: 100, 70, 50
     public static native void nativeSetJumpSound(int sound);         // #60: 0 Sonic CD, 1 Sonic 3 style, 2 hybrid
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
@@ -52,6 +53,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private TouchControlsView controls;
     private InputManager inputManager;
     private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash, appliedCamera, appliedJump;
+    private int appliedJumpVolume;
     private int appliedFF, appliedZoom;
     private boolean appliedSkip;
     private boolean appliedFullscreen;
@@ -98,6 +100,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         appliedSpindash = Prefs.spindash(this);
         appliedCamera = Prefs.camera(this);
         appliedJump = Prefs.jumpSound(this);
+        appliedJumpVolume = Prefs.jumpVolume(this);
         appliedFF = Prefs.ffSpeed(this);
         appliedZoom = Prefs.zoom(this); // the engine starts with [TimeFlash] Zoom from settings.ini (GameFiles)
         appliedSkip = Prefs.skipActEnd(this);
@@ -322,6 +325,9 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             String js = Prefs.jumpSound(this);
             if (!js.equals(appliedJump)) nativeSetJumpSound(Prefs.jumpSoundEngineId(js));
             appliedJump = js;
+            int jv = Prefs.jumpVolume(this);
+            if (jv != appliedJumpVolume) nativeSetJumpVolume(jv);
+            appliedJumpVolume = jv;
             int ff = Prefs.ffSpeed(this);
             boolean skip = Prefs.skipActEnd(this);
             if (ff != appliedFF) nativeSetFastForwardSpeed(ff);

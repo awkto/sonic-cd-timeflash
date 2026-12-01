@@ -329,6 +329,8 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetInteger("TimeFlash", "KeyZoom", tfZoomKey);
     ini.SetComment("TimeFlash", "TFJumpSoundComment", "Jump sound (#60): cd (Sonic CD's own, default) | classic (TimeFlash's Sonic 3 style jump) | hybrid (TimeFlash's hybrid jump)");
     ini.SetString("TimeFlash", "JumpSound", (char *)TF_JumpSoundName(tfJumpSoundCfg));
+    ini.SetComment("TimeFlash", "TFJumpVolumeComment", "Jump volume (#69), percent of the sound effect volume, for whichever jump sound is picked: 100 (default) | 70 | 50");
+    ini.SetInteger("TimeFlash", "JumpVolume", tfJumpVolumeCfg);
 }
 #endif
 
@@ -621,6 +623,9 @@ void InitUserdata()
             char js[0x100];
             int v          = ini.GetString("TimeFlash", "JumpSound", js) ? TF_JumpSoundFromName(js) : -1;
             tfJumpSoundCfg = v >= 0 ? v : TF_JUMP_CD;
+            // #69 jump volume (percent)
+            if (!ini.GetInteger("TimeFlash", "JumpVolume", &tfJumpVolumeCfg) || tfJumpVolumeCfg < 1 || tfJumpVolumeCfg > 100)
+                tfJumpVolumeCfg = 100;
         }
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
