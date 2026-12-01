@@ -330,6 +330,11 @@ void TF_JumpSoundInitSettings()
     int js        = TF_JumpSoundFromName(e && *e ? e : NULL);
     tfJumpSound   = js >= 0 ? js : (tfJumpSoundCfg >= 0 && tfJumpSoundCfg < TF_JUMP_COUNT ? tfJumpSoundCfg : TF_JUMP_CD);
     printf("TF: jump sound %s\n", tfJumpNames[tfJumpSound]);
+    const char *ev = getenv("RSDK_TF_JUMPVOLUME");
+    int jv         = ev && *ev ? atoi(ev) : tfJumpVolumeCfg;
+    tfJumpVolume   = jv >= 1 && jv <= 100 ? jv : 100;
+    if (tfJumpVolume != 100)
+        printf("TF: jump volume %d%%\n", tfJumpVolume);
     TF_JumpSoundApply(); // no-op before the global SFX are loaded (LoadGlobalSfx calls TF_JumpSoundGlobalsLoaded)
 }
 
@@ -382,6 +387,37 @@ void TF_JumpSoundApply()
     printf("TF: jump sound %s: global sfx %d <- Data/SoundFX/%s (%d ms)%s\n", tfJumpNames[tfJumpSound], slot, path,
            audioDeviceFormat.freq ? (int)(sfxList[slot].length / ch * 1000 / audioDeviceFormat.freq) : 0,
            stopped ? ", stopped the jump that was playing" : "");
+}
+
+// [TimeFlash] JumpVolume=100|70|50 (#69, env RSDK_TF_JUMPVOLUME): the jump's slot is mixed at that share of the SFX volume,
+// whichever sound the slot holds (Sonic CD's, Sonic 3 style or hybrid). Applied per channel at mix time, so it is live.
+int tfJumpVolume = 100, tfJumpVolumeCfg = 100;
+const int tfJumpVolumes[TF_JUMPVOL_COUNT] = { 100, 70, 50 };
+
+int TF_JumpVolumeIndex(int pct)
+{
+    for (int i = 0; i < TF_JUMPVOL_COUNT; ++i)
+        if (tfJumpVolumes[i] == pct)
+            return i;
+    return -1;
+}
+
+void TF_SetJumpVolume(int pct, bool notice)
+{
+    if (pct < 1 || pct > 100)
+        return;
+    tfJumpVolume = tfJumpVolumeCfg = pct;
+    printf("TF: jump volume %d%%\n", pct);
+    if (notice) {
+        char n[0x30];
+        snprintf(n, sizeof(n), pct == 100 ? "JUMP VOLUME: FULL" : "JUMP VOLUME: %d%%", pct);
+        TF_Notice(n);
+    }
+}
+
+static inline int TF_SfxMixVolume(int sfxID)
+{
+    return sfxID >= 0 && sfxID == tfJumpSlot && tfJumpVolume < 100 ? sfxVolume * tfJumpVolume / 100 : sfxVolume;
 }
 
 void TF_SetJumpSound(int js)
@@ -1024,7 +1060,7 @@ void ProcessAudioPlayback(void *userdata, Uint8 *stream, int len)
 #if !RETRO_USE_ORIGINAL_CODE
                 if (!tfSfxMute)
 #endif
-                    ProcessAudioMixing(mix_buffer, buffer, (int)samples_done, sfxVolume, sfx->pan);
+                    ProcessAudioMixing(mix_buffer, buffer, (int)samples_done, TF_SfxMixVolume(sfx->sfxID), sfx->pan); // #69 jump volume
 #endif
             }
         }

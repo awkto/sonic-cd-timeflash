@@ -77,7 +77,8 @@ transition the old period keeps animating underneath, or can be frozen.
 - **Recording** on the web: a 60 fps WebM video with sound, downloaded when you stop.
 - Game options: spindash style (Sonic 2 style or the Sega CD original, which also picks the matching Super Peel Out) and the
   JP/EU or US soundtrack, both switchable live.
-- **Jump sound**: Sonic CD's own jump, or one of TimeFlash's own synthesized jumps (Sonic 3 style, Hybrid), switchable live.
+- **Jump sound**: Sonic CD's own jump, or one of TimeFlash's own synthesized jumps (Sonic 3 style, Hybrid), switchable live, and a
+  **jump volume** (full, 70% or 50%) for whichever one you pick.
 - Web: aspect ratio from 4:3 to 21:9 or fit-to-window, and sharp, integer or smooth scaling. Android: portrait (game on top,
   controls below) or landscape, gamepad support, haptics.
 

@@ -60,6 +60,12 @@ void TF_JumpSoundInitSettings();            // after settings.ini
 void TF_JumpSoundGlobalsLoaded();           // end of LoadGlobalSfx: find the jump's slot, load the picked sound into it
 void TF_JumpSoundApply();                   // load the picked sound into the slot if it holds another one
 void TF_SetJumpSound(int js);               // live (Android settings, web, harness `tfset jumpsound`)
+// Jump volume (#69): [TimeFlash] JumpVolume=100|70|50 (percent of the SFX volume for the jump, any jump sound), env RSDK_TF_JUMPVOLUME
+enum { TF_JUMPVOL_COUNT = 3 };
+extern int tfJumpVolume, tfJumpVolumeCfg;
+extern const int tfJumpVolumes[TF_JUMPVOL_COUNT]; // 100, 70, 50
+int TF_JumpVolumeIndex(int pct);                   // -1 if not one of them
+void TF_SetJumpVolume(int pct, bool notice = true); // live (Android settings, web, harness `tfset jumpvolume`)
 void TF_SetSpindash(int cd);                // live: [Game] OriginalControls 0 = Sonic 2 style, 1 = Sega CD style
 void TF_KeyLatch(int scancode);             // SDL key-down of a TimeFlash key (short taps at low fps)
 void TF_NoticeDraw();                       // short on-screen notice (mode change), SW renderer, end of DrawStageGFX

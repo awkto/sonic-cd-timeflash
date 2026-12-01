@@ -34,7 +34,7 @@ struct THEvent {
     bool isPValue; // `<frame> pvalue <index> <value>`: sets Player.ValueN of player 0 (0 = rings, 3 = speed shoes timer, 4 = invincibility timer)
     bool isObjs;   // `<frame> objs <name> [x1 x2]`: lists the live entities whose type name contains <name> (x in x1..x2 px; * = all)
     bool isGPrint; // `<frame> gprint <name>`: prints a script global
-    bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed|camera|tpool|tcycle|zoom|zoomcycle|jumpsound <n>`: the live setting change the Android / web settings make (#28, #42, #44)
+    bool isTfSet;  // `<frame> tfset soundtrack|spindash|tspeed|camera|tpool|tcycle|zoom|zoomcycle|jumpsound|jumpvolume <n>`: the live setting change the Android / web settings make (#28, #42, #44)
     bool isTInfo;  // `<frame> tinfo <x> <y>`: prints the 16x16 tile index (chunk definition) at pixel x,y of layer 0 (#40)
     bool isMap;    // `<frame> map`: level map self test (#26): open, every period, capture, render, close; timings + state hash
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
@@ -363,6 +363,8 @@ void TH_BeginFrame()
                 TF_ZoomCycle(e.gval); // the zoom key (1 = next, -1 = back)
             else if (!strcmp(e.gname, "jumpsound"))
                 TF_SetJumpSound(e.gval); // #60: 0 cd, 1 classic, 2 hybrid
+            else if (!strcmp(e.gname, "jumpvolume"))
+                TF_SetJumpVolume(e.gval); // #69: percent
         }
         else if (e.isGPrint) {
             printf("TH: gprint frame=%d %s %s=%d\n", thFrame, currentStageFolder, e.gname, TF_GetGlobal(e.gname));
