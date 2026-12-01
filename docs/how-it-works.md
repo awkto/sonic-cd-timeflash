@@ -617,7 +617,11 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
     0 in a fresh period or stand still in one you are not in. Every platform (type name contains `platform`, plus moving blocks) of the new period
     whose placement matches one of the old period (same type name and property value, within 8 px) now takes that platform's whole state (position,
     values, state, timers), shifted by the placement difference. Placements differing in the property value (R12 1897,427: a different start direction)
-    stay as they are. Needs the placements, i.e. `ObjectContinuity=world|period`.
+    stay as they are. Needs the placements, i.e. `ObjectContinuity=world|period`. Metallic Madness's Twin Walker (the walking legs, R82 5810,1624
+    in all four periods) is linked the same way (#61); its foot and origin positions (values 1, 2, 6, 7) are shifted along.
+  - Mini Sonic (#61): the Metallic Madness shrink laser sets `Mini_PlayerFlag` and loads `MiniSonic.Ani`. The S G Laser startup of the new
+    period cleared the flag and the player came back with `Sonic.Ani`, full size, stuck or crushed in the mini-only passages.
+    `TF_RestoreCarryState` now keeps the flag, the mini animation file (hitboxes included) and `Player.JumpOffset`.
   - Cost: 0.03-0.06 ms per swap.
 - Harness additions: `<frame> tinfo <x> <y>` prints the 16x16 tile index at a layer 0 pixel, `RSDK_OBJ_VALUES=1` adds a `TH: ovals` line with
   values 0-7 to every `objs` listing; `<frame> objs <name|*> [x1 x2]` lists live entities whose type name contains `<name>`, `<frame> gprint <global>` prints a script
@@ -628,7 +632,7 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
   Future, the lamp post respawn, a layout edit, determinism and the reload path. The same input with `RSDK_OBJ_CONT=off` is the baseline that shows the old farming.
   Contact sheets: `tests/obj_sheets.sh` writes `shots/issue9/`.
 - Tests for period links, chunk edits and grounded arrivals: `tests/check_continuity.sh` (inputs `tests/ct_*.input`: R12A loop, R12A swing platform, R71A rotating platform, R32A glass
-  bumpers, R11A red spring), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
+  bumpers, R11A red spring, R82A Twin Walker and shrink laser), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
   (before/after contact sheets and GIFs).
 Known gaps: badniks are not linked across periods; objects of a period you are not in do not move (a badnik mid-patrol is where you left it, as in a paused
 game; linked platforms are the exception); special rings, springs and other non-collectibles at the same position are not linked; loops whose position

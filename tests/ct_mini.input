@@ -1,0 +1,6 @@
+# Issue #61: the R82A shrink laser (7032,1415) makes him small; a time travel Present -> Past must keep him small.
+230 teleport 7032 1440 0
+380 gprint Mini_PlayerFlag
+400 F2 down
+401 F2 up
+403 gprint Mini_PlayerFlag
