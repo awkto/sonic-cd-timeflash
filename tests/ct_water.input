@@ -1,0 +1,8 @@
+# Issue #62: R41A (STAGE_POS=20), hold right: he goes under water and drowns at frame 2144 without travels
+# (tests/spawn_blocked_drown.input). Travel Present -> Past -> Present under water: the speed must not drop at the
+# travels, and the air timer must keep counting, so he still drowns at the same frame (no air reset by time travel).
+200 right down
+900 F2 down
+901 F2 up
+1300 F1 down
+1301 F1 up

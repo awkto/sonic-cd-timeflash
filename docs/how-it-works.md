@@ -619,6 +619,11 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
     values, state, timers), shifted by the placement difference. Placements differing in the property value (R12 1897,427: a different start direction)
     stay as they are. Needs the placements, i.e. `ObjectContinuity=world|period`. Metallic Madness's Twin Walker (the walking legs, R82 5810,1624
     in all four periods) is linked the same way (#61); its foot and origin positions (values 1, 2, 6, 7) are shifted along.
+  - Under water (#62, Tidal Tempest): the arrival gave him the land physics and the Water startup halved his speed again (he starts
+    below the water line), then its first update took him for one just jumping in and reset the air timer (`Player.AirTimer`, a
+    global): every travel slowed him down and gave fresh air. When he was under water before the travel, `TF_RestoreCarryState`
+    now keeps the underwater physics, the speed, the air timer and the Water object's countdown state. A travel into a period
+    whose water is lower takes him out of the water as usual; one into deeper water is left to the Water startup (halved once).
   - Mini Sonic (#61): the Metallic Madness shrink laser sets `Mini_PlayerFlag` and loads `MiniSonic.Ani`. The S G Laser startup of the new
     period cleared the flag and the player came back with `Sonic.Ani`, full size, stuck or crushed in the mini-only passages.
     `TF_RestoreCarryState` now keeps the flag, the mini animation file (hitboxes included) and `Player.JumpOffset`.
@@ -632,7 +637,7 @@ not special-cased; SDL1 builds do seek but not crossfade; browser audio output w
   Future, the lamp post respawn, a layout edit, determinism and the reload path. The same input with `RSDK_OBJ_CONT=off` is the baseline that shows the old farming.
   Contact sheets: `tests/obj_sheets.sh` writes `shots/issue9/`.
 - Tests for period links, chunk edits and grounded arrivals: `tests/check_continuity.sh` (inputs `tests/ct_*.input`: R12A loop, R12A swing platform, R71A rotating platform, R32A glass
-  bumpers, R11A red spring, R82A Twin Walker and shrink laser), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
+  bumpers, R11A red spring, R82A Twin Walker and shrink laser, R41A under water), media: `tests/issue37_media.sh <dir>` on the new and the old code, then `tools/issue37_sheet.py <before> <after> <out>`
   (before/after contact sheets and GIFs).
 Known gaps: badniks are not linked across periods; objects of a period you are not in do not move (a badnik mid-patrol is where you left it, as in a paused
 game; linked platforms are the exception); special rings, springs and other non-collectibles at the same position are not linked; loops whose position

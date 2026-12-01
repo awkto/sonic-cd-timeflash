@@ -1,0 +1,5 @@
+# Issue #62: R41A (STAGE_POS=20), hold right: at frame 410 he moves through the water at the underwater top speed
+# (x 196608). Travel to the Past right then: the speed must stay (it was halved again, with a splash).
+200 right down
+410 F2 down
+411 F2 up
