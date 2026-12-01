@@ -1,0 +1,12 @@
+# Issue #61: ride the R82A Twin Walker (legs at 5810/5874,1624 in all four periods) and time travel Present -> Past -> Present
+# while it walks. In the new period it must be at the same place and phase (not back at its start) and he stays on it.
+230 teleport 5810 1560 0
+300 objs TwinWalker
+359 objs TwinWalker
+360 F2 down
+361 F2 up
+362 objs TwinWalker
+459 objs TwinWalker
+460 F1 down
+461 F1 up
+462 objs TwinWalker

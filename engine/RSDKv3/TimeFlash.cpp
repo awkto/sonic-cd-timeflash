@@ -31,6 +31,7 @@ static struct {
     int lw, lh, yb2, nyb2, xb2, water;
     bool hasWater; int waterObjY, newWater; // Tidal Tempest water object (Y of the entity) and Stage.NewWaterLevel
     int extraLife; // Ring.ExtraLife (next ring count that gives a life); StageSetup's startup resets it to 100
+    int mini, jumpOffset; // Metallic Madness shrink (#61): Mini_PlayerFlag (-1: no such global) and Player.JumpOffset (values[1])
     char folder[64];
 } tfCarry;
 
@@ -622,6 +623,8 @@ void TF_SaveCarryState()
     tfCarry.frameCounter  = frameCounter;
     tfCarry.lw = stageLayouts[0].xsize; tfCarry.lh = stageLayouts[0].ysize; tfCarry.yb2 = yBoundary2; tfCarry.nyb2 = newYBoundary2; tfCarry.xb2 = xBoundary2; tfCarry.water = waterLevel;
     tfCarry.extraLife = TF_GetGlobal("Ring.ExtraLife");
+    tfCarry.mini       = TF_GetGlobal("Mini_PlayerFlag");
+    tfCarry.jumpOffset = p.values[1];
     StrCopy(tfCarry.folder, currentStageFolder);
 }
 
@@ -648,6 +651,23 @@ void TF_RestoreCarryState()
     int el = FindGlobal("Ring.ExtraLife");
     if (tfObjCont && el >= 0 && tfCarry.extraLife > 0)
         globalVariables[el] = tfCarry.extraLife;
+    // Metallic Madness shrink laser (#61): the S G Laser startup clears Mini_PlayerFlag and the player script loads Sonic.Ani,
+    // so after a swap he was full size again (stuck or crushed in the mini-only passages). Keep him small.
+    int mf = FindGlobal("Mini_PlayerFlag");
+    if (mf >= 0 && tfCarry.mini == 1 && globalVariables[mf] != 1) {
+        globalVariables[mf] = 1;
+        int type = objectEntityList[0].type;
+        bool tails = playerListPos == 1; // PLAYER_TAILS_A
+        AnimationFile *a = AddAnimationFile(tails ? "MiniTails.Ani" : "MiniSonic.Ani");
+        if (a && type > 0) {
+            objectScriptList[type].animFile = a;
+            p.animationFile                 = a;
+        }
+        if (tails)
+            objectEntityList[1].type = OBJ_TYPE_BLANKOBJECT; // Mini Tails's tails are in his own sprites
+        p.values[1] = tfCarry.jumpOffset; // Player.JumpOffset (-1 when mini)
+        printf("TF: carried the mini player size\n");
+    }
     if (tfCarry.hasWater) {
         Entity *w = FindWaterEntity();
         int nw    = FindGlobal("Stage.NewWaterLevel");
@@ -2278,7 +2298,8 @@ static int TF_LinkKind(const char *key)
 {
     if (!strcmp(key, "tiletriggerl") || !strcmp(key, "tiletriggerv") || !strcmp(key, "tiletriggerh"))
         return TF_LINK_TRIGGER;
-    if (strstr(key, "platform") || strstr(key, "swingplat") || !strcmp(key, "movingblock") || !strcmp(key, "movingblocks"))
+    if (strstr(key, "platform") || strstr(key, "swingplat") || !strcmp(key, "movingblock") || !strcmp(key, "movingblocks")
+        || !strcmp(key, "twinwalker")) // R8 walking legs (#61)
         return TF_LINK_PLATFORM;
     return 0;
 }
@@ -2405,8 +2426,15 @@ void TF_LinkSwapIn()
             en        = best->ent;
             en.type   = type;
             en.propertyValue = prop;
-            en.XPos += (x - best->px) << 16;
-            en.YPos += (y - best->py) << 16;
+            int dx = (x - best->px) << 16, dy = (y - best->py) << 16;
+            en.XPos += dx;
+            en.YPos += dy;
+            if (!strcmp(key, "twinwalker")) { // it keeps absolute positions: draw/foot position (values 1, 2) and origin (6, 7)
+                en.values[1] += dx;
+                en.values[2] += dy;
+                en.values[6] += dx;
+                en.values[7] += dy;
+            }
             ++plats;
             if (tfLinkOnObject && abs((en.XPos >> 16) - px) < 96 && abs((en.YPos >> 16) - py) < 96)
                 tfLinkPlatformUnder = true;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regression tests for the time travel continuity bugs #37, #38, #40, #41.
+# Regression tests for the time travel continuity bugs #37, #38, #40, #41, #61.
 # usage: tools/remote.sh 'tests/check_continuity.sh'      (needs the built game; about a minute)
 # Each case fails on the code before the fix (main 020bc9b) and passes after it.
 # Trace columns: 1 frame 4 stage 7 px 8 py 9 xvel 10 yvel 11 gvel 18 player state 30 angle 31 cmode 32 grav 33 plane 34 ctrl lock.
@@ -54,6 +54,19 @@ x0=$(col $O/spring_ledge/trace.txt 261 9); x1=$(col $O/spring_ledge/trace.txt 26
 [ "$(col $O/spring_ledge/trace.txt 263 18)" = Player_State_Ground ] && [ "$x1" = "$x0" ] && ok "spot with a jump-through ledge: lands on it, stays on the ground, same speed ($x1)" \
   || bad "ledge case: $(col $O/spring_ledge/trace.txt 263 18) xvel $x0 -> $x1 ($(grep -o 'spawn moved.*' $O/spring_ledge/run.log))"
 grep -q '^OriginalControls=0' game/settings.ini || bad "settings.ini OriginalControls not reset"
+
+echo "== #61 Metallic Madness: the Twin Walker stays in step, mini Sonic stays small (R82A Present -> Past -> Present)"
+RSDK_OBJ_VALUES=1 STAGE_POS=64 play $O/walker 480 tests/ct_walker.input 359,362
+wp() { sed -n "s/^TH: objs frame=$2 [A-Z0-9]* TwinWalker ent=[0-9]* x=\([0-9]*\) y=\([0-9]*\).*/\1,\2/p" "$1/run.log"; }
+w0=$(wp $O/walker 359); w1=$(wp $O/walker 362); w2=$(wp $O/walker 462)
+[ -n "$w0" ] && [ "$w0" != 5874,1624 ] && ok "it walked before the travel ($w0)" || bad "the walker did not move: $w0"
+[ "$w1" = "$w0" ] && [ "$w2" = "$w0" ] && ok "same place in the Past and back in the Present ($w1, $w2)" || bad "walker at $w0 -> $w1 -> $w2"
+a=$(awk 'NR>1 && $1>=358 && $1<=380 && $18!="Player_State_Ground"' $O/walker/trace.txt | wc -l)
+[ "$a" = 0 ] && ok "still standing on it after the travel" || bad "$a air frames after the travel"
+STAGE_POS=64 play $O/mini 420 tests/ct_mini.input
+gp() { sed -n "s/^TH: gprint frame=$2 [A-Z0-9]* Mini_PlayerFlag=//p" "$1/run.log"; }
+[ "$(gp $O/mini 380)" = 1 ] && [ "$(gp $O/mini 403)" = 1 ] && grep -q "TF: carried the mini player size" $O/mini/run.log \
+  && ok "shrunk by the laser, still mini in the Past" || bad "Mini_PlayerFlag $(gp $O/mini 380) -> $(gp $O/mini 403)"
 
 echo "== determinism and cost"
 STAGE_POS=4 play $O/loop2 360 tests/ct_loop.input
