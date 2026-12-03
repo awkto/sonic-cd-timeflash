@@ -138,10 +138,13 @@ public class SettingsActivity extends Activity {
     // ---- Game: mode, transition, transition speed, spindash, soundtrack, jump sound, camera, fast-forward, skip act end (all live)
     private void buildGame(LinearLayout list) {
         LinearLayout card = ui.section(list, "Game");
-        seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
-                i -> Prefs.set(this, "mode", Prefs.MODES[i]));
-        ui.addRow(card, ui.infoRow("Save slots keep their own mode: it is picked for a new game and switched with Change mode on the "
-                + "slot screen (here it is refused while a slot is played). This one is for the classic menus."));
+        // #71: not on the in-game page (Back / gear while playing): a save keeps its mode, switched only with Change mode on the slot screen
+        if (!inGame) {
+            seg(card, "Mode", Prefs.MODE_TITLES, Prefs.MODE_HINTS, Prefs.modeIndex(Prefs.mode(this)),
+                    i -> Prefs.set(this, "mode", Prefs.MODES[i]));
+            ui.addRow(card, ui.infoRow("Save slots keep their own mode: it is picked for a new game and switched with Change mode on the "
+                    + "slot screen. This one is for the classic menus."));
+        }
         // #44: tick one style, or several for a random one of them on every time travel
         LinearLayout tr = ui.column();
         tr.setPadding(0, ui.dp(12), 0, 0);
