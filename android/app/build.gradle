@@ -18,8 +18,8 @@ android {
         applicationId 'dev.awkto.timeflash'
         minSdk 26
         targetSdk 34
-        versionCode 909
-        versionName '0.9.9'
+        versionCode 910
+        versionName '0.9.10'
         externalNativeBuild {
             cmake {
                 // RETRO_DISABLE_PLUS=ON as for every shared build (engine/LICENSE.md)
