@@ -150,9 +150,9 @@ void TF_FastPoll()
 #if RETRO_PLATFORM == RETRO_ANDROID
 extern "C" {
 // #33: 2 / 3 / 4 / 6 (the >> button itself is TF_TOUCH_FF in the touch mask)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetFastForwardSpeed(JNIEnv *, jclass, jint speed) { tfReqFFSpeed.store(speed); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetFastForwardSpeed)(JNIEnv *, jclass, jint speed) { tfReqFFSpeed.store(speed); }
 // #32: 1 on, 0 off
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSkipActEnd(JNIEnv *, jclass, jint on) { tfReqSkip.store(on ? 1 : 0); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetSkipActEnd)(JNIEnv *, jclass, jint on) { tfReqSkip.store(on ? 1 : 0); }
 }
 #endif
 

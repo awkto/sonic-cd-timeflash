@@ -156,42 +156,42 @@ void TF_AndroidPoll()
 
 #if RETRO_PLATFORM == RETRO_ANDROID
 extern "C" {
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTouchPad(JNIEnv *, jclass, jint mask)
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetTouchPad)(JNIEnv *, jclass, jint mask)
 {
     int old = tfTouchMask.exchange(mask);
     tfTouchLatch.fetch_or(mask & ~old);
 }
 // engine order: 0 original, 1 classic, 2 modern, 3 free, 4 rings (TFGameMode)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetGameMode(JNIEnv *, jclass, jint mode) { tfReqMode.store(mode); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetGameMode)(JNIEnv *, jclass, jint mode) { tfReqMode.store(mode); }
 // #58: what the on-screen face buttons do right now: the play mode (TFGameMode), + 16 in the menus (the presentation stage list,
 // where B is back). Read from the UI thread a few times a second; plain ints, a stale value only means one late redraw.
-JNIEXPORT jint JNICALL Java_dev_awkto_timeflash_GameActivity_nativeControlMode(JNIEnv *, jclass)
+JNIEXPORT jint JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeControlMode)(JNIEnv *, jclass)
 {
     return tfGameMode | (activeStageList == STAGELIST_PRESENTATION ? 16 : 0);
 }
 // engine order: instant tiles sweep wind rip radial dither blinds anchored warpstrip (TFTransStyle)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransition(JNIEnv *, jclass, jint style) { tfReqStyle.store(style); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetTransition)(JNIEnv *, jclass, jint style) { tfReqStyle.store(style); }
 // #44: bit per engine style id; one bit = that style, two or more = a random one of them on every time travel
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransitionPool(JNIEnv *, jclass, jint mask) { tfReqPool.store(mask); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetTransitionPool)(JNIEnv *, jclass, jint mask) { tfReqPool.store(mask); }
 // #28: 0 normal, 1 slow, 2 slower
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTransitionSpeed(JNIEnv *, jclass, jint speed) { tfReqSpeed.store(speed); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetTransitionSpeed)(JNIEnv *, jclass, jint speed) { tfReqSpeed.store(speed); }
 // #28: 0 JP/EU, 1 US
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSoundtrack(JNIEnv *, jclass, jint st) { tfReqSoundtrack.store(st); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetSoundtrack)(JNIEnv *, jclass, jint st) { tfReqSoundtrack.store(st); }
 // #28: 0 Sonic 2 style (modern), 1 Sega CD style (classic)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSpindash(JNIEnv *, jclass, jint cd) { tfReqSpindash.store(cd); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetSpindash)(JNIEnv *, jclass, jint cd) { tfReqSpindash.store(cd); }
 // #28: 1 immersive full screen, 0 system bars visible
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetFullscreen(JNIEnv *, jclass, jint fs) { tfReqFullscreen.store(fs); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetFullscreen)(JNIEnv *, jclass, jint fs) { tfReqFullscreen.store(fs); }
 // #42: 0 classic, 1 mania
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetCameraStyle(JNIEnv *, jclass, jint cam) { tfReqCamera.store(cam); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetCameraStyle)(JNIEnv *, jclass, jint cam) { tfReqCamera.store(cam); }
 // #52: 0 default view, 1 zoom 1 (1.25x), 2 zoom 2 (1.5x)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetZoom(JNIEnv *, jclass, jint level) { tfReqZoom.store(level); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetZoom)(JNIEnv *, jclass, jint level) { tfReqZoom.store(level); }
 // #60: jump sound 0 Sonic CD, 1 Sonic 3 style (classic), 2 hybrid
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpSound(JNIEnv *, jclass, jint js) { tfReqJump.store(js); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetJumpSound)(JNIEnv *, jclass, jint js) { tfReqJump.store(js); }
 // #69: jump volume, percent (100, 70, 50)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpVolume(JNIEnv *, jclass, jint pct) { tfReqJumpVol.store(pct); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeSetJumpVolume)(JNIEnv *, jclass, jint pct) { tfReqJumpVol.store(pct); }
 // the Back key: back in the title menus, quit on the title itself (not from a gamepad), the settings page in a stage (next frame)
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeQuit(JNIEnv *, jclass) { tfReqQuit.store(1); }
-JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeBackKey(JNIEnv *, jclass, jboolean mayQuit) { tfReqBack.store(mayQuit ? 2 : 1); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeQuit)(JNIEnv *, jclass) { tfReqQuit.store(1); }
+JNIEXPORT void JNICALL TF_JNI_NAME(TF_JNI_GAME, nativeBackKey)(JNIEnv *, jclass, jboolean mayQuit) { tfReqBack.store(mayQuit ? 2 : 1); }
 }
 #endif
 

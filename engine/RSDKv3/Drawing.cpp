@@ -1251,7 +1251,8 @@ void SetFullScreen(bool fs)
         Engine.useFBTexture = Engine.scalingMode;
 #if RETRO_USING_SDL2
         SDL_SetWindowFullscreen(Engine.window, SDL_FALSE);
-        SDL_SetWindowSize(Engine.window, SCREEN_XSIZE_CONFIG * Engine.windowScale, SCREEN_YSIZE_BASE * Engine.windowScale); // #52: the unzoomed size
+        if (RETRO_PLATFORM != RETRO_ANDROID) // on Android the window is the surface: never resized, it follows the device
+            SDL_SetWindowSize(Engine.window, SCREEN_XSIZE_CONFIG * Engine.windowScale, SCREEN_YSIZE_BASE * Engine.windowScale); // #52: the unzoomed size
         SDL_SetWindowPosition(Engine.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         SDL_RestoreWindow(Engine.window);
 #if RETRO_USING_OPENGL
@@ -1449,7 +1450,7 @@ bool TF_ResizeScreen(int width)
         if (width == TF_ZoomBaseWidth())
             return false;
         SCREEN_XSIZE_CONFIG = width;
-        if (!Engine.isFullScreen)
+        if (!Engine.isFullScreen && RETRO_PLATFORM != RETRO_ANDROID) // Android: see above
             SDL_SetWindowSize(Engine.window, width * Engine.windowScale, SCREEN_YSIZE_BASE * Engine.windowScale);
         TF_ZoomBaseChanged(width);
         printf("TF: screen width %d (zoomed %dx%d)\n", width, SCREEN_XSIZE, SCREEN_YSIZE);
@@ -1472,7 +1473,7 @@ bool TF_ResizeScreen(int width)
     Engine.frameBuffer   = nullptr;
     Engine.frameBuffer2x = nullptr;
 
-    if (!Engine.isFullScreen)
+    if (!Engine.isFullScreen && RETRO_PLATFORM != RETRO_ANDROID) // Android: see above
         SDL_SetWindowSize(Engine.window, SCREEN_XSIZE * Engine.windowScale, SCREEN_YSIZE * Engine.windowScale);
     SDL_RenderSetLogicalSize(Engine.renderer, SCREEN_XSIZE, SCREEN_YSIZE);
     Engine.screenBuffer = SDL_CreateTexture(Engine.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, SCREEN_XSIZE, SCREEN_YSIZE);

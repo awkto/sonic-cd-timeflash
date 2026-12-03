@@ -36,11 +36,15 @@ extern int viewOffsetX, viewOffsetY, viewWidth, viewHeight;
 bool tfClassicMenus = false, tfClassicMenusCfg = false;
 // Native front (the Android app): the platform draws the title and the save slots itself, so this front end is never shown.
 // [TimeFlash] NativeStart says what one engine run does: "continue N", "new N <mode>", "level N <stage folder>" (a used slot from
-// that act), "newlevel N <mode> <stage folder>", "intro" (the original Sega logo and title, until it would go on), or empty
-// (the original menus with ClassicMenus=true; otherwise nothing). Wherever this front end would open (game over, the pause
-// menu's Exit, the end of the credits), the engine quits instead and the app shows its slot screen again.
+// that act), "newlevel N <mode> <stage folder>", "nosave <mode> [stage folder]" (a game that is never saved, from Palmtree
+// Panic 1 or that act), "intro" (the original Sega logo and title, until it would go on), or empty (the original menus with
+// ClassicMenus=true; otherwise nothing). [TimeFlash] NativePlayer picks a new game's character (0 Sonic, 1 Tails). Wherever
+// this front end would open (game over, the pause menu's Exit, the end of the credits), the engine quits instead and the app
+// shows its slot screen again (or, with an embedding app's hooks, TF_EmbedEnd takes over).
 bool tfNativeFront = false, tfNativeFrontCfg = false;
 char tfNativeStartCfg[0x80] = "";
+int tfNativePlayerCfg = 0;
+bool tfAppMenuCfg     = false;
 static char tfNativeStart[0x80] = "";
 static bool tfNativeBooted = false, tfNativeIntro = false, tfNativeClassic = false;
 
@@ -635,7 +639,7 @@ static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
         SideRead();
     int *r = SlotRAM(slot);
     if (fresh) {
-        r[0] = 0;     // Sonic
+        r[0] = tfNativeFront && tfNativePlayerCfg == 1 ? 1 : 0; // Sonic, or Tails ([TimeFlash] NativePlayer)
         r[1] = 3;     // lives
         r[2] = 0;     // score
         r[3] = 1;     // stage list position + 1: Palmtree Panic 1 Present
@@ -1085,8 +1089,54 @@ static void NativeQuit(const char *why)
         tfActiveSlot = 0;
     }
     StopMusic();
+    if (TF_EmbedEnd(why)) // an embedding app takes over (its own menu), the engine is not quit
+        return;
     printf("TF: native front: %s, quitting to the app\n", why);
     Engine.gameMode = ENGINE_EXITGAME;
+}
+
+// "nosave <mode> [stage folder]": a game that is never saved (Options.GameMode 0), from Palmtree Panic 1 or that act, with
+// StartGame's new game values and the character of [TimeFlash] NativePlayer
+static void StartNoSave(int mode, const char *folder)
+{
+    TF_TransCancel();
+    TF_SetGameMode(mode, false);
+    SetGlobalVariableByName("Options.GameMode", 0);
+    SetGlobalVariableByName("Options.SaveSlot", 0);
+    SetGlobalVariableByName("Player.Lives", 3);
+    SetGlobalVariableByName("Player.Score", 0);
+    SetGlobalVariableByName("Player.ScoreBonus", 50000);
+    SetGlobalVariableByName("Good_Future_List", 0);
+    SetGlobalVariableByName("Good_Future", 0);
+    SetGlobalVariableByName("Good_Future_Count", 0);
+    SetGlobalVariableByName("MetalSonic_List", 0);
+    SetGlobalVariableByName("Transporter_Destroyed", 0);
+    SetGlobalVariableByName("MetalSonic_Destroyed", 0);
+    SetGlobalVariableByName("SpecialStage.TimeStones", 0);
+    SetGlobalVariableByName("SpecialStage.ListPos", 0);
+    SetGlobalVariableByName("LampPost.Check", 0);
+    SetGlobalVariableByName("Warp.XPos", 0);
+    int pos = 0;
+    if (folder && *folder)
+        for (int s = 0; s < stageListCount[STAGELIST_REGULAR]; ++s)
+            if (!strcasecmp(stageList[STAGELIST_REGULAR][s].folder, folder)) {
+                pos = s;
+                break;
+            }
+    playerListPos = tfNativePlayerCfg == 1 ? 1 : 0;
+    SetGlobalVariableByName("Stage.PlayerListPos", playerListPos);
+    WebCanvas(false);
+    tfActiveSlot       = 0;
+    tfPlayFrames       = 0;
+    tfFrontActive      = false;
+    tfFrontBypass      = false;
+    StopMusic();
+    activeStageList    = STAGELIST_REGULAR;
+    stageListPosition  = pos;
+    stageMode          = STAGEMODE_LOAD;
+    Engine.gameMode    = ENGINE_MAINGAME;
+    Engine.highResMode = false;
+    printf("TF: native front: no save, mode %s -> position %d (%s)\n", TF_GameModeName(mode), pos, stageList[STAGELIST_REGULAR][pos].folder);
 }
 
 static bool NativeBoot()
@@ -1099,6 +1149,13 @@ static bool NativeBoot()
         tfFrontBypass = true;
         printf("TF: native front: original intro\n");
         return false; // the presentation stage loads as it is
+    }
+    if (n >= 1 && !strcasecmp(verb, "nosave")) {
+        char m[0x40] = "", f[0x40] = "";
+        sscanf(tfNativeStart, "%15s %63s %63s", verb, m, f);
+        int mode = TF_GameModeFromName(m);
+        StartNoSave(mode < 0 ? tfGameMode : mode, f);
+        return true;
     }
     if (n < 1 || !verb[0]) {
         if (tfClassicMenus) {

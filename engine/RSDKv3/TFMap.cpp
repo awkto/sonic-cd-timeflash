@@ -1323,7 +1323,7 @@ void TF_MapSelfTest(const char *arg)
 
 #if RETRO_PLATFORM == RETRO_ANDROID
 extern "C" {
-#define MAPJNI(ret, name) JNIEXPORT ret JNICALL Java_dev_awkto_timeflash_MapNative_##name
+#define MAPJNI(ret, name) JNIEXPORT ret JNICALL TF_JNI_NAME(TF_JNI_MAP, name)
 MAPJNI(jboolean, nativePause)(JNIEnv *, jclass, jboolean on) { return tf_map_pause(on) ? JNI_TRUE : JNI_FALSE; }
 MAPJNI(jboolean, nativeInStage)(JNIEnv *, jclass) { return tf_map_in_stage() ? JNI_TRUE : JNI_FALSE; } // #51
 MAPJNI(jstring, nativeOpen)(JNIEnv *env, jclass) { return env->NewStringUTF(tf_map_open()); }

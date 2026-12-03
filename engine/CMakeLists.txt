@@ -20,6 +20,24 @@ set(RETRO_NAME "RSDKv3")
 
 set(RETRO_OUTPUT_NAME ${RETRO_NAME} CACHE STRING "The exported name of the executable.")
 
+# Embedding the engine in another app's CMake build (e.g. next to another RSDK engine in one Android app). The defaults
+# build TimeFlash's own targets and app unchanged.
+#  TF_TARGET          the engine's CMake target (and on Android the library name: lib<TF_TARGET>.so)
+#  TF_DEP_PREFIX      prefix of the ogg / vorbis / theora static targets built from source (<prefix>ogg, ...)
+#  TF_OGG_DIR, TF_VORBIS_DIR, TF_THEORA_DIR   where those sources are (default: dependencies/<platform>/lib*)
+#  TF_JNI_GAME_CLASS, TF_JNI_MAP_CLASS        Android: the Java classes the JNI functions belong to (TFAndroid.cpp,
+#                     TFFast.cpp: the game activity; TFMap.cpp: the level map's native class)
+#  TF_EXTRA_SOURCES   more sources built into the engine: the embedding app's bridge, which implements the TF_Embed*
+#                     hooks (TimeFlash.hpp) for its own pause / end handling; setting it defines TF_EMBED_HOOKS=1
+set(TF_TARGET "RetroEngine" CACHE STRING "The engine's CMake target name.")
+set(TF_DEP_PREFIX "lib" CACHE STRING "Prefix of the ogg / vorbis / theora targets built from source.")
+set(TF_OGG_DIR "" CACHE PATH "${TF_DEP_PREFIX}ogg sources (default dependencies/<platform>/libogg).")
+set(TF_VORBIS_DIR "" CACHE PATH "${TF_DEP_PREFIX}vorbis sources (default dependencies/<platform>/libvorbis).")
+set(TF_THEORA_DIR "" CACHE PATH "${TF_DEP_PREFIX}theora sources (default dependencies/<platform>/libtheora).")
+set(TF_JNI_GAME_CLASS "dev.awkto.timeflash.GameActivity" CACHE STRING "Android: the Java class of the game JNI functions.")
+set(TF_JNI_MAP_CLASS "dev.awkto.timeflash.MapNative" CACHE STRING "Android: the Java class of the level map JNI functions.")
+set(TF_EXTRA_SOURCES "" CACHE STRING "More sources built into the engine (an embedding app's TF_Embed* hooks).")
+
 set(RETRO_FILES
     dependencies/all/tinyxml2/tinyxml2.cpp
     RSDKv3/Animation.cpp
@@ -76,28 +94,52 @@ endif()
 
 include(platforms/${PLATFORM}.cmake)
 
-set_target_properties(RetroEngine PROPERTIES OUTPUT_NAME ${RETRO_OUTPUT_NAME})
+set_target_properties(${TF_TARGET} PROPERTIES OUTPUT_NAME ${RETRO_OUTPUT_NAME})
+
+if(TF_EXTRA_SOURCES)
+    target_sources(${TF_TARGET} PRIVATE ${TF_EXTRA_SOURCES})
+    target_compile_definitions(${TF_TARGET} PRIVATE TF_EMBED_HOOKS=1)
+endif()
+
+# JNI names: the Java class name mangled (_ -> _1, . -> _)
+string(REPLACE "_" "_1" TF_JNI_GAME_MANGLED "${TF_JNI_GAME_CLASS}")
+string(REPLACE "." "_" TF_JNI_GAME_MANGLED "${TF_JNI_GAME_MANGLED}")
+string(REPLACE "_" "_1" TF_JNI_MAP_MANGLED "${TF_JNI_MAP_CLASS}")
+string(REPLACE "." "_" TF_JNI_MAP_MANGLED "${TF_JNI_MAP_MANGLED}")
+target_compile_definitions(${TF_TARGET} PRIVATE TF_JNI_GAME=${TF_JNI_GAME_MANGLED} TF_JNI_MAP=${TF_JNI_MAP_MANGLED})
 
 if(COMPILE_OGG)
-    set(OGG_DIR dependencies/${DEP_PATH}/libogg)
+    if(TF_OGG_DIR)
+        set(OGG_DIR ${TF_OGG_DIR})
+    else()
+        set(OGG_DIR dependencies/${DEP_PATH}/libogg)
+    endif()
     add_library(
-        libogg
+        ${TF_DEP_PREFIX}ogg
         STATIC
         ${OGG_DIR}/src/bitwise.c
         ${OGG_DIR}/src/framing.c
     )
 
-    target_compile_options(libogg PRIVATE ${OGG_FLAGS})
+    target_compile_options(${TF_DEP_PREFIX}ogg PRIVATE ${OGG_FLAGS})
 
-    target_include_directories(libogg PRIVATE ${OGG_DIR}/include)
-    target_include_directories(RetroEngine PRIVATE ${OGG_DIR}/include)
-    target_link_libraries(RetroEngine libogg)
+    target_include_directories(${TF_DEP_PREFIX}ogg PRIVATE ${OGG_DIR}/include)
+    target_include_directories(${TF_TARGET} PRIVATE ${OGG_DIR}/include)
+    target_link_libraries(${TF_TARGET} ${TF_DEP_PREFIX}ogg)
 endif()
 
 if(COMPILE_VORBIS)
-    set(VORBIS_DIR dependencies/${DEP_PATH}/libvorbis)
-    set(OGG_DIR dependencies/${DEP_PATH}/libogg)
-    add_library(libvorbis STATIC
+    if(TF_VORBIS_DIR)
+        set(VORBIS_DIR ${TF_VORBIS_DIR})
+    else()
+        set(VORBIS_DIR dependencies/${DEP_PATH}/libvorbis)
+    endif()
+    if(TF_OGG_DIR)
+        set(OGG_DIR ${TF_OGG_DIR})
+    else()
+        set(OGG_DIR dependencies/${DEP_PATH}/libogg)
+    endif()
+    add_library(${TF_DEP_PREFIX}vorbis STATIC
         ${VORBIS_DIR}/lib/analysis.c
         ${VORBIS_DIR}/lib/barkmel.c
         ${VORBIS_DIR}/lib/bitrate.c
@@ -124,22 +166,26 @@ if(COMPILE_VORBIS)
         ${VORBIS_DIR}/lib/window.c
     )
 
-    target_compile_options(libvorbis PRIVATE ${VORBIS_FLAGS})
+    target_compile_options(${TF_DEP_PREFIX}vorbis PRIVATE ${VORBIS_FLAGS})
 
-    target_include_directories(libvorbis
+    target_include_directories(${TF_DEP_PREFIX}vorbis
     PRIVATE
     ${VORBIS_DIR}/include
     ${VORBIS_DIR}/lib
     ${OGG_DIR}/include
     )
-    target_include_directories(RetroEngine PRIVATE ${VORBIS_DIR}/include)
-    target_link_libraries(RetroEngine libvorbis libogg)
+    target_include_directories(${TF_TARGET} PRIVATE ${VORBIS_DIR}/include)
+    target_link_libraries(${TF_TARGET} ${TF_DEP_PREFIX}vorbis ${TF_DEP_PREFIX}ogg)
 endif()
 
 if(COMPILE_THEORA)
-    set(THEORA_DIR dependencies/${DEP_PATH}/libtheora)
+    if(TF_THEORA_DIR)
+        set(THEORA_DIR ${TF_THEORA_DIR})
+    else()
+        set(THEORA_DIR dependencies/${DEP_PATH}/libtheora)
+    endif()
 
-    add_library(libtheora STATIC
+    add_library(${TF_DEP_PREFIX}theora STATIC
         ${THEORA_DIR}/lib/analyze.c
         ${THEORA_DIR}/lib/apiwrapper.c
         ${THEORA_DIR}/lib/bitpack.c
@@ -169,27 +215,27 @@ if(COMPILE_THEORA)
         ${THEORA_DIR}/lib/tokenize.c
     )
 
-    target_compile_options(libtheora PRIVATE ${THEORA_FLAGS})
+    target_compile_options(${TF_DEP_PREFIX}theora PRIVATE ${THEORA_FLAGS})
 
-    target_include_directories(libtheora PRIVATE ${THEORA_DIR}/include ${OGG_DIR}/include)
-    target_include_directories(RetroEngine PRIVATE ${THEORA_DIR}/include)
-    target_link_libraries(RetroEngine libtheora)
+    target_include_directories(${TF_DEP_PREFIX}theora PRIVATE ${THEORA_DIR}/include ${OGG_DIR}/include)
+    target_include_directories(${TF_TARGET} PRIVATE ${THEORA_DIR}/include)
+    target_link_libraries(${TF_TARGET} ${TF_DEP_PREFIX}theora)
 endif()
 
-target_include_directories(RetroEngine PRIVATE
+target_include_directories(${TF_TARGET} PRIVATE
     RSDKv3/
     dependencies/all/theoraplay/
     dependencies/all/tinyxml2/
 )
 
 if(DEFINED DEP_PATH)
-    target_include_directories(RetroEngine PRIVATE
+    target_include_directories(${TF_TARGET} PRIVATE
         dependencies/${DEP_PATH}/
     )
 endif()
 
 
-target_compile_definitions(RetroEngine PRIVATE
+target_compile_definitions(${TF_TARGET} PRIVATE
     RETRO_USE_MOD_LOADER=$<BOOL:${RETRO_MOD_LOADER}>
     RETRO_USING_OPENGL=$<BOOL:${RETRO_USE_HW_RENDER}>
     RETRO_USE_SDL${RETRO_SDL_VERSION}=1
