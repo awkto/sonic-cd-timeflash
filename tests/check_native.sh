@@ -85,6 +85,18 @@ grep -q "continue slot 3, mode free" $T/run.log && ok "slot 3 changed to Free by
 grep -q "^TF: slot 4 empty" $T/run.log && [ "$(slot 4 | awk '{print $2, $4}')" = "3 0" ] && ok "slot 4 deleted by the app: empty for the engine" || bad "delete: $(grep '^TF: slot 4' $T/run.log) $(slot 4)"
 grep -q "^TF: slot 6 .*done=1" $T/run.log && grep -A6 '^\[Slot6\]' game/TimeFlashSaves.ini | grep -q '^Completed=1' && ok "Completed=1 survives the app's and the engine's sidecar writes" || bad "Completed lost: $(cat game/TimeFlashSaves.ini | tr '\n' ' ')"
 
+echo "== #71: the slot menu's Change mode to Original (#70), and back: the app shows it and the engine plays it"
+jdump mode 3 original >/dev/null
+jdump | grep -q "^slot 3 .*mode=original" && ok "the app reads slot 3 back as original" || bad "app read: $(jdump | grep '^slot 3')"
+T=shots/nf_orig; RSDK_TF_NATIVESTART="continue 3" play $T 300
+grep -q "continue slot 3, mode original" $T/run.log && grep -q "^TF: game mode original" $T/run.log && ok "slot 3 switched to Original plays in Original" \
+  || bad "original: $(grep 'front end:\|game mode' $T/run.log | tr '\n' ' ')"
+jdump mode 3 debug >/dev/null
+jdump | grep -q "^slot 3 .*mode=original" && ok "the old name debug is stored and shown as original" || bad "debug alias: $(jdump | grep '^slot 3')"
+jdump mode 3 classic >/dev/null
+T=shots/nf_orig2; RSDK_TF_NATIVESTART="continue 3" play $T 300
+grep -q "continue slot 3, mode classic" $T/run.log && ok "switched back to Classic" || bad "back: $(grep 'front end:' $T/run.log)"
+
 echo "== game over: back to the app, not to the title"
 { echo "250 global Player.Lives 1"; echo "250 teleport 3000 1600 0"; } > $I/over.input
 T=shots/nf_over; RSDK_TF_NATIVESTART="continue 1" play $T 1500 $I/over.input
