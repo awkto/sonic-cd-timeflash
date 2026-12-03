@@ -258,7 +258,7 @@ int IniParser::SetComment(const char *section, const char *key, const char *comm
 
     strcpy(items[where].section, section);
     strcpy(items[where].key, key);
-    sprintf(items[where].value, "%s", comment);
+    snprintf(items[where].value, sizeof(items[where].value), "%s", comment); // a comment over 255 chars is cut, not a crash at exit
     items[where].type = INI_ITEM_COMMENT;
     return 1;
 }

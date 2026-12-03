@@ -160,12 +160,14 @@ setini GameMode=modern DebugKeys=true; T=shots/md_ini2; TF_MODE=ini DEBUG_SWAP=i
 [ "$(mlog $T)" = "TF: game mode modern (debug keys on)" ] && [ "$(col $T/trace.txt 329 3)" = 1 ] && ok "ini DebugKeys=true: F2 jumps to the Past in modern mode" || bad "ini2: $(mlog $T), pos $(col $T/trace.txt 329 3)"
 setini GameMode=modern DebugKeys=false; T=shots/md_env; RSDK_TF_GAMEMODE=free RSDK_TF_DEBUGKEYS=1 TF_MODE=ini DEBUG_SWAP=ini play $T 330 tests/md_key.input
 [ "$(mlog $T)" = "TF: game mode free (debug keys on)" ] && [ "$(col $T/trace.txt 329 3)" = 1 ] && ok "env RSDK_TF_GAMEMODE=free RSDK_TF_DEBUGKEYS=1 win over the ini" || bad "env: $(mlog $T)"
+setini GameMode=debug DebugKeys=false; T=shots/md_oldname; TF_MODE=ini DEBUG_SWAP=ini play $T 330 tests/md_key.input
+[ "$(mlog $T)" = "TF: game mode original (debug keys off)" ] && ok "#70: GameMode=debug (the old name) = original" || bad "old name: $(mlog $T)"
 setini GameMode=DEL DebugKeys=DEL Mode=both DebugSwap=true; T=shots/md_leg1; TF_MODE=ini DEBUG_SWAP=ini play $T 330 tests/md_key.input
 [ "$(mlog $T)" = "TF: game mode classic (debug keys on)" ] && ok "legacy ini Mode=both (DebugSwap=true, no GameMode/DebugKeys) = classic with keys" || bad "legacy both: $(mlog $T)"
 setini GameMode=DEL DebugKeys=DEL Mode=gameplay DebugSwap=true; T=shots/md_leg2; TF_MODE=ini DEBUG_SWAP=ini play $T 330 tests/md_key.input
 [ "$(mlog $T)" = "TF: game mode classic (debug keys off)" ] && [ "$(swaps $T)" = 0 ] && ok "legacy ini Mode=gameplay (+DebugSwap=true) = classic, keys forced off" || bad "legacy gameplay: $(mlog $T)"
 setini GameMode=DEL DebugKeys=DEL DebugSwap=true; T=shots/md_leg3; TF_MODE=ini DEBUG_SWAP=ini play $T 330 tests/md_key.input
-[ "$(mlog $T)" = "TF: game mode debug (debug keys on)" ] && ok "no GameMode and no Mode = debug (DebugSwap decides the keys), as before" || bad "legacy none: $(mlog $T)"
+[ "$(mlog $T)" = "TF: game mode original (debug keys on)" ] && ok "no GameMode and no Mode = original (DebugSwap decides the keys), as before" || bad "legacy none: $(mlog $T)"
 setini; T=shots/md_ship; TF_MODE=ini DEBUG_SWAP=ini play $T 330 tests/md_key.input
 [ "$(mlog $T)" = "TF: game mode rings (debug keys on)" ] && ok "dev settings.ini ships GameMode=rings" || bad "shipped: $(mlog $T)"
 cp tools/settings.dev.ini game/settings.ini
@@ -175,10 +177,10 @@ done
 grep -q "^GameMode=rings" tools/native/settings.native.ini && grep -q "^DebugKeys=false" tools/native/settings.native.ini && ok "native package: rings, debug keys off" || bad "native ini"
 grep -q "^GameMode=rings" web/settings.web.ini && grep -q "^DebugKeys=true" web/settings.web.ini && ok "web: rings, debug keys on (page checkbox)" || bad "web ini"
 
-echo "== F5 cycles the mode live: rings -> classic -> modern -> free, then a Free travel works"
-T=shots/md_f5; printf '200 right down\n240 F5 down\n241 F5 up\n244 F5 down\n245 F5 up\n248 F5 down\n249 F5 up\n%s\n' "$(grep -v '^#\|^200 ' tests/md_rings.input)" > tests/md_f5.input
-RSDK_TF_GAMEMODE=rings play $T 330 tests/md_f5.input 241,250
-[ "$(grep -o 'TF: game mode [a-z]*$' $T/run.log | tr '\n' ' ')" = "TF: game mode classic TF: game mode modern TF: game mode free " ] && ok "F5: classic, modern, free" || bad "F5: $(grep 'TF: game mode' $T/run.log | tr '\n' ' ')"
+echo "== F5 cycles the mode live: rings -> original -> classic -> modern -> free, then a Free travel works"
+T=shots/md_f5; printf '200 right down\n240 F5 down\n241 F5 up\n244 F5 down\n245 F5 up\n248 F5 down\n249 F5 up\n252 F5 down\n253 F5 up\n%s\n' "$(grep -v '^#\|^200 ' tests/md_rings.input)" > tests/md_f5.input
+RSDK_TF_GAMEMODE=rings play $T 330 tests/md_f5.input 241,254
+[ "$(grep -o 'TF: game mode [a-z]*$' $T/run.log | tr '\n' ' ')" = "TF: game mode original TF: game mode classic TF: game mode modern TF: game mode free " ] && ok "F5: original, classic, modern, free" || bad "F5: $(grep 'TF: game mode' $T/run.log | tr '\n' ' ')"
 [ "$(swapat $T)" = "310:1 326:3" ] && [ "$(col $T/trace.txt 326 17)" = 25 ] && ok "F5: Free after the switch: X Past, B Bad Future, no cost" || bad "F5: swaps $(swapat $T)"
 
 echo "== Button settings (#27): the 0.1 keys KeyTravel / PadTravel are migrated"

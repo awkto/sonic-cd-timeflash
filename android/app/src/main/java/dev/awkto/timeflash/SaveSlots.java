@@ -28,7 +28,7 @@ public final class SaveSlots {
     public static final int SLOTS = 8;
     static final int SAVEDATA_SIZE = 0x2000;
     /** engine ids (TFGameMode): 0 debug, 1 classic, 2 modern, 3 free, 4 rings */
-    static final String[] ENGINE_MODES = { "debug", "classic", "modern", "free", "rings" };
+    static final String[] ENGINE_MODES = { "original", "classic", "modern", "free", "rings" };
     public static final String[] ZONES = { "Palmtree Panic", "Collision Chaos", "Tidal Tempest", "Quartz Quadrant", "Wacky Workbench",
                                            "Stardust Speedway", "Metallic Madness" };
 
@@ -127,11 +127,11 @@ public final class SaveSlots {
         if (lastSlot < 0 || lastSlot > SLOTS) lastSlot = 0;
     }
 
-    /** TF_GameModeFromName: a name (any case), "vanilla" = debug, or an engine id; null = not a mode */
+    /** TF_GameModeFromName: a name (any case), "debug" / "vanilla" = original (the old names), or an engine id; null = not a mode */
     static String modeName(String v) {
         if (v == null || v.isEmpty()) return null;
         for (String m : ENGINE_MODES) if (m.equalsIgnoreCase(v)) return m;
-        if (v.equalsIgnoreCase("vanilla")) return "debug";
+        if (v.equalsIgnoreCase("debug") || v.equalsIgnoreCase("vanilla")) return "original";
         if (Character.isDigit(v.charAt(0))) {
             int n = atoi(v);
             if (n < ENGINE_MODES.length) return ENGINE_MODES[n];

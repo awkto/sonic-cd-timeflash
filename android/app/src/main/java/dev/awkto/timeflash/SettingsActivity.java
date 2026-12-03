@@ -31,7 +31,7 @@ public class SettingsActivity extends Activity {
             + "Free: X / Y / B go to that period; B gives the Bad Future first, again in a Future the Good one (and back).\n"
             + "Rings: X (BACK) one period back, B (AHEAD) one forward (10 rings; the Future is Good only if you broke the Past machine).\n"
             + "Modern: X (BACK) / B (AHEAD) arm a trip with a time post credit, then run; the same button cancels.\n"
-            + "Classic: the time posts travel, so the screen shows only A.\n"
+            + "Classic / Original: the time posts travel, so the screen shows only A (Original plays the warp cutscene).\n"
             + "Hold >> (top right; gamepad RT / R2) to fast-forward. End of an act: Start skips to the next act.\n"
             + "Keyboard: arrows, Z/X/C jump, Enter start, A / S / D = X / Y / B, hold Tab = fast-forward.";
     private static final int REQ_PICK = 2;

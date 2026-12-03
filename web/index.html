@@ -101,7 +101,7 @@
   .linkbtn:hover { color:var(--ink); }
 
   .label { font:700 11px/1 var(--font); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; }
-  .modes { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .modes { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; }
   .modes button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:12px 6px; border-radius:12px; background:var(--surface);
                   border:1px solid var(--line); color:var(--ink); font-weight:700; font-size:15px; transition:border-color .15s, background .15s; }
   .modes button small { font-weight:500; font-size:12px; color:var(--dim); }
@@ -239,7 +239,7 @@
   }
   @media (max-width: 480px) {
     .front-card { padding:22px 16px 18px; border-radius:18px; }
-    .modes { grid-template-columns:repeat(2, 1fr); }
+    .modes { grid-template-columns:repeat(2, 1fr); } .modes button:last-child:nth-child(odd) { grid-column:span 2; }
     .pickrow > span { width:74px; }
     .brand .t { font-size:21px; }
     #trpool { grid-template-columns:1fr 1fr; }
@@ -382,7 +382,8 @@
           <dt><b>Rings</b></dt><dd>One press travels for <b>10 rings</b>: <kbd>A</kbd> one period back, <kbd>D</kbd> one forward (the <b>Good</b> Future only if you destroyed the Past machine). Not enough rings or a bad moment = tired sound, nothing paid.</dd>
           <dt><b>Free</b></dt><dd><kbd>A</kbd> Past, <kbd>S</kbd> Present, <kbd>D</kbd> Future (Bad first, again = Bad &harr; Good), any time, no cost.</dd>
           <dt><b>Modern</b></dt><dd>Every time post is <b>one credit</b>. <kbd>A</kbd> / <kbd>D</kbd> arm a trip, then run at top speed for 1.5 s. The same key cancels.</dd>
-          <dt><b>Classic</b></dt><dd>Vanilla: touch a Past / Future post, keep running at top speed. The warp plays in place, no cutscene.</dd>
+          <dt><b>Classic</b></dt><dd>The original rules: touch a Past / Future post, keep running at top speed. The warp plays in place, no cutscene.</dd>
+          <dt><b>Original</b></dt><dd>The unmodified game: the same posts, then the Time Warp cutscene and a fresh stage.</dd>
           <dt><small>HUD</small></dt><dd>The time post sign next to the lives flashes the way you went; in Modern solid = armed, flickering = charging. Act 3 has only the Futures.</dd>
         </dl></div>
       <div><h3>Shortcuts</h3>
@@ -419,8 +420,8 @@
             <option value="rings" data-hint="A one period back, D one forward, 10 rings a trip">Rings</option>
             <option value="free" data-hint="A Past, S Present, D Future, as often as you like">Free</option>
             <option value="modern" data-hint="Time posts give credits; A / D arm a trip, then run">Modern</option>
-            <option value="classic" data-hint="Vanilla time posts: hit one, keep running at top speed">Classic</option>
-            <option value="debug" data-hint="Vanilla warp cutscene (for testing)">Debug</option>
+            <option value="classic" data-hint="Original time post rules, instant warp, no cutscene">Classic</option>
+            <option value="original" data-hint="The original game: time posts, warp cutscene and reload">Original</option>
           </select></div>
         <label class="row" style="display:block" id="startrow2" hidden><div class="name">Start at</div><div id="startat-slot"></div>
           <p class="hint">Skips the title, menu and character select (Sonic, 3 lives, nothing saved). Used at Play and by Restart.</p></label>
@@ -836,10 +837,11 @@
   $("trrow").onclick = function () { openSettings("g-time"); };
 
   // ---- play mode (#20): mode cards before Play, button + key 5 while playing, the Settings select. ?mode= / ?debugkeys= win. ----
-  var MODES = ["debug", "classic", "modern", "free", "rings"]; // engine order (TFGameMode): the engine takes 100 + index
-  var CYCLE = ["classic", "modern", "free", "rings"];          // same as F5 / 5 in the engine
-  var CARDS = [["rings", "Rings", "10 rings"], ["free", "Free", "no cost"], ["modern", "Modern", "post credits"], ["classic", "Classic", "vanilla"]];
-  var curMode = qs.get("mode") || lsGet("tfMode"); if (MODES.indexOf(curMode) < 0) curMode = "rings";
+  var MODES = ["original", "classic", "modern", "free", "rings"]; // engine order (TFGameMode): the engine takes 100 + index
+  var CYCLE = ["original", "classic", "modern", "free", "rings"]; // same as F5 / 5 in the engine
+  var CARDS = [["rings", "Rings", "10 rings"], ["free", "Free", "no cost"], ["modern", "Modern", "post credits"], ["classic", "Classic", "instant warp"], ["original", "Original", "cutscene"]];
+  var curMode = qs.get("mode") || lsGet("tfMode"); if (curMode === "debug" || curMode === "vanilla") curMode = "original"; // the old name (#70)
+  if (MODES.indexOf(curMode) < 0) curMode = "rings";
   var modeSel = $("mode"), dkBox = $("debugkeys");
   CARDS.forEach(function (c) {
     var b = document.createElement("button"); b.type = "button"; b.dataset.mode = c[0];

@@ -45,8 +45,8 @@ static int FindGlobal(const char *name)
 }
 
 // Play mode names, in TFGameMode order. Rename here (and in the ini comments / web page) if the names change.
-static const char *tfGameModeNames[TF_GM_COUNT] = { "debug", "classic", "modern", "free", "rings" };
-int tfGameMode             = TF_GM_DEBUG;
+static const char *tfGameModeNames[TF_GM_COUNT] = { "original", "classic", "modern", "free", "rings" };
+int tfGameMode             = TF_GM_ORIGINAL;
 char tfGameModeCfg[0x20]   = "";
 int tfDebugKeysCfg         = -1;
 int tfRingCost = 10, tfRingCostCfg = 10;
@@ -68,8 +68,9 @@ int TF_GameModeFromName(const char *name)
     for (int m = 0; m < TF_GM_COUNT; ++m)
         if (!strcasecmp(name, tfGameModeNames[m]))
             return m;
-    if (!strcasecmp(name, "vanilla"))
-        return TF_GM_DEBUG;
+    // "debug" was the name of the original mode up to 0.9.9, "vanilla" an older alias
+    if (!strcasecmp(name, "debug") || !strcasecmp(name, "vanilla"))
+        return TF_GM_ORIGINAL;
     if (name[0] >= '0' && name[0] <= '9' && atoi(name) < TF_GM_COUNT)
         return atoi(name);
     return -1;
@@ -86,13 +87,13 @@ static int TF_LegacyMode(const char *v, int *keys)
     if (!strcasecmp(v, "both"))
         return TF_GM_CLASSIC;
     int m = TF_GameModeFromName(v); // RSDK_TF_MODE=modern etc. also works
-    return m >= 0 ? m : TF_GM_DEBUG;
+    return m >= 0 ? m : TF_GM_ORIGINAL;
 }
 
 static void TF_ApplyGameMode(int mode)
 {
     tfGameMode = mode;
-    tfGameplay = mode != TF_GM_DEBUG;
+    tfGameplay = mode != TF_GM_ORIGINAL;
     tfMode     = tfGameplay ? (tfDebugSwap ? 2 : 1) : 0;
 }
 
@@ -366,7 +367,7 @@ void TF_SetGameMode(int mode, bool notify)
     printf("TF: game mode %s\n", TF_GameModeName(tfGameMode));
     if (notify) {
         char buf[0x40];
-        static const char *hint[TF_GM_COUNT] = { "", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL" };
+        static const char *hint[TF_GM_COUNT] = { "WARP CUTSCENE", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL" };
         snprintf(buf, sizeof(buf), "MODE: %s", TF_GameModeName(tfGameMode));
         for (char *c = buf; *c; ++c)
             if (*c >= 'a' && *c <= 'z')
@@ -384,12 +385,8 @@ void TF_SetGameMode(int mode, bool notify)
 
 void TF_CycleGameMode(int dir)
 {
-    // debug is a developer mode, not in the cycle; from debug the cycle starts at classic
-    int m = tfGameMode;
-    if (m == TF_GM_DEBUG)
-        m = TF_GM_CLASSIC;
-    else
-        m = TF_GM_CLASSIC + (m - TF_GM_CLASSIC + (dir < 0 ? TF_GM_COUNT - 2 : 1)) % (TF_GM_COUNT - 1);
+    // original -> classic -> modern -> free -> rings -> original (#70: Original is a mode like the others now)
+    int m = (tfGameMode + (dir < 0 ? TF_GM_COUNT - 1 : 1)) % TF_GM_COUNT;
     TF_SetGameMode(m, true);
 }
 

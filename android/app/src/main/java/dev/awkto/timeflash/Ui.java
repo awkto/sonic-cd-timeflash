@@ -169,8 +169,13 @@ final class Ui {
             TextView t = text(titles[i], tall ? 16 : 14, TEXT, true);
             t.setGravity(Gravity.CENTER);
             t.setSingleLine(true);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            s.addView(t);
+            if (titles.length >= 5) { // five segments (the play modes) on a narrow phone: shrink the text rather than cut it
+                t.setAutoSizeTextTypeUniformWithConfiguration(10, tall ? 16 : 14, 1, TypedValue.COMPLEX_UNIT_SP);
+                s.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                s.addView(t);
+            }
             parts[i][0] = t;
             if (captions != null && captions[i] != null) {
                 TextView c = text(captions[i], 11, DIM, false);

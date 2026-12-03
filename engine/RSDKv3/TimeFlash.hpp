@@ -25,7 +25,8 @@ extern char tfModeCfg[0x20];   // settings.ini values (written back unchanged)
 //   free:    pick Past/Future, the travel button travels at once, any time; time posts are scenery
 //   rings:   free, for RingCost rings per travel (shipped default)
 //   debug:   vanilla time warp cutscene (with DebugKeys the F1-F4 keys)
-enum TFGameMode { TF_GM_DEBUG, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_COUNT };
+// original = the unmodified game: a time post starts the Time Warp cutscene and reloads the stage (was "debug" up to 0.9.9)
+enum TFGameMode { TF_GM_ORIGINAL, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_COUNT };
 extern int tfGameMode;
 extern char tfGameModeCfg[0x20]; // settings.ini GameMode ("" = derive from the old Mode key)
 extern int tfDebugKeysCfg;       // settings.ini DebugKeys: -1 missing (use DebugSwap), 0, 1
