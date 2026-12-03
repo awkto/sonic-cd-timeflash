@@ -47,8 +47,10 @@ Contents:
 - [Level map](#level-map)
 
 ## Play modes
-`[TimeFlash] GameMode=rings|free|modern|classic|debug` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
-**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles classic -> modern -> free -> rings, with a short
+`[TimeFlash] GameMode=rings|free|modern|classic|original` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
+`original` was called `debug` up to 0.9.9 (#70); `debug` and `vanilla` are still read as `original`, in settings.ini, the save slot sidecar
+(`TimeFlashSaves.ini` `Mode=`), the Android prefs, `?mode=` and the web page's localStorage.
+**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles original -> classic -> modern -> free -> rings, with a short
 on-screen notice (drawn with a built-in 5x7 pixel font, no game assets), the window title and, on the web page, a toast. Shift+F5 goes back. While
 TimeFlash is on, the dev menu's "reload all assets" moves to **Ctrl+F5**. The names live in one table (`tfGameModeNames` in `TimeFlash.cpp`; the
 ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
@@ -59,7 +61,7 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 | `free` | scenery | **X** Past, **Y** Present, **B** Future (Good first; in a Future B switches Good <-> Bad) | none |
 | `modern` | each post touched = **one credit** (either direction), no charge starts; the posts say **TIME** | **X** / **B** arm a warp back / forward, it fires after `ModernRunFrames=90` of top-speed running; same button again cancels, the other re-targets | one credit, spent on arrival |
 | `classic` | vanilla: hit a post, run at top speed for `RunFrames` (the old `Mode=gameplay`) | ignored (X / B jump as in vanilla) | none |
-| `debug` | vanilla Time Warp cutscene and reload | ignored | none |
+| `original` | vanilla: hit a post, run at top speed, then the vanilla Time Warp cutscene and reload (the unmodified game) | ignored | none |
 
 - **Buttons** (engine-side, keyboard, gamepad and the Android pad at the same time, `Input.cpp`): one press travels, there is no selector.
   **X** = Past (`KeyPast=4` A / `PadPast=2` X), **Y** = Present (`KeyPresent=22` S / `PadPresent=3` Y), **B** = Future (`KeyFuture=7` D /
@@ -109,11 +111,11 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
   operative until you destroy it, and `Global/ActFinish.txt` takes the Good Future credit of acts 1 and 2 from `Transporter_Destroyed`. With
   `RingsFutureChoice=good|toggle`, visiting the Good Future no longer earns the credit either.
   Shipped: native **false**, dev and web **true** (the web page has a "Debug keys 1-4" checkbox next to Play, default on, remembered; `?debugkeys=0|1`).
-  `debug` mode does not force them on. F6/F7 (web 9/0, the Transition button) work in every TimeFlash mode.
+  `original` mode does not force them on. F6/F7 (web 9/0, the Transition button) work in every TimeFlash mode.
 - **Old settings**: `Mode=debug|gameplay|both` still works when there is no `GameMode` (gameplay = classic with the keys forced off, both = classic,
-  debug = debug), and `DebugSwap` is read when there is no `DebugKeys`. Precedence: `RSDK_TF_GAMEMODE` > `RSDK_TF_MODE` > ini `GameMode` > ini `Mode`;
+  debug = original), and `DebugSwap` is read when there is no `DebugKeys`. Precedence: `RSDK_TF_GAMEMODE` > `RSDK_TF_MODE` > ini `GameMode` > ini `Mode`;
   keys: `RSDK_TF_DEBUGKEYS` > (legacy gameplay forces off) > `RSDK_DEBUG_SWAP` > ini `DebugKeys` > ini `DebugSwap`. Env `RSDK_TF_RINGCOST`, `RSDK_TF_MODERNRUN`.
-- **Web**: `?mode=rings|free|modern|classic|debug`, the dropdown, the Mode button (`Module.tfReq = 100 + mode`, engine order debug, classic, modern,
+- **Web**: `?mode=rings|free|modern|classic|original`, the dropdown, the Mode button (`Module.tfReq = 100 + mode`, engine order original, classic, modern,
   free, rings) and key 5; the engine reports changes back with `Module.tfMode`. Remembered in localStorage (`tfMode`, `tfDebugKeys`).
 - Script globals (`Data/Game/Game.xml`): `TimeFlash.GameMode/RingCost/ModernRun/PostRun/PostMin/PostLate/RingsFuture` (pushed by the engine on
   every load and mode switch), `Buttons`, `Select`, `Armed`, `Cost`, `Credits`, `Spend`, `Flash`, `FlashDir`, `Controls`.
@@ -124,8 +126,8 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 
 ## Classic mode: time posts warp in place
 Now the `classic` play mode (see "Play modes" above); the rest of the modes reuse this machinery. The old key `[TimeFlash] Mode=debug|gameplay|both`
-(env `RSDK_TF_MODE`) still works when there is no `GameMode`; a settings.ini with neither behaves as `debug`.
-- `debug`: F1-F4 keys only, a time post still starts the vanilla Time Warp cutscene and reload.
+(env `RSDK_TF_MODE`) still works when there is no `GameMode`; a settings.ini with neither behaves as `original`.
+- `debug` (now the `original` play mode): a time post still starts the vanilla Time Warp cutscene and reload.
 - `gameplay`: the vanilla rules stay (hit a Past or Future post, then keep running at speed while `Warp.Timer` counts up, the sparkle
   charge-up and the HUD sign flicker are untouched), but when the timer reaches `RunFrames` the player script calls `TimeFlash_Warp`
   (`Global/StageSetup.txt`) instead of spawning the Time Warp object: no cutscene, no white flash, no reload frame, no title card,
@@ -454,7 +456,7 @@ load), the setting `TimeFlash.SkipEnd` (pushed by the engine on every load and l
 - **Default: on.** It changes nothing until you press Start, and a press there in vanilla does nothing useful (the player
   has no control; vanilla only lets the results be paused). Without a press the run is byte for byte vanilla (identical trace).
 - Not skipped: the Stardust Speedway 3 Amy / Metal Sonic cutscene (scripted; its results are), the game's ending after Metallic Madness 3, the
-  Time Warp cutscene of `debug` mode.
+  Time Warp cutscene of `original` mode.
 - Measured (`tests/check_skip_ff.sh`, R11A): the act end takes 1256 frames (21 s) from the post to R12A; a press in the spin loads R12A
   1190-1200 frames (20 s) sooner, during the jingle 932, during the tally 332. Score and lives are the same in every case, also with 999
   rings and three 1-ups (159900, 6 lives), in act 3 at the capsule (R13C -> R31A) and on the special stage results (SS1).

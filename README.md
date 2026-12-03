@@ -48,6 +48,8 @@ game data; each one needs your `Data.rsdk`:
   trip back or forward, then run at top speed for 1.5 seconds and it fires; the same button cancels it.
 - **Classic**: the original rules. Hit a Past or Future post and keep running at top speed. The warp then happens in place, without
   the cutscene and the reload.
+- **Original**: the unmodified game. The same time posts, then the Time Warp cutscene and the new period's stage loaded from the
+  start, as in Sonic CD itself.
 
 Act 3 of each zone exists only as a Good and a Bad Future: there, Free mode switches between the two and the other modes do not travel.
 
@@ -103,7 +105,7 @@ transition the old period keeps animating underneath, or can be frozen.
 | Settings | | Select (Android) | Gear button |
 
 Moves: hold down + jump for the Spin Dash, hold up + jump for the Super Peel Out. In the Rings, Free and Modern modes only A
-jumps on a gamepad (X, Y and B are the time travel buttons); in Classic mode and the menus the original mapping applies. All keys
+jumps on a gamepad (X, Y and B are the time travel buttons); in the Classic and Original modes and the menus the original mapping applies. All keys
 can be changed in `settings.ini` (see [docs/settings.md](docs/settings.md)). On the desktop builds Esc opens the dev menu.
 
 ## Build from source

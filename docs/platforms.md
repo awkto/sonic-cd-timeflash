@@ -103,7 +103,7 @@ debug key. An APK signed with a different key cannot update one signed with the 
   data card, "Locate Data.rsdk"). Then: the logo, a big **Continue** (the last slot played), the **8 save slot cards** (zone and act, the 7
   time stones, Good Futures, lives, score, play time, the mode as a coloured chip, a tick once the game was finished; "Empty / + New game"),
   an **Extras** card (play the original intro; the Classic menus switch, and with it on a button that starts the original Sega title and
-  menus) and the settings gear. Tap an empty slot: pick Rings / Free / Modern / Classic (one line each), Free also picks the act to start in;
+  menus) and the settings gear. Tap an empty slot: pick Rings / Free / Modern / Classic / Original (one line each), Free also picks the act to start in;
   the game starts at once. Tap a used slot: it continues at once. Hold it (long press, with a haptic tick): Level select (Free slots always, other modes once the game in the slot was finished),
   Change mode (asks), New game here (asks), Delete (asks). The same rules as the engine's own front end: a slot keeps its mode, slots 1-4 are
   the original menus' slots.

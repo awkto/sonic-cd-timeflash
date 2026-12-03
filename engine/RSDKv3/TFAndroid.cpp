@@ -161,7 +161,7 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetTouchPad(J
     int old = tfTouchMask.exchange(mask);
     tfTouchLatch.fetch_or(mask & ~old);
 }
-// engine order: 0 debug, 1 classic, 2 modern, 3 free, 4 rings (TFGameMode)
+// engine order: 0 original, 1 classic, 2 modern, 3 free, 4 rings (TFGameMode)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetGameMode(JNIEnv *, jclass, jint mode) { tfReqMode.store(mode); }
 // #58: what the on-screen face buttons do right now: the play mode (TFGameMode), + 16 in the menus (the presentation stage list,
 // where B is back). Read from the UI thread a few times a second; plain ints, a stale value only means one late redraw.

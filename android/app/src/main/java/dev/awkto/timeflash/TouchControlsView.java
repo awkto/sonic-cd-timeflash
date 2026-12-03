@@ -106,9 +106,9 @@ public class TouchControlsView extends View {
     }
 
     /**
-     * #58: the face buttons follow the play mode (engine TFGameMode: 0 debug, 1 classic, 2 modern, 3 free, 4 rings; + 16 in the
+     * #58: the face buttons follow the play mode (engine TFGameMode: 0 original, 1 classic, 2 modern, 3 free, 4 rings; + 16 in the
      * menus). Free: the layout from controls_layout.json (Past / Present / Future). Rings and Modern travel one period at a
-     * time, so X is BACK, B is AHEAD and Y (Present) is gone. Classic and debug use the time posts: only A (jump). The menus:
+     * time, so X is BACK, B is AHEAD and Y (Present) is gone. Classic and Original use the time posts: only A (jump). The menus:
      * A and B (back).
      */
     private void applyControlMode(int m) {

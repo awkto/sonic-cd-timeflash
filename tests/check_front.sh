@@ -110,6 +110,18 @@ grep -q "quick start: StartStage=R11A" $T/run.log && ! grep -q "front end open" 
 [ "$(gp $T Options.GameMode)" = 0 ] && ok "no save slot (Options.GameMode 0)" || bad "Options.GameMode $(gp $T Options.GameMode)"
 sed -i 's/^StartStage=.*/StartStage=Title/' game/settings.ini
 
+echo "== #70: Original is the fifth mode card (the unmodified time travel); a slot saved as debug (the old name) loads as Original"
+{ press 60 a; press 110 a                                        # New game (no Continue: no last slot) -> first empty slot (2) -> mode cards
+  for f in 140 155 170 185; do press $f down; done; press 205 a; } > $I/orig.input   # Rings -> Free -> Modern -> Classic -> Original
+T=shots/fe_orig; play $T 400 $I/orig.input 120,200,390
+grep -q "new game in slot 2, mode original" $T/run.log && ok "new game in slot 2 (Original)" || bad "original: $(grep 'front end:' $T/run.log)"
+side 2 | grep -q "Mode=original" && ok "sidecar: slot 2 Original" || bad "sidecar 2: $(side 2)"
+grep -q "TF: game mode original" $T/run.log && ok "engine plays it as original" || bad "engine mode: $(grep 'game mode' $T/run.log | tail -1)"
+awk -v s="[Slot2]" '$0==s{f=1} /^\[/&&$0!=s{f=0} f&&/^Mode=/{$0="Mode=debug"} {print}' game/TimeFlashSaves.ini > $I/saves.ini && cp $I/saves.ini game/TimeFlashSaves.ini
+{ press 60 a; } > $I/orig2.input                                  # Continue (last slot = 2 now)
+T=shots/fe_orig2; play $T 200 $I/orig2.input
+grep -q "continue slot 2, mode original" $T/run.log && ok "sidecar Mode=debug continues as Original" || bad "old name: $(grep 'front end:' $T/run.log)"
+
 grep -h "SCRIPT ERROR\|Data/Scripts.*error" shots/fe_*/run.log | head -3 | grep -q . && bad "script errors" || ok "no script errors"
 [ $fail = 0 ] && echo "ALL OK" || echo "SOME FAILED"
 exit $fail

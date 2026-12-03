@@ -42,7 +42,7 @@ public class FrontActivity extends Activity {
     private Ui ui;
 
     /** engine mode colours of the front end (TFFront.cpp ModeColor), by Prefs.MODES order */
-    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255) };
+    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255), Color.rgb(242, 160, 123) };
 
     @Override
     protected void onResume() {
@@ -196,7 +196,7 @@ public class FrontActivity extends Activity {
     static String modeTitle(String mode) {
         if (mode == null) return "Not set";
         int i = Prefs.modeIndexOrNeg(mode);
-        return i >= 0 ? Prefs.MODE_TITLES[i] : "Debug";
+        return i >= 0 ? Prefs.MODE_TITLES[i] : mode;
     }
 
     private static String score(int sc) { return String.format(Locale.US, "%,d", Math.max(0, sc)); }
@@ -246,7 +246,7 @@ public class FrontActivity extends Activity {
                 .setPositiveButton(ok, (d, w) -> yes.run()).setNegativeButton("Cancel", null).show();
     }
 
-    /** the four modes, the hint line of each */
+    /** the five modes, the hint line of each */
     private void pickMode(String title, String message, String current, OnChoice pick) {
         String[] t = new String[Prefs.MODES.length];
         for (int i = 0; i < t.length; i++) t[i] = Prefs.MODE_TITLES[i] + (Prefs.MODES[i].equals(current) ? "  (now)" : "");

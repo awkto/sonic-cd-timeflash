@@ -20,19 +20,20 @@ import java.util.Properties;
 public final class Prefs {
     private Prefs() {}
 
-    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 debug, 1 classic, 2 modern, 3 free, 4 rings)
-    public static final String[] MODES = { "rings", "free", "modern", "classic" };
-    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic" };
+    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 original, 1 classic, 2 modern, 3 free, 4 rings)
+    public static final String[] MODES = { "rings", "free", "modern", "classic", "original" };
+    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic", "Original" };
     /** one line each (#30: only the selected mode's line is shown) */
     public static final String[] MODE_HINTS = {
         "X one period back, B one forward, 10 rings a trip",
         "X Past, Y Present, B Future, as often as you like",
         "Time posts give credits; X / B arm a trip, then run",
-        "Vanilla time posts: hit one, keep running at top speed",
+        "Original time post rules, instant warp, no cutscene",
+        "The original game: time posts, warp cutscene and reload",
     };
     /** #30: the small caption on each mode card of the front screen / settings */
-    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "vanilla" };
-    private static final int[] MODE_ENGINE = { 4, 3, 2, 1 };
+    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "instant warp", "cutscene" };
+    private static final int[] MODE_ENGINE = { 4, 3, 2, 1, 0 };
 
     // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds anchored warpstrip
     public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "anchored", "warpstrip" };
@@ -83,7 +84,7 @@ public final class Prefs {
         return 0;
     }
 
-    /** index in MODES, -1 = none of the four (debug, unknown) */
+    /** index in MODES, -1 = not a mode (unknown) */
     static int modeIndexOrNeg(String mode) {
         for (int i = 0; i < MODES.length; i++)
             if (MODES[i].equals(mode)) return i;
@@ -237,7 +238,10 @@ public final class Prefs {
         tmp.renameTo(f);
     }
 
-    public static String mode(Context c) { return get(c, "mode", "rings"); }
+    public static String mode(Context c) {
+        String m = get(c, "mode", "rings");
+        return "debug".equals(m) || "vanilla".equals(m) ? "original" : m; // the old name (#70)
+    }
     public static String transition(Context c) {
         // #43: tiles is the default again. Up to 0.2 the front screen stored "sweep" (the old default) as soon as it was shown
         // (the spinner's first callback), so a stored sweep is not a choice: move it to tiles once; choices from 0.3 on are kept.

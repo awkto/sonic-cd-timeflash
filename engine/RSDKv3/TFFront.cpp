@@ -336,7 +336,8 @@ static void FormatScore(int sc, char *out, size_t n)
 }
 
 // ---- modes offered (front-end order) ----
-static const int tfModeOrder[4] = { TF_GM_RINGS, TF_GM_FREE, TF_GM_MODERN, TF_GM_CLASSIC };
+#define TF_MODE_CARDS 5
+static const int tfModeOrder[TF_MODE_CARDS] = { TF_GM_RINGS, TF_GM_FREE, TF_GM_MODERN, TF_GM_CLASSIC, TF_GM_ORIGINAL };
 static const char *ModeTitle(int m)
 {
     switch (m) {
@@ -344,7 +345,7 @@ static const char *ModeTitle(int m)
         case TF_GM_FREE: return "Free";
         case TF_GM_MODERN: return "Modern";
         case TF_GM_CLASSIC: return "Classic";
-        case TF_GM_DEBUG: return "Debug";
+        case TF_GM_ORIGINAL: return "Original";
         default: return "Not set";
     }
 }
@@ -354,8 +355,8 @@ static void ModeHint(int m, char *out, size_t n)
         case TF_GM_RINGS: snprintf(out, n, "One period back or forward, any time, for %d rings a trip", tfRingCost); break;
         case TF_GM_FREE: snprintf(out, n, "Past, Present or Future whenever you like, no cost"); break;
         case TF_GM_MODERN: snprintf(out, n, "Time posts give credits: arm a trip, then keep running"); break;
-        case TF_GM_CLASSIC: snprintf(out, n, "The original rules: hit a time post and keep top speed"); break;
-        default: snprintf(out, n, "The vanilla warp cutscene (for testing)"); break;
+        case TF_GM_CLASSIC: snprintf(out, n, "Original time post rules, instant warp, no cutscene"); break;
+        default: snprintf(out, n, "The original game: time posts, warp cutscene and reload"); break;
     }
 }
 static uint32_t ModeColor(int m)
@@ -365,6 +366,7 @@ static uint32_t ModeColor(int m)
         case TF_GM_FREE: return C_GOOD;
         case TF_GM_MODERN: return C_BLUE;
         case TF_GM_CLASSIC: return TF_RGB(0xc8, 0x9c, 0xff);
+        case TF_GM_ORIGINAL: return TF_RGB(0xf2, 0xa0, 0x7b);
         default: return C_FAINT;
     }
 }
@@ -470,9 +472,9 @@ static int Layout(int screen, TFItem *it)
             return TF_SLOTS;
         }
         case SC_MODE: {
-            float w = fminf(ContentW(), 340.f), h = 36, gap = 6, y0 = 50;
-            for (int i = 0; i < 4; ++i) it[i] = { (W - w) * 0.5f, y0 + i * (h + gap), w, h };
-            return 4;
+            float w = fminf(ContentW(), 340.f), h = 31, gap = 5, y0 = 50;
+            for (int i = 0; i < TF_MODE_CARDS; ++i) it[i] = { (W - w) * 0.5f, y0 + i * (h + gap), w, h };
+            return TF_MODE_CARDS;
         }
         case SC_EXTRAS: {
             float w = fminf(ContentW(), 340.f), h = 38, gap = 7, y0 = 62;
@@ -762,7 +764,7 @@ static void DeleteSlot(int slot)
 static int DefaultMode()
 {
     // the mode picked on the web front screen, the Android settings page or settings.ini (GameMode), offered first for a new game
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < TF_MODE_CARDS; ++i)
         if (tfModeOrder[i] == tfGameMode)
             return i;
     return 0;
@@ -834,7 +836,7 @@ static void Activate(int idx)
             break;
         }
         case SC_MODE: {
-            int mode = tfModeOrder[idx & 3];
+            int mode = tfModeOrder[idx % TF_MODE_CARDS];
             if (tfPurpose == P_CHANGE) {
                 if (mode == tfSide[tfSlotSel].mode) {
                     Sfx(SFX_MOVE);
@@ -919,7 +921,7 @@ static void DialogActivate(int idx)
                 tfPurpose = P_CHANGE;
                 GoScreen(SC_MODE, 1);
                 tfFocus = 0;
-                for (int i = 0; i < 4; ++i)
+                for (int i = 0; i < TF_MODE_CARDS; ++i)
                     if (tfModeOrder[i] == tfSide[tfSlotSel].mode)
                         tfFocus = i;
             }
@@ -1615,9 +1617,9 @@ static void DrawModes(TFCanvas *c, float a, float off)
         TFUI_Text(c, TF_FONT_BODY, 6.5f, c->vw * 0.5f, 40, "A save keeps its mode. Switching re-marks the slot.", C_DIM, a, TF_ALIGN_CENTER);
     else
         TFUI_Text(c, TF_FONT_BODY, 6.5f, c->vw * 0.5f, 40, "The save keeps this mode. It starts at Palmtree Panic 1.", C_DIM, a, TF_ALIGN_CENTER);
-    TFItem it[4];
+    TFItem it[TF_MODE_CARDS];
     Layout(SC_MODE, it);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < TF_MODE_CARDS; ++i) {
         TFItem b  = it[i];
         b.x += off;
         int m     = tfModeOrder[i];
@@ -1626,10 +1628,10 @@ static void DrawModes(TFCanvas *c, float a, float off)
         TFUI_RoundRect(c, b.x, b.y, b.w, b.h, 8, f ? C_SURFACEHI : C_SURFACE, a);
         TFUI_RoundRect(c, b.x, b.y, b.w, b.h, 8, f ? col : C_LINE, a, f ? 1.0f : 0.6f);
         TFUI_RoundRect(c, b.x + 8, b.y + 9, 3, b.h - 18, 1.5f, col, a * (f ? 1 : 0.6f));
-        TFUI_Text(c, TF_FONT_BOLD, 9, b.x + 18, b.y + 15, ModeTitle(m), C_INK, a);
+        TFUI_Text(c, TF_FONT_BOLD, 9, b.x + 18, b.y + 13, ModeTitle(m), C_INK, a);
         char h[0x80];
         ModeHint(m, h, sizeof(h));
-        TFUI_Text(c, TF_FONT_BODY, 6.3f, b.x + 18, b.y + 27, h, C_DIM, a);
+        TFUI_Text(c, TF_FONT_BODY, 6.3f, b.x + 18, b.y + 24, h, C_DIM, a);
         if (tfPurpose == P_CHANGE && tfSide[tfSlotSel].mode == m)
             DrawChip(c, b.x + b.w - 8, b.y + 8, "CURRENT", col, a);
     }
