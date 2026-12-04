@@ -69,5 +69,7 @@
     <variable name="TimeFlash.SkipEnd" value="1" />
     <variable name="TimeFlash.Skipping" value="0" />
     <variable name="TimeFlash.SkipOpen" value="0" />
+    <!-- #72: 1 from the game's ending (R8/FadeScreen) to the end of the staff credits, which then unlock Tails -->
+    <variable name="TimeFlash.Ending" value="0" />
   </variables>
 </game>

@@ -22,6 +22,7 @@
 
 // Presentation Stage
 #alias 1	:	STAGE_P_MENU
+#alias 8	:	STAGE_P_TAILSUNLOCK
 
 // Priority
 #alias 1	:	PRIORITY_ACTIVE
@@ -139,6 +140,16 @@ sub ObjectMain
 #platform: Use_Standalone
 			Stage.ActiveList = PRESENTATION_STAGE
 			Stage.ListPos = STAGE_P_MENU
+			// TimeFlash #72: credits after the game's ending (R8/FadeScreen.txt) unlock Tails here, with the unlock screen, the first time
+			if TimeFlash.Ending == true
+				TimeFlash.Ending = false
+				ReadSaveRAM()
+				if SaveRAM[36] == false
+					SaveRAM[36] = true
+					WriteSaveRAM()
+					Stage.ListPos = STAGE_P_TAILSUNLOCK
+				end if
+			end if
 			LoadStage()
 #endplatform
 		end if
