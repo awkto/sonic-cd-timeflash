@@ -40,6 +40,7 @@ struct THEvent {
     bool isTile;   // `<frame> tile <cx> <cy> [chunk]`: prints (and with [chunk] first sets, like SetTileLayerEntry) a foreground layout entry
     bool isOValue; // `<frame> ovalue <entity> <index> <value>`: sets Object[entity].ValueN (#32: the special stage HUD timer / rings)
     int oent;
+    bool isSpawn;  // `<frame> spawn <type name> <entity>`: makes Object[entity] that type, state 0, at the player (#72: R8 FadeScreen, the ending)
 };
 static std::vector<THEvent> thEvents;
 static size_t thNextEvent = 0;
@@ -179,6 +180,17 @@ void TH_Init()
                     if (line[0] != '#' && sscanf(line, "%d ovalue %d %d %d", &frame, &oe, &oi, &ov) == 4) {
                         THEvent t = {};
                         t.frame = frame; t.button = -1; t.isOValue = true; t.oent = oe; t.tx = oi; t.gval = ov;
+                        thEvents.push_back(t);
+                        continue;
+                    }
+                }
+                {
+                    char sn[64];
+                    int se;
+                    if (line[0] != '#' && sscanf(line, "%d spawn %63s %d", &frame, sn, &se) == 3) {
+                        THEvent t = {};
+                        t.frame = frame; t.button = -1; t.isSpawn = true; t.oent = se;
+                        snprintf(t.gname, sizeof(t.gname), "%s", sn);
                         thEvents.push_back(t);
                         continue;
                     }
@@ -384,6 +396,22 @@ void TH_BeginFrame()
             printf("TH: PlaySfx(%d, %d)\n", e.tx, e.gval);
             if (e.tx >= 0 && e.tx < SFX_COUNT)
                 PlaySfx(e.tx, e.gval != 0);
+        }
+        else if (e.isSpawn) {
+            int type = -1;
+            for (int i = 1; i < OBJECT_COUNT; ++i)
+                if (!strcmp(typeNames[i], e.gname))
+                    type = i;
+            if (type > 0 && e.oent >= 0 && e.oent < ENTITY_COUNT) {
+                Entity &en = objectEntityList[e.oent];
+                memset(&en, 0, sizeof(en));
+                en.type = type;
+                en.XPos = playerList[0].boundEntity->XPos;
+                en.YPos = playerList[0].boundEntity->YPos;
+                en.priority = PRIORITY_ACTIVE; en.drawOrder = 3;
+                en.scale = 512;
+            }
+            printf("TH: spawn frame=%d %s %s ent=%d type=%d\n", thFrame, currentStageFolder, e.gname, e.oent, type);
         }
         else if (e.isOValue) {
             if (e.oent >= 0 && e.oent < ENTITY_COUNT && e.tx >= 0 && e.tx < 8) {

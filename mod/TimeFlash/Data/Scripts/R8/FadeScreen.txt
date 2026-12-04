@@ -213,6 +213,24 @@ sub ObjectMain
 //					end if
 //#endplatform
 
+					// TimeFlash #72: the save slot records the finished game (stage list position 70, past Metallic Madness 3), so it reads as
+					// complete (level select, Tails in the app menus); vanilla never wrote the slot here, it stayed at Metallic Madness 3
+					if Options.GameMode == MODE_SAVEGAME
+						ArrayPos1   = Options.SaveSlot
+						ArrayPos1 <<= 3
+						if ArrayPos1 >= 32	// TimeFlash #36: save slots 5-8 (Options.SaveSlot 4-7) live at SaveRAM[4096..4127]
+							ArrayPos1 += 4064
+						end if
+						ArrayPos1 += 3
+						SaveRAM[ArrayPos1] = 71
+						WriteSaveRAM()
+					end if
+
+					// TimeFlash #72: the mobile data has no ending videos (LoadVideo plays videos/*.ogv only if someone supplies them) and the
+					// Sonic ending video was also his credits, so everyone gets the staff credits now; the Tails unlock screen follows them
+					// (Credits/CreditsControl.txt, TimeFlash.Ending)
+					TimeFlash.Ending = true
+
 					if SaveRAM[36] == false	// Is Tails unlocked?
 #platform: Use_Origins
 						if game.playMode == BOOT_PLAYMODE_CLASSIC
@@ -226,14 +244,15 @@ sub ObjectMain
 #endplatform
 
 #platform: Use_Standalone
-						SaveRAM[36] = true
-						WriteSaveRAM()
-						Stage.ListPos = STAGE_P_TAILSUNLOCK
+						Stage.ListPos = STAGE_P_STAFFCREDITS	// TimeFlash #72: Tails is unlocked after the credits
 #endplatform
 					else
-						Stage.ListPos = STAGE_P_TITLE
 #platform: Use_Origins
+						Stage.ListPos = STAGE_P_TITLE
 						Engine.State = ENGINE_WAIT
+#endplatform
+#platform: Use_Standalone
+						Stage.ListPos = STAGE_P_STAFFCREDITS	// TimeFlash #72
 #endplatform
 					end if
 

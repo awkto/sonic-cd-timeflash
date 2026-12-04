@@ -15,6 +15,10 @@ short transition instead of the Time Warp cutscene. TimeFlash is an unofficial, 
 `Data.rsdk` is in the install folder of the Steam (PC) release of Sonic CD, or in the Android / iOS release. The RSDK Modding
 [datapack guide](https://rsdkmodding.com/Guides/Games/SonicCD/Datapack/) explains where to find it.
 
+The ending videos are separate files: the Steam release has them in `videos/` (`Good_Ending.ogv`, `Bad_Ending.ogv`). Put
+that `videos` folder next to `Data.rsdk` (desktop builds) and the ending plays it before the staff credits. Without them
+the game goes straight to the credits after Metallic Madness 3.
+
 ## Play in the browser
 
 **https://awkto.github.io/sonic-cd-timeflash/**
