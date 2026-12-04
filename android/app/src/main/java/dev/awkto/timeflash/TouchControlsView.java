@@ -23,11 +23,34 @@ import java.nio.charset.StandardCharsets;
  * On-screen gamepad: d-pad, A B X Y, Start, the settings gear, the map and the fast-forward (>>, held) buttons, multitouch, slide
  * between buttons, haptics.
  * Layout and the action of each face button come from assets/controls_layout.json. Held actions go to the engine as a
- * bitmask (GameActivity.nativeSetTouchPad -> TFAndroid.cpp, merged into ProcessInput).
+ * bitmask (Host.setTouchPad: GameActivity.nativeSetTouchPad -> TFAndroid.cpp, merged into ProcessInput).
  *
  * The engine side is the TimeFlash RSDKv3 bridge (engine/RSDKv3/TFAndroid.cpp).
+ *
+ * Embedding: the view reaches the engine and the settings only through {@link Host} (TimeFlash's GameActivity installs one
+ * on its natives and Prefs), so another app can build this file (and MapButton.java) on their own with its own host.
  */
 public class TouchControlsView extends View {
+    /** what the controls need from the app: the engine's play mode and touch bits, and three settings */
+    public interface Host {
+        /** TFGameMode, + 16 in the menus (GameActivity.nativeControlMode); throws UnsatisfiedLinkError without an engine */
+        int controlMode();
+        /** the held buttons (UP .. FF bits) to the engine (GameActivity.nativeSetTouchPad) */
+        void setTouchPad(int mask);
+        /** landscape overlay opacity, percent */
+        int opacity(Context c);
+        boolean haptics(Context c);
+        /** fast-forward speed shown on the >> button */
+        int ffSpeed(Context c);
+    }
+
+    private static Host host;
+
+    /** set before the controls are created */
+    public static void setHost(Host h) {
+        host = h;
+    }
+
     // engine action bits, must match TF_TOUCH_* in engine/RSDKv3/TimeFlash.hpp
     static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, JUMP = 16, START = 32, PAST = 64, FUTURE = 128, PRESENT = 256;
     /** #33 fast-forward while held (TF_TOUCH_FF): sent to the engine like a button, it runs FastForwardSpeed frames per shown frame */
@@ -154,7 +177,8 @@ public class TouchControlsView extends View {
         @Override
         public void run() {
             try {
-                applyControlMode(GameActivity.nativeControlMode());
+                if (host == null) return; // no engine (layout preview): keep the configured buttons
+                applyControlMode(host.controlMode());
             } catch (UnsatisfiedLinkError e) {
                 return; // no engine (layout preview): keep the configured buttons
             }
@@ -217,13 +241,13 @@ public class TouchControlsView extends View {
         ffX = f("ff", "x", overlay ? 0.96f : 0.92f) * w;
         ffY = f("ff", "y", 0.1f) * h;
         ffR = f("ff", "r", 0.05f) * u;
-        opacity = overlay ? Prefs.opacity(getContext()) / 100f : (float) cfg.optDouble("opacity", 1.0);
+        opacity = overlay ? (host != null ? host.opacity(getContext()) : 60) / 100f : (float) cfg.optDouble("opacity", 1.0);
         stroke.setStrokeWidth(Math.max(2f, u * 0.006f));
     }
 
     public void reloadPrefs() {
-        haptics = Prefs.haptics(getContext());
-        ffSpeed = Prefs.ffSpeed(getContext());
+        haptics = host == null || host.haptics(getContext());
+        ffSpeed = host != null ? host.ffSpeed(getContext()) : 4;
         if (getWidth() > 0) onSizeChanged(getWidth(), getHeight(), 0, 0);
         invalidate();
     }
@@ -364,7 +388,7 @@ public class TouchControlsView extends View {
 
     private void send() {
         try {
-            GameActivity.nativeSetTouchPad(mask & ~(GEAR | MAPBTN | ZOOMBTN));
+            if (host != null) host.setTouchPad(mask & ~(GEAR | MAPBTN | ZOOMBTN));
         } catch (UnsatisfiedLinkError ignored) {
             // layout preview without the engine
         }

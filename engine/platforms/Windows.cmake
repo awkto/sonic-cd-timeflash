@@ -1,6 +1,6 @@
 project(RetroEngine)
 
-add_executable(RetroEngine ${RETRO_FILES})
+add_executable(${TF_TARGET} ${RETRO_FILES})
 
 set(DEP_PATH windows)
 
@@ -12,7 +12,7 @@ if(NOT ${Ogg_FOUND})
 else()
     message("found libogg")
     add_library(libogg ALIAS Ogg::ogg)
-    target_link_libraries(RetroEngine libogg)
+    target_link_libraries(${TF_TARGET} libogg)
 endif()
 
 # i don't like this but it's what's on vcpkg so
@@ -28,12 +28,12 @@ if(NOT unofficial-theora_FOUND)
     else()
         message("found libtheora")
         add_library(libtheora ALIAS Theora::theora) # my best guess
-        target_link_libraries(RetroEngine libtheora)
+        target_link_libraries(${TF_TARGET} libtheora)
     endif()
 else()
     message("found libtheora")
     add_library(libtheora ALIAS unofficial::theora::theora)
-    target_link_libraries(RetroEngine libtheora)
+    target_link_libraries(${TF_TARGET} libtheora)
 endif()
 
 find_package(Vorbis CONFIG)
@@ -44,7 +44,7 @@ if(NOT ${Vorbis_FOUND})
 else()
     message("found libvorbis")
     add_library(libvorbis ALIAS Vorbis::vorbisfile)
-    target_link_libraries(RetroEngine libvorbis)
+    target_link_libraries(${TF_TARGET} libvorbis)
 endif()
 
 if(RETRO_USE_HW_RENDER)
@@ -58,20 +58,20 @@ if(RETRO_USE_HW_RENDER)
         add_library(glew ALIAS GLEW::GLEW)
     endif()
 
-    target_link_libraries(RetroEngine
+    target_link_libraries(${TF_TARGET}
         glew
     )
 endif()
 
 if(RETRO_SDL_VERSION STREQUAL "2")
     find_package(SDL2 CONFIG REQUIRED)
-    target_link_libraries(RetroEngine
+    target_link_libraries(${TF_TARGET}
         $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
         $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     )
 elseif(RETRO_SDL_VERSION STREQUAL "1")
     find_package(SDL1 CONFIG REQUIRED)
-    target_link_libraries(RetroEngine
+    target_link_libraries(${TF_TARGET}
         $<TARGET_NAME_IF_EXISTS:SDL1::SDL1main>
         $<IF:$<TARGET_EXISTS:SDL1::SDL1>,SDL1::SDL1,SDL1::SDL1-static>
     )
@@ -79,22 +79,22 @@ else()
     message(FATAL_ERROR "RETRO_SDL_VERSION must be 1 or 2")
 endif()
 
-target_compile_definitions(RetroEngine PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(RetroEngine
+target_compile_definitions(${TF_TARGET} PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(${TF_TARGET}
     winmm
     comctl32
 )
 
 if(RETRO_MOD_LOADER)
-    set_target_properties(RetroEngine PROPERTIES
+    set_target_properties(${TF_TARGET} PROPERTIES
         CXX_STANDARD 17
         CXX_STANDARD_REQUIRED ON
     )
 endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(RetroEngine PRIVATE -Wno-microsoft-cast -Wno-microsoft-exception-spec)
+    target_compile_options(${TF_TARGET} PRIVATE -Wno-microsoft-cast -Wno-microsoft-exception-spec)
 endif()
     
-target_sources(RetroEngine PRIVATE ${RETRO_NAME}/${RETRO_NAME}.rc)
-target_link_options(RetroEngine PRIVATE /subsystem:windows)
+target_sources(${TF_TARGET} PRIVATE ${RETRO_NAME}/${RETRO_NAME}.rc)
+target_link_options(${TF_TARGET} PRIVATE /subsystem:windows)

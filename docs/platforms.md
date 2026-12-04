@@ -79,6 +79,27 @@ platform file `engine/platforms/MinGW.cmake`). Linux needs docker; Windows needs
 the mod, `README.txt`, the license files (`LICENSE.md`, `LICENSE-TimeFlash.txt`, `THIRD-PARTY-NOTICES.txt`) and no game data (users add their own `Data.rsdk`). `tools/native/verify.sh linux|container|wine` runs a package
 under Xvfb with scripted swaps and screenshots (needs `game/Data.rsdk`, test only).
 
+## Embedding the engine
+
+Another app can build the engine into its own CMake project (`add_subdirectory(engine)`, e.g. an Android app with more than one
+engine) with these cache variables; the defaults build TimeFlash's own targets and app unchanged:
+
+| Variable | Default | What |
+|---|---|---|
+| `TF_TARGET` | `RetroEngine` | the engine's CMake target; on Android also the library name (`lib<TF_TARGET>.so`) |
+| `TF_DEP_PREFIX` | `lib` | prefix of the ogg / vorbis / theora static targets built from source (`<prefix>ogg`, ...) |
+| `TF_OGG_DIR`, `TF_VORBIS_DIR`, `TF_THEORA_DIR` | `dependencies/<platform>/lib*` | where those sources are |
+| `TF_JNI_GAME_CLASS` | `dev.awkto.timeflash.GameActivity` | Android: the Java class with the game's `native` methods (`TFAndroid.cpp`, `TFFast.cpp`) |
+| `TF_JNI_MAP_CLASS` | `dev.awkto.timeflash.MapNative` | Android: the Java class with the level map's `native` methods (`TFMap.cpp`) |
+| `TF_EXTRA_SOURCES` | empty | more sources (absolute paths) built into the engine; setting it defines `TF_EMBED_HOOKS=1` |
+
+With `TF_EMBED_HOOKS` one of the extra sources implements the hooks declared in `TimeFlash.hpp`: `TF_EmbedPause()` (a pause
+request; true = the app shows its own pause screen instead of the game's pause menu), `TF_EmbedEnd(why)` (the native front
+would quit the engine; true = the app takes over), `TF_EmbedFrame()` (every running frame) and `TF_EmbedParkedFrame()` (every
+frame while the loop is parked, as for the level map). They are meant to act only with `[TimeFlash] AppMenu=true`
+(`tfAppMenuCfg`); without `TF_EMBED_HOOKS` they do nothing. On Android the engine never resizes its window (the window is
+the surface and follows the device), so a width change (`TF_ResizeScreen`) is drawn at the new size after a rotation.
+
 ## Android app
 `android/` is the app (package `dev.awkto.timeflash`, "Sonic CD TimeFlash", minSdk 26 / target 34, arm64-v8a + x86_64). It is SDL2 2.28.5
 (`SDLActivity`) + this engine with the software renderer, like the web build; the Java shell has a

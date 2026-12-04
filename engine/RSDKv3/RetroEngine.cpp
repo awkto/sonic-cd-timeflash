@@ -465,6 +465,7 @@ void RetroEngine::Run()
 #if !RETRO_USE_ORIGINAL_CODE
         // level map (#26) open: the loop is parked, nothing runs or draws (the map reads the game state meanwhile)
         if (tfMapPaused) {
+            TF_EmbedParkedFrame(); // an embedding app answers while the loop is parked
             TF_MapParked();
 #ifndef __EMSCRIPTEN__
             SDL_Delay(16);
@@ -513,6 +514,9 @@ void RetroEngine::Run()
 #ifdef __EMSCRIPTEN__
         EM_ASM({ Module.tfFrames = (Module.tfFrames | 0) + 1; }); // engine frame counter for the page's fps meter
         TF_TransWebPoll();
+#endif
+#if !RETRO_USE_ORIGINAL_CODE
+        TF_EmbedFrame(); // an embedding app's per-frame work (TF_EMBED_HOOKS)
 #endif
 #if RETRO_PLATFORM == RETRO_ANDROID && !RETRO_USE_ORIGINAL_CODE
         TF_AndroidPoll(); // mode / transition picked on the Android settings page
@@ -1527,6 +1531,8 @@ void RetroEngine::Callback(int callbackID)
             break;
         case CALLBACK_PAUSE_REQUESTED: // PC/Mobile = Pause Requested (Mobile uses in-game menu, PC does as well if devMenu is active)
             if (TF_SkipOwnsStart()) // #48: this Start skips the act end
+                break;
+            if (TF_EmbedPause()) // an embedding app shows its own pause screen
                 break;
             // I know this is kinda lazy and a copout, buuuuuuut the in-game menu is so much better than the janky PC one
             stageMode = STAGEMODE_PAUSED;

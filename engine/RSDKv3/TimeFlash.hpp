@@ -355,6 +355,32 @@ void TF_FrontOnSaveWrite();      // WriteSaveRAMData succeeded: the sidecar fiel
 bool TF_FrontSlotActive();       // a game started from a save slot is running (its mode is locked)
 void TF_FrontBackKey(bool mayQuit); // the Android Back key: the menus' back, quit on the title, settings elsewhere
 bool TF_AtomicReplace(const char *tmp, const char *path); // rename over (atomic save writes)
+extern int tfNativePlayerCfg;    // [TimeFlash] NativePlayer: the character of a new native front game (0 Sonic, 1 Tails)
+
+// ---- embedding: an app that runs the engine inside its own menu (CMake TF_EXTRA_SOURCES, which defines TF_EMBED_HOOKS=1) ----
+// With [TimeFlash] AppMenu=true the app's bridge (one of TF_EXTRA_SOURCES) implements these; without the hooks they do nothing.
+extern bool tfAppMenuCfg;              // [TimeFlash] AppMenu: the embedding app handles pausing and the end of a run
+#if TF_EMBED_HOOKS
+bool TF_EmbedPause();                  // a pause request (Start, the pause callback): true = the app takes it, no pause menu
+bool TF_EmbedEnd(const char *why);     // the native front would quit the engine: true = the app takes over instead
+void TF_EmbedFrame();                  // once per running frame
+void TF_EmbedParkedFrame();            // once per frame while the loop is parked (level map, tf_map_pause)
+#else
+inline bool TF_EmbedPause() { return false; }
+inline bool TF_EmbedEnd(const char *) { return false; }
+inline void TF_EmbedFrame() {}
+inline void TF_EmbedParkedFrame() {}
+#endif
+
+// Android JNI function names: Java_<class>_<name>; the classes are CMake's TF_JNI_GAME_CLASS / TF_JNI_MAP_CLASS (mangled)
+#ifndef TF_JNI_GAME
+#define TF_JNI_GAME dev_awkto_timeflash_GameActivity
+#endif
+#ifndef TF_JNI_MAP
+#define TF_JNI_MAP dev_awkto_timeflash_MapNative
+#endif
+#define TF_JNI_NAME2(cls, name) Java_##cls##_##name
+#define TF_JNI_NAME(cls, name)  TF_JNI_NAME2(cls, name)
 
 #endif
 #endif

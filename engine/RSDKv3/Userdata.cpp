@@ -545,6 +545,11 @@ void InitUserdata()
             tfNativeFrontCfg = false;
         if (!ini.GetString("TimeFlash", "NativeStart", tfNativeStartCfg))
             tfNativeStartCfg[0] = 0;
+        if (!ini.GetInteger("TimeFlash", "NativePlayer", &tfNativePlayerCfg))
+            tfNativePlayerCfg = 0;
+        // an embedding app's own pause / end handling (TF_Embed* hooks, TimeFlash.hpp); also written by the app at every start
+        if (!ini.GetBool("TimeFlash", "AppMenu", &tfAppMenuCfg))
+            tfAppMenuCfg = false;
         if (!ini.GetString("TimeFlash", "TransitionStyle", tfTransStyleCfg))
             StrCopy(tfTransStyleCfg, "tiles"); // #43, #59 (#50 had a random one of tiles / anchored / sweep)
         if (!ini.GetInteger("TimeFlash", "TransitionFrames", &tfTransFramesCfg))

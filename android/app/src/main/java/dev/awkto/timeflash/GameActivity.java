@@ -163,6 +163,13 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private void buildLayout() {
         ViewGroup sdl = mLayout; // SDL's RelativeLayout with the SDLSurface (and its text-input helper)
         Runnable openSettings = this::openSettings;
+        TouchControlsView.setHost(new TouchControlsView.Host() {
+            @Override public int controlMode() { return nativeControlMode(); }
+            @Override public void setTouchPad(int mask) { nativeSetTouchPad(mask); }
+            @Override public int opacity(android.content.Context c) { return Prefs.opacity(c); }
+            @Override public boolean haptics(android.content.Context c) { return Prefs.haptics(c); }
+            @Override public int ffSpeed(android.content.Context c) { return Prefs.ffSpeed(c); }
+        });
         if (portrait) {
             LinearLayout root = new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL);
