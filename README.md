@@ -52,8 +52,8 @@ game data; each one needs your `Data.rsdk`:
   trip back or forward, then run at top speed for 1.5 seconds and it fires; the same button cancels it.
 - **Classic**: the original rules. Hit a Past or Future post and keep running at top speed. The warp then happens in place, without
   the cutscene and the reload.
-- **Future**: Good Future zones only. Every act is played in its Good Future and an act end goes on to the next act's Good Future;
-  there is no time travel and the posts are scenery.
+- **Good Future / Past / Present / Bad Future** (one period only): every act is played in that one period and an act end goes on in the
+  same period. No time travel at all, the posts are scenery. See [docs/settings.md](docs/settings.md#single-period-modes-one-time-period-only).
 - **Original**: the unmodified game. The same time posts, then the Time Warp cutscene and the new period's stage loaded from the
   start, as in Sonic CD itself.
 

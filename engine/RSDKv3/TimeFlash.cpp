@@ -45,7 +45,7 @@ static int FindGlobal(const char *name)
 }
 
 // Play mode names, in TFGameMode order. Rename here (and in the ini comments / web page) if the names change.
-static const char *tfGameModeNames[TF_GM_COUNT] = { "original", "classic", "modern", "free", "rings", "future" };
+static const char *tfGameModeNames[TF_GM_COUNT] = { "original", "classic", "modern", "free", "rings", "future", "past", "present", "badfuture" };
 bool tfNoBoss = false, tfNoFlightAssist = false, tfNoBossCfg = false, tfNoFlightAssistCfg = false, tfNoBossNew = false, tfNoFlightAssistNew = false;
 int tfGameMode             = TF_GM_ORIGINAL;
 char tfGameModeCfg[0x20]   = "";
@@ -72,6 +72,10 @@ int TF_GameModeFromName(const char *name)
     // "debug" was the name of the original mode up to 0.9.9, "vanilla" an older alias
     if (!strcasecmp(name, "debug") || !strcasecmp(name, "vanilla"))
         return TF_GM_ORIGINAL;
+    if (!strcasecmp(name, "goodfuture") || !strcasecmp(name, "good")) // #79: "future" (the beta name) is the Good Future
+        return TF_GM_FUTURE;
+    if (!strcasecmp(name, "bad"))
+        return TF_GM_BADFUTURE;
     if (name[0] >= '0' && name[0] <= '9' && atoi(name) < TF_GM_COUNT)
         return atoi(name);
     return -1;
@@ -94,7 +98,7 @@ static int TF_LegacyMode(const char *v, int *keys)
 static void TF_ApplyGameMode(int mode)
 {
     tfGameMode = mode;
-    tfGameplay = mode != TF_GM_ORIGINAL && mode != TF_GM_FUTURE; // Future: posts are scenery, no travel at all (#74)
+    tfGameplay = mode != TF_GM_ORIGINAL && !TF_SinglePeriod(mode); // single-period modes: posts are scenery, no travel at all (#74, #79)
     tfMode     = tfGameplay ? (tfDebugSwap ? 2 : 1) : 0;
 }
 
@@ -234,6 +238,7 @@ void TF_PushGlobals()
         { "TimeFlash.RingsFuture", tfRingsFuture },
         { "TimeFlash.WarpTrans", tfWarpTrans },
         { "TimeFlash.NoBoss", tfNoBoss }, // #73
+        { "TimeFlash.Period", TF_ModePeriod(tfGameMode) }, // #79: -1, or the one period played (0 Present, 1 Past, 2 Good, 3 Bad Future)
         { "TimeFlash.NoFlightAssist", tfNoFlightAssist },
         { "TimeFlash.Travel", tfGameMode >= TF_GM_MODERN && tfGameMode <= TF_GM_RINGS }, // the modes with the time travel HUD (not Future)
     };
@@ -328,7 +333,7 @@ void TF_HotkeyRequest(int request, bool transition)
     // only while a stage is running normally
     if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
         return;
-    if (tfGameMode == TF_GM_FUTURE) // #74: Good Future only, no travel
+    if (TF_SinglePeriod(tfGameMode)) // #74, #79: one period only, no travel
         return;
     tfTransWanted = transition;
     int tid = FindGlobal("TimeFlash.Transition");
@@ -383,7 +388,7 @@ void TF_SetGameMode(int mode, bool notify)
     printf("TF: game mode %s\n", TF_GameModeName(tfGameMode));
     if (notify) {
         char buf[0x40];
-        static const char *hint[TF_GM_COUNT] = { "WARP CUTSCENE", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL", "GOOD FUTURE ONLY" };
+        static const char *hint[TF_GM_COUNT] = { "WARP CUTSCENE", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL", "GOOD FUTURE ONLY", "PAST ONLY", "PRESENT ONLY", "BAD FUTURE ONLY" };
         snprintf(buf, sizeof(buf), "MODE: %s", TF_GameModeName(tfGameMode));
         for (char *c = buf; *c; ++c)
             if (*c >= 'a' && *c <= 'z')
@@ -421,13 +426,22 @@ void TF_SetRules(bool noBoss, bool noFlightAssist, bool notify)
         TF_Notice(tfNoBoss ? (tfNoFlightAssist ? "RULES: NO BOSS, NO ASSIST" : "RULES: NO BOSS") : tfNoFlightAssist ? "RULES: NO FLIGHT ASSIST" : "RULES: ALL OFF");
 }
 
-int TF_FutureStage(int pos)
+// a regular stage position -> the same act in one period. Acts 1 and 2 have all four (zone * 10 + 0..3, + 4 for act 2); act 3 has the Good
+// (zone * 10 + 8) and the Bad Future (+ 9) only: Good and Bad Future ask for theirs, Past and Present keep the act 3 the game chose (vanilla:
+// the Good one only when both machines of the zone were destroyed, else the Bad one)
+int TF_PeriodStage(int pos, int period)
 {
-    if (pos < 0 || pos >= 70)
+    if (pos < 0 || pos >= 70 || period < 0 || period > 3)
         return pos;
     int n = pos / 10 * 10, r = pos % 10;
-    return n + (r < 4 ? 2 : r < 8 ? 6 : 8); // act 1: R*1C, act 2: R*2C, act 3: R*3C (the Good one comes first)
+    if (r < 4)
+        return n + period;
+    if (r < 8)
+        return n + 4 + period;
+    return period == 2 ? n + 8 : period == 3 ? n + 9 : pos;
 }
+
+int TF_FutureStage(int pos) { return TF_PeriodStage(pos, 2); }
 
 void TF_RulesFromBits(int bits, bool notify) { TF_SetRules((bits & 1) != 0, (bits & 2) != 0, notify); }
 
@@ -435,7 +449,7 @@ void TF_CycleGameMode(int dir)
 {
     // original -> classic -> modern -> free -> rings -> original (#70: Original is a mode like the others now)
     // (Future is picked with the mode cards / settings, not by the cycle key)
-    const int n = TF_GM_FUTURE;
+    const int n = TF_GM_FUTURE; // the single-period modes are picked, not cycled
     int m = (tfGameMode % n + (dir < 0 ? n - 1 : 1)) % n;
     TF_SetGameMode(m, true);
 }
@@ -461,7 +475,7 @@ void TF_ButtonsUpdate(bool past, bool present, bool future)
         held[b] = now[b];
     }
     tfKeyLatch = 0;
-    if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL || tfGameMode == TF_GM_FUTURE)
+    if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL || TF_SinglePeriod(tfGameMode))
         press = 0;
     // written every engine step (not OR-ed): the player script reads and clears it in ObjectMain, a press nobody reads
     // (pause, menus) is dropped. Bits: 1 Past (X), 2 Present (Y), 4 Future (B)

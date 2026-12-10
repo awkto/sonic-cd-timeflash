@@ -295,7 +295,7 @@ static bool tfDevFFInIni = false; // settings.ini has [Dev] FastForwardSpeed (wr
 // [TimeFlash] play mode keys (#20-#22), written back as read
 static void TF_WriteModeSettings(IniParser &ini)
 {
-    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles): rings = X back / B forward for RingCost rings | free = X Past, Y Present, B Future | modern = posts are credits, X / B arm, run | classic = posts, instant warp | original = warp cutscene (was debug) | future = Good Future only");
+    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles): rings = X back / B forward for RingCost rings | free = X Past, Y Present, B Future | modern = posts are credits | classic = posts, instant warp | original = warp cutscene | future / past / present / badfuture = one period only");
     if (tfGameModeCfg[0])
         ini.SetString("TimeFlash", "GameMode", tfGameModeCfg);
     ini.SetComment("TimeFlash", "TFDebugKeysComment", "F1-F4 (web 1-4) jump to Present/Past/Good Future/Bad Future in any mode (test keys)");

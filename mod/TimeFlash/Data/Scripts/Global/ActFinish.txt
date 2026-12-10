@@ -90,7 +90,7 @@ sub ObjectMain
 		Good_Future = Transporter_Destroyed
 	end if
 	// TimeFlash #74: in the Future mode every act is played in its Good Future, which is the credit (no Past machine to destroy)
-	if TimeFlash.GameMode == 5
+	if TimeFlash.Period == 2
 		Good_Future = true
 	end if
 
@@ -910,9 +910,10 @@ end sub
 // TimeFlash #75 / #74, right after vanilla worked out the next stage list position (Stage.ListPos is the Present stage of the next
 // act; this act's number is still Stage.ActNo) and before the save is written (the save keeps the Present position).
 function TimeFlash_RulesNext
-	// Future mode (#74): the Good Future of acts 1 and 2 is the zone's credit (the Past machine is never there to destroy);
-	// bit = zone * 2 + act - 1 of Good_Future_List, as Global/Transporter.txt sets it
-	if TimeFlash.GameMode == 5
+	// Good Future only (#74): the Good Future of acts 1 and 2 is the zone's credit (the Past machine is never there to destroy);
+	// bit = zone * 2 + act - 1 of Good_Future_List, as Global/Transporter.txt sets it. The other single-period modes (#79) earn it
+	// as they fit: in the Past by destroying the machine as usual, in the Present and the Bad Future not at all.
+	if TimeFlash.Period == 2
 		if Stage.ActNo < 3
 			TempValue0   = Stage.ListPos
 			TempValue0  /= 10
@@ -929,6 +930,17 @@ function TimeFlash_RulesNext
 			TempValue0 += 8
 			Stage.ListPos = TempValue0
 			Good_Future_Count = 2
+		end if
+	end if
+	// Bad Future only (#79): act 3 is the Bad Future one (the second of the two)
+	if TimeFlash.Period == 3
+		if Stage.ActNo == 2
+			TempValue0  = Stage.ListPos
+			TempValue0 /= 10
+			TempValue0 *= 10
+			TempValue0 += 9
+			Stage.ListPos = TempValue0
+			Good_Future_Count = 0
 		end if
 	end if
 
@@ -958,8 +970,9 @@ function TimeFlash_RulesLoad
 		end if
 	end if
 
-	// Future mode (#74): the Good Future of that act (zone * 10 + 2 / 6 / 8 for act 1 / 2 / 3); the save keeps the Present position
-	if TimeFlash.GameMode == 5
+	// single-period modes (#74, #79): that act in the period played (zone * 10 + period for act 1, + 4 for act 2; act 3: 8 Good Future,
+	// 9 Bad Future, in the Past and the Present the one the game chose); the save keeps the Present position
+	if TimeFlash.Period >= 0
 		if Stage.ListPos < 70
 			TempValue1  = Stage.ListPos
 			TempValue1 %= 10
@@ -967,15 +980,24 @@ function TimeFlash_RulesLoad
 			TempValue0 /= 10
 			TempValue0 *= 10
 			if TempValue1 < 4
-				TempValue0 += 2
+				TempValue0 += TimeFlash.Period
+				Stage.ListPos = TempValue0
 			else
 				if TempValue1 < 8
-					TempValue0 += 6
+					TempValue0 += 4
+					TempValue0 += TimeFlash.Period
+					Stage.ListPos = TempValue0
 				else
-					TempValue0 += 8
+					if TimeFlash.Period == 2
+						TempValue0 += 8
+						Stage.ListPos = TempValue0
+					end if
+					if TimeFlash.Period == 3
+						TempValue0 += 9
+						Stage.ListPos = TempValue0
+					end if
 				end if
 			end if
-			Stage.ListPos = TempValue0
 		end if
 	end if
 end function

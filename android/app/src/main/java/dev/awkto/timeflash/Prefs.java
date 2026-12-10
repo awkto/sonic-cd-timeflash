@@ -20,21 +20,24 @@ import java.util.Properties;
 public final class Prefs {
     private Prefs() {}
 
-    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 original, 1 classic, 2 modern, 3 free, 4 rings, 5 future)
-    public static final String[] MODES = { "rings", "free", "modern", "classic", "future", "original" };
-    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic", "Future", "Original" };
+    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 original, 1 classic, 2 modern, 3 free, 4 rings, 5 future = Good Future only, 6 past, 7 present, 8 badfuture: one period only, #74 / #79)
+    public static final String[] MODES = { "rings", "free", "modern", "classic", "future", "past", "present", "badfuture", "original" };
+    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic", "Good Future", "Past", "Present", "Bad Future", "Original" };
     /** one line each (#30: only the selected mode's line is shown) */
     public static final String[] MODE_HINTS = {
         "X one period back, B one forward, 10 rings a trip",
         "X Past, Y Present, B Future, as often as you like",
         "Time posts give credits; X / B arm a trip, then run",
         "Original time post rules, instant warp, no cutscene",
-        "Good Future zones only: no time travel, no Past",
+        "Good Future only: every act in its Good Future, no time travel",
+        "Past only: every act in its Past, no time travel",
+        "Present only: every act in its Present, no time travel",
+        "Bad Future only: every act in its Bad Future, no time travel",
         "The original game: time posts, warp cutscene and reload",
     };
     /** #30: the small caption on each mode card of the front screen / settings */
-    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "instant warp", "Good Future", "cutscene" };
-    private static final int[] MODE_ENGINE = { 4, 3, 2, 1, 5, 0 };
+    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "instant warp", "Good Future", "Past", "Present", "Bad Future", "cutscene" };
+    private static final int[] MODE_ENGINE = { 4, 3, 2, 1, 5, 6, 7, 8, 0 };
 
     // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds anchored warpstrip
     public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "anchored", "warpstrip" };
@@ -246,6 +249,7 @@ public final class Prefs {
 
     public static String mode(Context c) {
         String m = get(c, "mode", "rings");
+        if ("goodfuture".equals(m)) return "future"; // #79: "future" (the beta name) is the Good Future
         return "debug".equals(m) || "vanilla".equals(m) ? "original" : m; // the old name (#70)
     }
     public static String transition(Context c) {
