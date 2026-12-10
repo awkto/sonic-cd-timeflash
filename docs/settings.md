@@ -16,7 +16,7 @@ How each feature works is in [how-it-works.md](how-it-works.md).
 
 | Key | Values (shipped default first) | Env | Notes |
 |---|---|---|---|
-| `GameMode` | `rings`, `free`, `modern`, `classic`, `debug` | `RSDK_TF_GAMEMODE` | F5 / Shift+F5 in game (web: 5) cycles classic, modern, free, rings |
+| `GameMode` | `rings`, `free`, `modern`, `classic`, `future`, `original` (`debug`) | `RSDK_TF_GAMEMODE` | F5 / Shift+F5 in game (web: 5) cycles the modes. `future` (#74): Good Future zones only, see below |
 | `DebugKeys` | native / Android `false`, web `true`, dev `true` | `RSDK_TF_DEBUGKEYS` | F1-F4 (web 1-4) jump to Present / Past / Good Future / Bad Future in any mode |
 | `RingCost` | `10` | `RSDK_TF_RINGCOST` | rings per travel in Rings mode |
 | `ModernRunFrames` | `90` | `RSDK_TF_MODERNRUN` | frames of top-speed running after arming a warp in Modern mode (vanilla posts: 204) |
@@ -26,6 +26,31 @@ How each feature works is in [how-it-works.md](how-it-works.md).
 
 In Modern, Free and Rings a key or pad button used as a TimeFlash button does not also press its game button, so on a gamepad only
 A jumps. Settings files from 0.1 (`KeyTravel` / `PadTravel`) are migrated on start.
+
+## Future mode (Good Future zones only)
+
+`GameMode=future` plays every act in its Good Future: a new game starts in R11C, an act end goes on to the next act's Good Future (R11C,
+R12C, R13C, then R31C), act 3 is always the Good one, the time posts are scenery and there are no travel buttons (the debug keys do nothing
+either). Finishing act 1 or 2 earns the zone's Good Future credit (the Past machine is never there to destroy), so the ending can be the good
+one. The save keeps the normal position (the Present stage of the act that is next), so a slot switched to another mode later continues in
+that act's Present, and a slot switched to Future continues in that act's Good Future. A level select (`level N R12A`) opens the Good Future
+of the act asked for.
+
+## Rules (No boss, Sidekick flight assist off)
+
+Two play rules that combine with every play mode. They belong to the save slot: a new game takes the values below, writes them to the slot
+(`[SlotN] NoBoss=1` / `NoFlightAssist=1` in `TimeFlashSaves.ini`, `RSDK_SLOT_DUMP=1` prints them as `noboss=` / `noflightassist=`) and the slot keeps them
+until the app (Rules on the slot menu) or the file changes them. Quick play (no slot) and a new game use `settings.ini`. The engine pushes them as the
+script globals `TimeFlash.NoBoss` and `TimeFlash.NoFlightAssist` on every stage load.
+
+| Key | Values | Env | Notes |
+|---|---|---|---|
+| `NoBoss` | `false`, `true` | `RSDK_TF_NOBOSS` | act 3 and its boss are skipped in every zone: the end of act 2 goes to the next zone's act 1 (in any period, the next zone's Good Future in Future mode) and the slot is saved as after a finished act 3. After Metallic Madness 2 the ending starts (the staff credits, the slot is finished, `Completed=1`), the way it does after the final boss. The level select does not list act 3 (app) |
+| `NoFlightAssist` | `false`, `true` | `RSDK_TF_NOFLIGHTASSIST` | the AI sidekick Tails does not fly or carry the lead. Sonic CD has no AI sidekick, so in CD the rule is stored and pushed but changes nothing: a Tails the player controls keeps his flight |
+
+Live: the web page's switches and the harness (`tfset rules <bits>`, `tfset noboss <0|1>`, `tfset noflightassist <0|1>`) change them for quick play;
+a running save slot keeps its own. The Android app picks them with New game, changes them with Rules on the slot menu and sets the defaults for
+new games in its settings.
 
 ## Classic mode (time posts)
 
@@ -90,6 +115,7 @@ off) > `RSDK_DEBUG_SWAP` > ini `DebugKeys` > ini `DebugSwap`.
 | `[Game] OriginalControls` | `0` Modern (Sonic 2 style spindash), `1` Classic (Sega CD style), `-1` the save decides | | also picks the matching Super Peel Out; live on the web and Android |
 | `[Game] Soundtrack` | `jp` (JP/EU), `us`, `save` | `RSDK_SOUNDTRACK` | live switch keeps the stage music going in the other version |
 | `JumpSound` | `cd`, `classic`, `hybrid` | `RSDK_TF_JUMPSOUND` | Sonic CD's own jump, or TimeFlash's own synthesized "Sonic 3 style" (`classic`) or `hybrid` jump; live on the web and Android |
+| `JumpVolume` | `100`, `50`, `20` (the pick lists; any `1`-`100` is valid) | `RSDK_TF_JUMPVOLUME` | percent of the sound effect volume for the jump, any jump sound; live on the web and Android. An older `70` still loads as 70 |
 | `[Window] ScreenWidth` | `530` (native, web), Android `320` portrait / `424` landscape | | 240 lines high; the web page's Aspect setting writes it |
 
 The rest of `settings.ini` (`[Dev]`, `[Game]`, `[Window]`, `[Audio]`, `[Keyboard 1]`, `[Controller 1]`) is the RSDKv3
@@ -97,7 +123,7 @@ decompilation's own and documented in the file.
 
 ## Web page URL options
 
-The web page remembers every choice in the browser. These URL parameters set them too: `?mode=rings|free|modern|classic|debug`,
+The web page remembers every choice in the browser. These URL parameters set them too: `?mode=rings|free|modern|classic|future|original`, `?noboss=0|1`, `?noflightassist=0|1`, `?jumpvol=<1-100>`,
 `?debugkeys=0|1`, `?camera=classic|mania`, `?jump=cd|classic|hybrid`, `?zoom=0|1|2`, `?ff=<speed>`, `?skipend=0|1`, `?warpsound=0|1`, `?classicmenus=0|1`,
 `?aspect=4:3|16:10|16:9|wide|21:9|fit|<width>`, `?scale=sharp|integer|smooth`, `?fps=1` (frame counter), `?list=1&pos=N`
 (boot straight into a stage by stage list position).

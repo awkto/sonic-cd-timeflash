@@ -42,7 +42,7 @@ public class FrontActivity extends Activity {
     private Ui ui;
 
     /** engine mode colours of the front end (TFFront.cpp ModeColor), by Prefs.MODES order */
-    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255), Color.rgb(242, 160, 123) };
+    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255), Color.rgb(77, 224, 216), Color.rgb(242, 160, 123) };
 
     @Override
     protected void onResume() {
@@ -150,6 +150,11 @@ public class FrontActivity extends Activity {
         head.addView(no, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (s.used) head.addView(modeChip(s.mode));
         c.addView(head);
+        if (s.used && (s.noBoss || s.noFlightAssist)) {
+            TextView rules = ui.text(rulesText(s.noBoss, s.noFlightAssist).toUpperCase(Locale.US), 10, Ui.ACCENT, true);
+            rules.setLetterSpacing(0.08f);
+            c.addView(rules, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(2)));
+        }
         if (!s.used) {
             TextView e = ui.text("Empty", 16, Ui.DIM, true);
             c.addView(e, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(10)));
@@ -179,7 +184,8 @@ public class FrontActivity extends Activity {
             slotMenu(s);
             return true;
         });
-        c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode) + ". Tap to continue, hold for options");
+        c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode)
+                + (s.noBoss || s.noFlightAssist ? ", " + rulesText(s.noBoss, s.noFlightAssist) : "") + ". Tap to continue, hold for options");
         return c;
     }
 
@@ -197,6 +203,10 @@ public class FrontActivity extends Activity {
         if (mode == null) return "Not set";
         int i = Prefs.modeIndexOrNeg(mode);
         return i >= 0 ? Prefs.MODE_TITLES[i] : mode;
+    }
+
+    static String rulesText(boolean noBoss, boolean noFlightAssist) {
+        return noBoss && noFlightAssist ? "No boss, no flight assist" : noBoss ? "No boss" : noFlightAssist ? "Sidekick flight assist off" : "No rules";
     }
 
     private static String score(int sc) { return String.format(Locale.US, "%,d", Math.max(0, sc)); }
@@ -253,47 +263,73 @@ public class FrontActivity extends Activity {
         choose(title, message, t, Prefs.MODE_HINTS, null, MODE_COLORS, pick);
     }
 
-    private void pickLevel(String title, String message, OnChoice pick) {
-        List<Prefs.Stage> st = levels();
+    private void pickLevel(String title, String message, boolean noBoss, OnChoice pick) {
+        List<Prefs.Stage> st = levels(noBoss);
         String[] t = new String[st.size()];
         for (int i = 0; i < t.length; i++) t[i] = st.get(i).title;
         choose(title, message, t, null, null, null, pick);
     }
 
     /** the zones and acts of the level select (Prefs.stages without the title) */
-    static List<Prefs.Stage> levels() {
+    static List<Prefs.Stage> levels() { return levels(false); }
+
+    /** #75: with No boss on, act 3 (each zone's boss act) is not in the list */
+    static List<Prefs.Stage> levels(boolean noBoss) {
         List<Prefs.Stage> out = new ArrayList<>();
-        for (Prefs.Stage s : Prefs.stages()) if (!"Title".equals(s.folder)) out.add(s);
+        for (Prefs.Stage s : Prefs.stages())
+            if (!"Title".equals(s.folder) && !(noBoss && s.folder.endsWith("3C"))) out.add(s);
         return out;
     }
 
     private void newGame(int slot) {
         pickMode("New game · slot " + slot, "Pick how time travel works. The slot keeps this mode.", null, i -> {
             String mode = Prefs.MODES[i];
-            if ("free".equals(mode)) {
-                // Free mode: any level right away
-                pickLevel("Start at", "Free mode can start anywhere.", li -> {
-                    String folder = levels().get(li).folder;
-                    play(li == 0 ? "new " + slot + " free" : "newlevel " + slot + " free " + folder);
-                });
-            } else {
-                play("new " + slot + " " + mode);
-            }
+            // #73: then the rules (the slot keeps them; they start as the last ones picked), then the first level
+            pickRules("Rules · slot " + slot, Prefs.noBoss(this), Prefs.noFlightAssist(this), (noBoss, noFlightAssist) -> {
+                Prefs.set(this, "noBoss", noBoss ? "true" : "false");
+                Prefs.set(this, "noFlightAssist", noFlightAssist ? "true" : "false");
+                if ("free".equals(mode)) {
+                    // Free mode: any level right away
+                    pickLevel("Start at", "Free mode can start anywhere.", noBoss, li -> {
+                        String folder = levels(noBoss).get(li).folder;
+                        play(li == 0 ? "new " + slot + " free" : "newlevel " + slot + " free " + folder);
+                    });
+                } else {
+                    play("new " + slot + " " + mode);
+                }
+            });
         });
+    }
+
+    private interface OnRules { void on(boolean noBoss, boolean noFlightAssist); }
+
+    /** the two rules as switches, then Start / Save */
+    private void pickRules(String title, boolean noBoss, boolean noFlightAssist, OnRules done) {
+        boolean[] v = { noBoss, noFlightAssist };
+        LinearLayout list = ui.column();
+        list.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
+        list.addView(ui.switchRow("No boss", "Act 3 of every zone is skipped: act 2 leads to the next zone, and the ending follows Metallic Madness 2",
+                v[0], on -> v[0] = on));
+        list.addView(ui.switchRow("Sidekick flight assist off", "an AI sidekick Tails does not fly or carry (no effect in Sonic CD, which has no sidekick)", v[1], on -> v[1] = on));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(list);
+        new AlertDialog.Builder(this, R.style.TfDialog).setTitle(title).setView(sv)
+                .setPositiveButton("OK", (d, w) -> done.on(v[0], v[1])).setNegativeButton("Cancel", null).show();
     }
 
     private void slotMenu(SaveSlots.Slot s) {
         boolean levelOk = "free".equals(s.mode) || s.completed;
-        String[] titles = { "Level select", "Change mode", "New game here", "Delete" };
+        String[] titles = { "Level select", "Change mode", "Rules", "New game here", "Delete" };
         String[] hints = { levelOk ? "Play any act with this slot's lives, stones and Good Futures"
                                    : "Unlocked once the game in this slot is finished (Free mode: always)",
-                           "Now " + modeTitle(s.mode), "Start over in this slot", "Remove this save" };
-        boolean[] on = { levelOk, true, true, true };
-        int[] colors = { 0, 0, 0, Ui.DANGER };
+                           "Now " + modeTitle(s.mode), "Now " + (s.noBoss || s.noFlightAssist ? rulesText(s.noBoss, s.noFlightAssist) : "none"),
+                           "Start over in this slot", "Remove this save" };
+        boolean[] on = { levelOk, true, true, true, true };
+        int[] colors = { 0, 0, 0, 0, Ui.DANGER };
         choose("Slot " + s.index, s.title() + " · " + modeTitle(s.mode), titles, hints, on, colors, i -> {
             switch (i + 1) {
                 case 1:
-                    pickLevel("Level select · slot " + s.index, null, li -> play("level " + s.index + " " + levels().get(li).folder));
+                    pickLevel("Level select · slot " + s.index, null, s.noBoss, li -> play("level " + s.index + " " + levels(s.noBoss).get(li).folder));
                     break;
                 case 2:
                     pickMode("Change mode · slot " + s.index, "This save is " + modeTitle(s.mode) + ".", s.mode, mi -> {
@@ -308,10 +344,16 @@ public class FrontActivity extends Activity {
                     });
                     break;
                 case 3:
+                    pickRules("Rules · slot " + s.index, s.noBoss, s.noFlightAssist, (nb, nf) -> {
+                        SaveSlots.read(Prefs.gameDir(this)).setRules(s.index, nb, nf);
+                        show();
+                    });
+                    break;
+                case 4:
                     confirm("Overwrite slot " + s.index + "?", s.title() + ", " + s.stones + " time stone" + (s.stones == 1 ? "" : "s") + " and "
                             + s.goodCount + " Good Future" + (s.goodCount == 1 ? "" : "s") + " will be lost.", "Overwrite", () -> newGame(s.index));
                     break;
-                case 4:
+                case 5:
                     confirm("Delete slot " + s.index + "?", s.title() + ", " + s.stones + " time stone" + (s.stones == 1 ? "" : "s") + " and "
                             + s.goodCount + " Good Future" + (s.goodCount == 1 ? "" : "s") + ". This cannot be undone.", "Delete", () -> {
                                 SaveSlots.read(Prefs.gameDir(this)).delete(s.index);

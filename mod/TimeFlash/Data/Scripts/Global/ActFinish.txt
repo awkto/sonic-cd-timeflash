@@ -58,6 +58,10 @@
 // Soundtrack
 #alias 0	:	OST_JP
 
+// TimeFlash rules (#73): what the next act is under the No boss rule (#75) and the Future play mode (#74)
+#function TimeFlash_RulesNext
+#function TimeFlash_RulesLoad
+
 // How long the Zone Complete jingle for each soundtrack is
 #alias 299	:	JP_ZONECOMPLETE_LENGTH
 #alias 429	:	US_ZONECOMPLETE_LENGTH
@@ -84,6 +88,10 @@ sub ObjectMain
 	// not by finishing in the Good Future (Free mode and the debug keys go there without it). Vanilla: the two flags are equal here.
 	if Stage.ActNo < 3
 		Good_Future = Transporter_Destroyed
+	end if
+	// TimeFlash #74: in the Future mode every act is played in its Good Future, which is the credit (no Past machine to destroy)
+	if TimeFlash.GameMode == 5
+		Good_Future = true
 	end if
 
 	// TimeFlash #32 (SkipActEnd): Start (#48) during the slide-in, the jingle wait, the tally or the final wait (or a skip
@@ -554,6 +562,8 @@ sub ObjectMain
 					break
 					
 				end switch
+
+				CallFunction(TimeFlash_RulesNext)
 				
 				if Options.GameMode == MODE_SAVEGAME
 					ArrayPos1   = Options.SaveSlot
@@ -584,6 +594,8 @@ sub ObjectMain
 					
 					WriteSaveRAM()
 				end if
+
+				CallFunction(TimeFlash_RulesLoad)
 				
 #platform: Use_Origins
 				recScore = Player.Score
@@ -698,6 +710,8 @@ sub ObjectMain
 					break
 					
 				end switch
+
+				CallFunction(TimeFlash_RulesNext)
 				
 				if Options.GameMode == MODE_SAVEGAME
 					ArrayPos1   = Options.SaveSlot
@@ -727,6 +741,8 @@ sub ObjectMain
 					
 					WriteSaveRAM()
 				end if
+
+				CallFunction(TimeFlash_RulesLoad)
 
 #platform: Use_Origins
 				recScore = Player.Score
@@ -889,6 +905,80 @@ sub ObjectMain
 #endplatform
 	end switch
 end sub
+
+
+// TimeFlash #75 / #74, right after vanilla worked out the next stage list position (Stage.ListPos is the Present stage of the next
+// act; this act's number is still Stage.ActNo) and before the save is written (the save keeps the Present position).
+function TimeFlash_RulesNext
+	// Future mode (#74): the Good Future of acts 1 and 2 is the zone's credit (the Past machine is never there to destroy);
+	// bit = zone * 2 + act - 1 of Good_Future_List, as Global/Transporter.txt sets it
+	if TimeFlash.GameMode == 5
+		if Stage.ActNo < 3
+			TempValue0   = Stage.ListPos
+			TempValue0  /= 10
+			TempValue0 <<= 1
+			TempValue0  += Stage.ActNo
+			TempValue0--
+			SetBit(Good_Future_List, TempValue0, 1)
+		end if
+		// act 3 is always the Good Future one (the first of the zone's two act 3 stages), whatever Good_Future_Count says
+		if Stage.ActNo == 2
+			TempValue0  = Stage.ListPos
+			TempValue0 /= 10
+			TempValue0 *= 10
+			TempValue0 += 8
+			Stage.ListPos = TempValue0
+			Good_Future_Count = 2
+		end if
+	end if
+
+	// No boss (#75): act 2 is the last act, the next one is the next zone's act 1 (Present); after Metallic Madness 2 the list is
+	// over (position 70, which the save writes as the finished game) and TimeFlash_RulesLoad starts the ending
+	if TimeFlash.NoBoss == true
+		if Stage.ActNo == 2
+			TempValue0  = Stage.ListPos
+			TempValue0 /= 10
+			TempValue0++
+			TempValue0 *= 10
+			Stage.ListPos = TempValue0
+			Good_Future_Count = 0	// act 3's own end does this
+		end if
+	end if
+end function
+
+// After the save was written, before the next stage loads (and before the special stage keeps the zone to come back to)
+function TimeFlash_RulesLoad
+	// No boss: past Metallic Madness 2 the stage that follows is the last one's setup, which starts the ending (R8/R83CSetup.txt)
+	if TimeFlash.NoBoss == true
+		if Stage.ActNo == 2
+			if Stage.ListPos >= 70
+				Stage.ListPos = 68
+				TimeFlash.EndNow = 1
+			end if
+		end if
+	end if
+
+	// Future mode (#74): the Good Future of that act (zone * 10 + 2 / 6 / 8 for act 1 / 2 / 3); the save keeps the Present position
+	if TimeFlash.GameMode == 5
+		if Stage.ListPos < 70
+			TempValue1  = Stage.ListPos
+			TempValue1 %= 10
+			TempValue0  = Stage.ListPos
+			TempValue0 /= 10
+			TempValue0 *= 10
+			if TempValue1 < 4
+				TempValue0 += 2
+			else
+				if TempValue1 < 8
+					TempValue0 += 6
+				else
+					TempValue0 += 8
+				end if
+			end if
+			Stage.ListPos = TempValue0
+		end if
+	end if
+end function
 
 
 sub ObjectDraw
@@ -1081,4 +1171,4 @@ sub RSDKLoad
 	SpriteFrame(0, 0, 113, 16, 137, 206)
 
 	SetVariableAlias(ALIAS_VAR_PROPVAL, "unused")
-end sub
+end sub

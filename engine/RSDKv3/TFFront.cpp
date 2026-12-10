@@ -66,6 +66,8 @@ static bool tfNativeBooted = false, tfNativeIntro = false, tfNativeClassic = fal
 
 struct TFSlotSide {
     int mode;        // TFGameMode, -1 = not set yet (a save made by the original menus)
+    int noBoss;      // #73 rules of the slot: 1 = act 3 and its boss are skipped (#75)
+    int noFlightAssist;    //                        1 = sidekick flight assist off (#76)
     int done;        // 1 = the ending was reached once in this slot (unlocks the level select of the Android app)
     int playSecs;    // play time
     int period;      // time period at the last save (0 Present, 1 Past, 2 Good Future, 3 Bad Future)
@@ -120,6 +122,8 @@ static void SideDefaults()
 {
     for (int s = 0; s <= TF_SLOTS; ++s) {
         tfSide[s].mode     = -1;
+        tfSide[s].noBoss   = 0;
+        tfSide[s].noFlightAssist = 0;
         tfSide[s].done     = 0;
         tfSide[s].playSecs = 0;
         tfSide[s].period   = 0;
@@ -160,6 +164,10 @@ static void SideRead()
         TFSlotSide &s = tfSide[sec];
         if (!strcmp(key, "Mode"))
             s.mode = TF_GameModeFromName(val);
+        else if (!strcmp(key, "NoBoss"))
+            s.noBoss = atoi(val) != 0;
+        else if (!strcmp(key, "NoFlightAssist"))
+            s.noFlightAssist = atoi(val) != 0;
         else if (!strcmp(key, "PlayTime"))
             s.playSecs = atoi(val);
         else if (!strcmp(key, "LastPeriod"))
@@ -186,7 +194,7 @@ static void SideWrite()
     }
     fprintf(f, "; TimeFlash save slots (#36): the TimeFlash fields of the game's own save slots in SData.bin.\n");
     fprintf(f, "; Mode = the play mode the save is locked to, PlayTime in seconds, LastPeriod 0 Present 1 Past 2 Good 3 Bad Future,\n");
-    fprintf(f, "; Completed=1 once the ending was reached in the slot.\n");
+    fprintf(f, "; Completed=1 once the ending was reached in the slot. NoBoss=1 / NoFlightAssist=1 (#73): the slot's rules (no act 3 boss, sidekick flight assist off).\n");
     fprintf(f, "[Front]\nLastSlot=%d\nVersion=1\n", tfLastSlot);
     for (int s = 1; s <= TF_SLOTS; ++s) {
         if (!SlotUsed(s))
@@ -195,6 +203,10 @@ static void SideWrite()
         fprintf(f, "[Slot%d]\n", s);
         if (d.mode >= 0)
             fprintf(f, "Mode=%s\n", TF_GameModeName(d.mode));
+        if (d.noBoss)
+            fprintf(f, "NoBoss=1\n");
+        if (d.noFlightAssist)
+            fprintf(f, "NoFlightAssist=1\n");
         fprintf(f, "PlayTime=%d\nLastPeriod=%d\nLastSaved=%lld\n", d.playSecs, d.period, d.saved);
         if (d.done)
             fprintf(f, "Completed=1\n");
@@ -264,6 +276,7 @@ struct TFSlotView {
     int goodZones[7];  // 0 none, 1 one act, 2 both acts (the zone's Good Future)
     int goodCount;
     int lives, score, secs, mode;
+    int noBoss, noFlightAssist;
 };
 
 static TFSlotView SlotView(int slot)
@@ -301,6 +314,8 @@ static TFSlotView SlotView(int slot)
     v.score = r[2];
     v.secs  = tfSide[slot].playSecs;
     v.mode  = tfSide[slot].mode;
+    v.noBoss   = tfSide[slot].noBoss;
+    v.noFlightAssist = tfSide[slot].noFlightAssist;
     return v;
 }
 
@@ -336,8 +351,8 @@ static void FormatScore(int sc, char *out, size_t n)
 }
 
 // ---- modes offered (front-end order) ----
-#define TF_MODE_CARDS 5
-static const int tfModeOrder[TF_MODE_CARDS] = { TF_GM_RINGS, TF_GM_FREE, TF_GM_MODERN, TF_GM_CLASSIC, TF_GM_ORIGINAL };
+#define TF_MODE_CARDS 6
+static const int tfModeOrder[TF_MODE_CARDS] = { TF_GM_RINGS, TF_GM_FREE, TF_GM_MODERN, TF_GM_CLASSIC, TF_GM_ORIGINAL, TF_GM_FUTURE };
 static const char *ModeTitle(int m)
 {
     switch (m) {
@@ -346,6 +361,7 @@ static const char *ModeTitle(int m)
         case TF_GM_MODERN: return "Modern";
         case TF_GM_CLASSIC: return "Classic";
         case TF_GM_ORIGINAL: return "Original";
+        case TF_GM_FUTURE: return "Future";
         default: return "Not set";
     }
 }
@@ -356,6 +372,7 @@ static void ModeHint(int m, char *out, size_t n)
         case TF_GM_FREE: snprintf(out, n, "Past, Present or Future whenever you like, no cost"); break;
         case TF_GM_MODERN: snprintf(out, n, "Time posts give credits: arm a trip, then keep running"); break;
         case TF_GM_CLASSIC: snprintf(out, n, "Original time post rules, instant warp, no cutscene"); break;
+        case TF_GM_FUTURE: snprintf(out, n, "Good Future zones only: no time travel, no Past"); break;
         default: snprintf(out, n, "The original game: time posts, warp cutscene and reload"); break;
     }
 }
@@ -367,6 +384,7 @@ static uint32_t ModeColor(int m)
         case TF_GM_MODERN: return C_BLUE;
         case TF_GM_CLASSIC: return TF_RGB(0xc8, 0x9c, 0xff);
         case TF_GM_ORIGINAL: return TF_RGB(0xf2, 0xa0, 0x7b);
+        case TF_GM_FUTURE: return TF_RGB(0x4d, 0xe0, 0xd8);
         default: return C_FAINT;
     }
 }
@@ -472,7 +490,7 @@ static int Layout(int screen, TFItem *it)
             return TF_SLOTS;
         }
         case SC_MODE: {
-            float w = fminf(ContentW(), 340.f), h = 31, gap = 5, y0 = 50;
+            float w = fminf(ContentW(), 340.f), h = 27, gap = 2, y0 = 47;
             for (int i = 0; i < TF_MODE_CARDS; ++i) it[i] = { (W - w) * 0.5f, y0 + i * (h + gap), w, h };
             return TF_MODE_CARDS;
         }
@@ -644,6 +662,8 @@ static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
         r[6] = 50000; // score bonus (next extra life)
         r[7] = 0;     // Metal Sonic projectors / Good Future list
         tfSide[slot].mode     = mode;
+        tfSide[slot].noBoss   = tfNoBossNew;   // #73: a new game starts with the rules the launch asked for (settings.ini / env / the app)
+        tfSide[slot].noFlightAssist = tfNoFlightAssistNew;
         tfSide[slot].done     = 0;
         tfSide[slot].playSecs = 0;
         tfSide[slot].period   = 0;
@@ -660,6 +680,7 @@ static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
 
     TF_TransCancel();
     TF_SetGameMode(tfSide[slot].mode, false);
+    TF_SetRules(tfSide[slot].noBoss != 0, tfSide[slot].noFlightAssist != 0, false);
 
     SetGlobalVariableByName("Options.GameMode", 1); // MODE_SAVEGAME
     SetGlobalVariableByName("Options.SaveSlot", slot - 1);
@@ -705,6 +726,13 @@ static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
                 break;
             }
     }
+    if (tfGameMode == TF_GM_FUTURE && zonePos < 70) { // #74: the save keeps the vanilla Present position, the Future mode plays that act's Good Future
+        zonePos = TF_FutureStage(zonePos);
+        if (list == STAGELIST_SPECIAL)
+            SetGlobalVariableByName("SpecialStage.NextZone", zonePos);
+        else
+            pos = zonePos;
+    }
     int gfc = 0;
     if ((zonePos % 10) >> 2 == 1) // act 2: act 1's Good Future counts towards act 3's
         gfc = (gfl >> ((zonePos / 10) << 1)) & 1;
@@ -748,6 +776,8 @@ static void DeleteSlot(int slot)
     r[1] = 3;
     for (int i = 2; i < 8; ++i) r[i] = 0;
     tfSide[slot].mode     = -1;
+    tfSide[slot].noBoss   = 0;
+    tfSide[slot].noFlightAssist = 0;
     tfSide[slot].done     = 0;
     tfSide[slot].playSecs = 0;
     tfSide[slot].period   = 0;
@@ -1202,9 +1232,9 @@ static void SlotDump()
         char good[8];
         for (int z = 0; z < 7; ++z) good[z] = (char)('0' + v.goodZones[z]);
         good[7] = 0;
-        printf("TF: slot %d zone=%d act=%d special=%d stones=%d bits=%d good=%s goodCount=%d lives=%d score=%d secs=%d mode=%s done=%d\n", s, v.zone,
+        printf("TF: slot %d zone=%d act=%d special=%d stones=%d bits=%d good=%s goodCount=%d lives=%d score=%d secs=%d mode=%s done=%d noboss=%d noflightassist=%d\n", s, v.zone,
                v.act, v.special ? 1 : 0, v.stones, v.stoneBits, good, v.goodCount, v.lives, v.score, v.secs,
-               v.mode >= 0 ? TF_GameModeName(v.mode) : "none", tfSide[s].done || v.zone < 0 ? 1 : 0);
+               v.mode >= 0 ? TF_GameModeName(v.mode) : "none", tfSide[s].done || v.zone < 0 ? 1 : 0, v.noBoss, v.noFlightAssist);
     }
 }
 
@@ -1524,6 +1554,8 @@ static void DrawSlotCard(TFCanvas *c, int slot, const TFItem &it, bool focus, fl
     TFUI_Text(c, TF_FONT_BOLD, 8, it.x + 21, it.y + 14, t, C_INK, a);
     TFUI_ClipReset(c);
     DrawChip(c, it.x + it.w - 6, it.y + 5, ModeTitle(v.mode), v.mode >= 0 ? ModeColor(v.mode) : C_FAINT, a);
+    if (v.noBoss || v.noFlightAssist) // #73: the slot's rules
+        DrawChip(c, it.x + it.w - 6, it.y + 15, v.noBoss && v.noFlightAssist ? "NO BOSS, NO ASSIST" : v.noBoss ? "NO BOSS" : "NO FLIGHT ASSIST", C_ACCENT, a);
     // time stones (7) and how many
     float sx = it.x + 13, sy = it.y + 26;
     static const uint32_t stoneCol[7] = { TF_RGB(0x5d, 0xa8, 0xff), TF_RGB(0x6b, 0xe2, 0x9a), TF_RGB(0xff, 0xe0, 0x4d), TF_RGB(0xff, 0x8c, 0x1a),
@@ -1627,11 +1659,11 @@ static void DrawModes(TFCanvas *c, float a, float off)
         uint32_t col = ModeColor(m);
         TFUI_RoundRect(c, b.x, b.y, b.w, b.h, 8, f ? C_SURFACEHI : C_SURFACE, a);
         TFUI_RoundRect(c, b.x, b.y, b.w, b.h, 8, f ? col : C_LINE, a, f ? 1.0f : 0.6f);
-        TFUI_RoundRect(c, b.x + 8, b.y + 9, 3, b.h - 18, 1.5f, col, a * (f ? 1 : 0.6f));
-        TFUI_Text(c, TF_FONT_BOLD, 9, b.x + 18, b.y + 13, ModeTitle(m), C_INK, a);
+        TFUI_RoundRect(c, b.x + 8, b.y + 8, 3, b.h - 16, 1.5f, col, a * (f ? 1 : 0.6f));
+        TFUI_Text(c, TF_FONT_BOLD, 9, b.x + 18, b.y + 12, ModeTitle(m), C_INK, a);
         char h[0x80];
         ModeHint(m, h, sizeof(h));
-        TFUI_Text(c, TF_FONT_BODY, 6.3f, b.x + 18, b.y + 24, h, C_DIM, a);
+        TFUI_Text(c, TF_FONT_BODY, 6.3f, b.x + 18, b.y + 22, h, C_DIM, a);
         if (tfPurpose == P_CHANGE && tfSide[tfSlotSel].mode == m)
             DrawChip(c, b.x + b.w - 8, b.y + 8, "CURRENT", col, a);
     }

@@ -20,20 +20,21 @@ import java.util.Properties;
 public final class Prefs {
     private Prefs() {}
 
-    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 original, 1 classic, 2 modern, 3 free, 4 rings)
-    public static final String[] MODES = { "rings", "free", "modern", "classic", "original" };
-    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic", "Original" };
+    // ---- play modes, in front-screen order. Engine ids: TFGameMode in engine/RSDKv3/TimeFlash.hpp (0 original, 1 classic, 2 modern, 3 free, 4 rings, 5 future)
+    public static final String[] MODES = { "rings", "free", "modern", "classic", "future", "original" };
+    public static final String[] MODE_TITLES = { "Rings", "Free", "Modern", "Classic", "Future", "Original" };
     /** one line each (#30: only the selected mode's line is shown) */
     public static final String[] MODE_HINTS = {
         "X one period back, B one forward, 10 rings a trip",
         "X Past, Y Present, B Future, as often as you like",
         "Time posts give credits; X / B arm a trip, then run",
         "Original time post rules, instant warp, no cutscene",
+        "Good Future zones only: no time travel, no Past",
         "The original game: time posts, warp cutscene and reload",
     };
     /** #30: the small caption on each mode card of the front screen / settings */
-    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "instant warp", "cutscene" };
-    private static final int[] MODE_ENGINE = { 4, 3, 2, 1, 0 };
+    public static final String[] MODE_CAPTIONS = { "10 rings", "no cost", "post credits", "instant warp", "Good Future", "cutscene" };
+    private static final int[] MODE_ENGINE = { 4, 3, 2, 1, 5, 0 };
 
     // ---- transitions. Engine order (TFTransStyle): instant tiles sweep wind rip radial dither blinds anchored warpstrip
     public static final String[] TRANSITIONS_ENGINE = { "instant", "tiles", "sweep", "wind", "rip", "radial", "dither", "blinds", "anchored", "warpstrip" };
@@ -141,18 +142,19 @@ public final class Prefs {
             if (JUMP_SOUNDS[i].equals(s)) return i;
         return 0;
     }
-    /** #69: jump volume, percent of the sound effect volume (any jump sound): 100 (default), 70, 50 */
-    public static final int[] JUMP_VOLUMES = { 100, 70, 50 };
-    public static final String[] JUMP_VOLUME_TITLES = { "Full", "70%", "50%" };
+    /** #69: jump volume, percent of the sound effect volume (any jump sound): 100 (default), 50, 20 in the pick list; any 1-100 is valid (an older 70 stays 70, shown as the nearest) */
+    public static final int[] JUMP_VOLUMES = { 100, 50, 20 };
+    public static final String[] JUMP_VOLUME_TITLES = { "Full", "50%", "20%" };
     public static int jumpVolume(Context c) {
         int v;
         try { v = Integer.parseInt(get(c, "jumpVolume", "100")); } catch (NumberFormatException e) { v = 100; }
-        for (int p : JUMP_VOLUMES) if (p == v) return v;
-        return 100;
+        return v >= 1 && v <= 100 ? v : 100;
     }
     public static int jumpVolumeIndex(int pct) {
-        for (int i = 0; i < JUMP_VOLUMES.length; i++) if (JUMP_VOLUMES[i] == pct) return i;
-        return 0;
+        int best = 0;
+        for (int i = 0; i < JUMP_VOLUMES.length; i++)
+            if (Math.abs(JUMP_VOLUMES[i] - pct) < Math.abs(JUMP_VOLUMES[best] - pct)) best = i;
+        return best;
     }
     /** #42: classic (Sonic CD camera, default) | mania (Sonic Mania vertical follow) */
     public static String camera(Context c) { return "mania".equals(get(c, "camera", "classic")) ? "mania" : "classic"; }
@@ -237,6 +239,10 @@ public final class Prefs {
         }
         tmp.renameTo(f);
     }
+
+    /** #73 rules, the defaults a new save slot starts with (the slot keeps its own, TimeFlashSaves.ini): no act 3 boss (#75), Sidekick flight assist off (#76) */
+    public static boolean noBoss(Context c) { return "true".equals(get(c, "noBoss", "false")); }
+    public static boolean noFlightAssist(Context c) { return "true".equals(get(c, "noFlightAssist", "false")); }
 
     public static String mode(Context c) {
         String m = get(c, "mode", "rings");

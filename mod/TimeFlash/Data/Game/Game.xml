@@ -36,7 +36,7 @@
     <!-- Play the visual transition on gameplay warps -->
     <variable name="TimeFlash.WarpTrans" value="1" />
     <!-- Play modes (#20-#22), pushed by the engine on every stage load and on a live mode switch (F5 / web):
-         GameMode 0 debug, 1 classic, 2 modern, 3 free, 4 rings; RingCost = rings a Rings mode travel costs; ModernRun = frames of
+         GameMode 0 debug, 1 classic, 2 modern, 3 free, 4 rings, 5 future (Good Future only); RingCost = rings a Rings mode travel costs; ModernRun = frames of
          top-speed running after arming before a Modern warp fires. PostRun/PostMin/PostLate = the time post values of
          RunFrames/MinFrames/LateFrames (the player script switches between these and the Modern ones). -->
     <variable name="TimeFlash.GameMode" value="0" />
@@ -71,5 +71,12 @@
     <variable name="TimeFlash.SkipOpen" value="0" />
     <!-- #72: 1 from the game's ending (R8/FadeScreen) to the end of the staff credits, which then unlock Tails -->
     <variable name="TimeFlash.Ending" value="0" />
+    <!-- #73 rules (engine: settings.ini [TimeFlash] NoBoss / NoFlightAssist, the save slot's TimeFlashSaves.ini keys): 1 = act 3 and its boss are
+         skipped in every zone (#75), 1 = sidekick flight assist off (#76). TimeFlash.Travel: 1 in the modes with time travel buttons (Modern, Free, Rings), 0 otherwise -->
+    <variable name="TimeFlash.NoBoss" value="0" />
+    <variable name="TimeFlash.NoFlightAssist" value="0" />
+    <variable name="TimeFlash.Travel" value="0" />
+    <!-- #75: set by ActFinish after Metallic Madness 2 when NoBoss is on; R8/R83CSetup + R83DSetup start the ending (R8/FadeScreen) when they see it -->
+    <variable name="TimeFlash.EndNow" value="0" />
   </variables>
 </game>
