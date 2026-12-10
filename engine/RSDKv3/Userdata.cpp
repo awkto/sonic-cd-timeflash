@@ -295,7 +295,7 @@ static bool tfDevFFInIni = false; // settings.ini has [Dev] FastForwardSpeed (wr
 // [TimeFlash] play mode keys (#20-#22), written back as read
 static void TF_WriteModeSettings(IniParser &ini)
 {
-    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles): rings = X back / B forward for RingCost rings | free = X Past, Y Present, B Future | modern = posts are credits, X / B arm, run | classic = posts, instant warp | original = posts, cutscene + reload (was debug)");
+    ini.SetComment("TimeFlash", "TFGameModeComment", "Play mode (F5 cycles): rings = X back / B forward for RingCost rings | free = X Past, Y Present, B Future | modern = posts are credits, X / B arm, run | classic = posts, instant warp | original = warp cutscene (was debug) | future = Good Future only");
     if (tfGameModeCfg[0])
         ini.SetString("TimeFlash", "GameMode", tfGameModeCfg);
     ini.SetComment("TimeFlash", "TFDebugKeysComment", "F1-F4 (web 1-4) jump to Present/Past/Good Future/Bad Future in any mode (test keys)");
@@ -329,8 +329,11 @@ static void TF_WriteModeSettings(IniParser &ini)
     ini.SetInteger("TimeFlash", "KeyZoom", tfZoomKey);
     ini.SetComment("TimeFlash", "TFJumpSoundComment", "Jump sound (#60): cd (Sonic CD's own, default) | classic (TimeFlash's Sonic 3 style jump) | hybrid (TimeFlash's hybrid jump)");
     ini.SetString("TimeFlash", "JumpSound", (char *)TF_JumpSoundName(tfJumpSoundCfg));
-    ini.SetComment("TimeFlash", "TFJumpVolumeComment", "Jump volume (#69), percent of the sound effect volume, for whichever jump sound is picked: 100 (default) | 70 | 50");
+    ini.SetComment("TimeFlash", "TFJumpVolumeComment", "Jump volume (#69), percent of the sound effect volume, for whichever jump sound is picked: 100 (default) | 50 | 20, any 1-100 works");
     ini.SetInteger("TimeFlash", "JumpVolume", tfJumpVolumeCfg);
+    ini.SetComment("TimeFlash", "TFRulesComment", "Rules (#73) for quick play and for new games (a save slot keeps its own, TimeFlashSaves.ini): NoBoss = skip act 3 and its boss in every zone, the ending follows Metallic Madness 2 | NoFlightAssist = Tails cannot fly");
+    ini.SetBool("TimeFlash", "NoBoss", tfNoBossCfg);
+    ini.SetBool("TimeFlash", "NoFlightAssist", tfNoFlightAssistCfg);
 }
 #endif
 
@@ -627,6 +630,10 @@ void InitUserdata()
             if (!ini.GetInteger("TimeFlash", "JumpVolume", &tfJumpVolumeCfg) || tfJumpVolumeCfg < 1 || tfJumpVolumeCfg > 100)
                 tfJumpVolumeCfg = 100;
         }
+        if (!ini.GetBool("TimeFlash", "NoBoss", &tfNoBossCfg))
+            tfNoBossCfg = false; // #73
+        if (!ini.GetBool("TimeFlash", "NoFlightAssist", &tfNoFlightAssistCfg))
+            tfNoFlightAssistCfg = false;
         if (!ini.GetBool("Dev", "EngineDebugMode", &engineDebugMode))
             engineDebugMode = false;
         if (!ini.GetBool("Dev", "TxtScripts", &forceUseScripts))

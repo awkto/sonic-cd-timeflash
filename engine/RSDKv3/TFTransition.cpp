@@ -322,7 +322,7 @@ void TF_TransSetPool(unsigned mask)
 }
 
 // web: the page sets Module.tfReq (1 = next transition, -1 = previous, 100 + mode = play mode, 200-202 transition speed, 210/211 soundtrack
-// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 240-242 zoom #52, 250-252 jump sound #60, 260-262 jump volume 100 / 70 / 50 % #69, 10000 + list * 1000 + pos = restart at that stage,
+// JP/US, 220/221 spindash S2/CD, 230/231 camera classic/mania, 240-242 zoom #52, 250-252 jump sound #60, 260-262 jump volume 100 / 50 / 20 % #69, 301-400 jump volume 300 + any percent #77, 500-503 rules 500 + bits #73, 10000 + list * 1000 + pos = restart at that stage,
 // 20000 + style bits = transition choice / pool #44, 30000 + width = screen width #34);
 // polled once per frame
 void TF_TransWebPoll()
@@ -331,6 +331,10 @@ void TF_TransWebPoll()
     int r = EM_ASM_INT({ var v = Module.tfReq | 0; Module.tfReq = 0; return v; });
     if (r >= 30000 && r <= 30000 + TF_SCREEN_XSIZE_MAX)
         TF_ResizeScreen(r - 30000); // #34 aspect ratio: 30000 + screen width (320-640)
+    else if (r >= 500 && r <= 503)
+        TF_RulesFromBits(r - 500, true); // #73 rules: 500 + (1 no boss, 2 no flight assist)
+    else if (r >= 301 && r <= 400)
+        TF_SetJumpVolume(r - 300); // #77 jump volume, any percent 1-100
     else if (r >= 260 && r < 260 + TF_JUMPVOL_COUNT)
         TF_SetJumpVolume(tfJumpVolumes[r - 260]); // #69 jump volume
     else if (r >= 250 && r < 250 + TF_JUMP_COUNT)

@@ -28,6 +28,7 @@ static std::atomic<int> tfReqCamera(-1);
 static std::atomic<int> tfReqZoom(-1); // #52
 static std::atomic<int> tfReqJump(-1); // #60
 static std::atomic<int> tfReqJumpVol(-1); // #69
+static std::atomic<int> tfReqMusicVol(-1), tfReqSfxVol(-1); // the host app's global Music / SFX sliders, 0-100
 static std::atomic<int> tfReqQuit(0);  // the settings page's Quit game / Restart game now: end the run from the engine thread
 static std::atomic<int> tfReqBack(0);  // a Back key press: 1 from a gamepad, 2 the system Back (TF_FrontBackKey decides what it does)
 static int tfTouchStep = 0; // what this engine step sees
@@ -134,6 +135,12 @@ void TF_AndroidPoll()
     int jv = tfReqJumpVol.exchange(-1);
     if (jv >= 1 && jv <= 100 && jv != tfJumpVolume)
         TF_SetJumpVolume(jv); // #69
+    int mv = tfReqMusicVol.exchange(-1);
+    if (mv >= 0 && mv <= 100)
+        bgmVolume = mv * MAX_VOLUME / 100; // live; the jump volume still scales on top of the SFX volume
+    int sv = tfReqSfxVol.exchange(-1);
+    if (sv >= 0 && sv <= 100)
+        sfxVolume = sv * MAX_VOLUME / 100;
     if (tfReqQuit.exchange(0) > 0 && Engine.gameMode != ENGINE_EXITGAME) {
         TF_FrontLeave(); // the slot's play time into the sidecar first
         printf("TF: quit requested by the app\n");
@@ -187,8 +194,11 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetCameraStyl
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetZoom(JNIEnv *, jclass, jint level) { tfReqZoom.store(level); }
 // #60: jump sound 0 Sonic CD, 1 Sonic 3 style (classic), 2 hybrid
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpSound(JNIEnv *, jclass, jint js) { tfReqJump.store(js); }
-// #69: jump volume, percent (100, 70, 50)
+// #69: jump volume, percent (any 1-100; the pick list is 100, 50, 20)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpVolume(JNIEnv *, jclass, jint pct) { tfReqJumpVol.store(pct); }
+// Music / SFX volume, percent 0-100, live (the settings.ini BGMVolume / SFXVolume only set the start value)
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetMusicVolume(JNIEnv *, jclass, jint pct) { tfReqMusicVol.store(pct); }
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSfxVolume(JNIEnv *, jclass, jint pct) { tfReqSfxVol.store(pct); }
 // the Back key: back in the title menus, quit on the title itself (not from a gamepad), the settings page in a stage (next frame)
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeQuit(JNIEnv *, jclass) { tfReqQuit.store(1); }
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeBackKey(JNIEnv *, jclass, jboolean mayQuit) { tfReqBack.store(mayQuit ? 2 : 1); }

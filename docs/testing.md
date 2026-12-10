@@ -50,7 +50,7 @@ The sections of [how-it-works.md](how-it-works.md) list the switches that belong
 | Variable / input line | Effect |
 |---|---|
 | `<frame> tfpast\|tfpresent\|tffuture down\|up` | press the TimeFlash X / Y / B buttons through their configured keys |
-| `<frame> tfset <name> <n>` | change a live setting as the Android / web pages do (`soundtrack`, `spindash`, `tspeed`, `camera`, `jumpsound`, `zoom`, `zoomcycle`, `ffspeed`, `skipactend`, `tpool`, `tcycle`) |
+| `<frame> tfset <name> <n>` | change a live setting as the Android / web pages do (`soundtrack`, `spindash`, `tspeed`, `camera`, `jumpsound`, `jumpvolume`, `rules`, `noboss`, `noflightassist`, `gamemode`, `zoom`, `zoomcycle`, `ffspeed`, `skipactend`, `tpool`, `tcycle`) |
 | `<frame> teleport <x> <y> [speed]` | move the player (also snaps the camera) |
 | `<frame> global <name> <value>`, `<frame> gprint <global>` | set / print a script global |
 | `<frame> pvalue <n> <value>` | set `Player.ValueN` |
@@ -92,6 +92,10 @@ Run each from the repo root after `tools/setup.sh`; each exits non-zero on a fai
 | `tests/check_spawn_safety.sh` | landing spot search, blocked player states, act 3 / boss refusals, rollback |
 | `tests/check_gameplay_warp.sh` | Classic mode: time posts warp in place with the transition, carry-over, refusals, DashOnly |
 | `tests/check_modes.sh` | the play modes, their buttons, costs and refusals, live settings, the transition pool and cycle |
+| `tests/check_rules.sh` | the play rules (#73): `NoBoss` / `NoFlightAssist` in settings.ini, env and per slot (`RSDK_SLOT_DUMP`, `SaveSlots.java`), the script globals, live changes, a running slot keeps its own; `BASE=<dir with a build of main>` also compares act-end traces with main byte for byte |
+| `tests/check_future.sh` | the Future mode (#74): a new game in R11C, act ends R11C -> R12C -> R13C -> R31C, Good Future credits, level select, no travel, switching a slot's mode in both directions |
+| `tests/check_noboss.sh` | the No boss rule (#75): act 2 end -> next zone act 1 in every zone and period, saved like a finished act 3, Metallic Madness 2 -> the ending and a finished slot |
+| `tests/check_noflightassist.sh` | the Tails flight off rule (#76): Tails' second jump press does nothing in the air and under water, Sonic unchanged |
 | `tests/check_jumpsound.sh` | `JumpSound=cd\|classic\|hybrid` loads the right file into the jump's slot, live switches between all three, jumping right after a switch and switching during a jump |
 | `tests/check_music_sync.sh` | music continuity across swaps (needs numpy, matplotlib, ffmpeg; uses `tests/music_verify.py`) |
 | `tests/check_audio_stall.sh` | the audio lock: static check, the busy-channel ring pickup, the watchdog, random soaks (`tests/audio_soak.py`) |

@@ -52,8 +52,13 @@ game data; each one needs your `Data.rsdk`:
   trip back or forward, then run at top speed for 1.5 seconds and it fires; the same button cancels it.
 - **Classic**: the original rules. Hit a Past or Future post and keep running at top speed. The warp then happens in place, without
   the cutscene and the reload.
+- **Future**: Good Future zones only. Every act is played in its Good Future and an act end goes on to the next act's Good Future;
+  there is no time travel and the posts are scenery.
 - **Original**: the unmodified game. The same time posts, then the Time Warp cutscene and the new period's stage loaded from the
   start, as in Sonic CD itself.
+
+**Rules** (per save slot, any mode): *No boss* skips act 3 of every zone (act 2 leads on to the next zone, the ending follows Metallic
+Madness 2) and *Sidekick flight assist off* keeps Tails on the ground. See [docs/settings.md](docs/settings.md#rules-no-boss-sidekick-flight-assist-off).
 
 Act 3 of each zone exists only as a Good and a Bad Future: there, Free mode switches between the two and the other modes do not travel.
 

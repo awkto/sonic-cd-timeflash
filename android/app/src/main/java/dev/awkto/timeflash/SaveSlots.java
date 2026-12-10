@@ -27,8 +27,8 @@ import java.nio.charset.StandardCharsets;
 public final class SaveSlots {
     public static final int SLOTS = 8;
     static final int SAVEDATA_SIZE = 0x2000;
-    /** engine ids (TFGameMode): 0 debug, 1 classic, 2 modern, 3 free, 4 rings */
-    static final String[] ENGINE_MODES = { "original", "classic", "modern", "free", "rings" };
+    /** engine ids (TFGameMode): 0 original, 1 classic, 2 modern, 3 free, 4 rings, 5 future (Good Future only, #74) */
+    static final String[] ENGINE_MODES = { "original", "classic", "modern", "free", "rings", "future" };
     public static final String[] ZONES = { "Palmtree Panic", "Collision Chaos", "Tidal Tempest", "Quartz Quadrant", "Wacky Workbench",
                                            "Stardust Speedway", "Metallic Madness" };
 
@@ -43,6 +43,7 @@ public final class SaveSlots {
         public int lives, score, secs;
         public String mode = null; // rings / free / modern / classic / debug, null = not set (a save from the original menus)
         public boolean completed;   // the ending was reached once
+        public boolean noBoss, noFlightAssist; // #73 rules of the slot: no act 3 / boss (#75), sidekick flight assist off (#76)
 
         public String title() {
             if (!used) return "Empty";
@@ -54,6 +55,7 @@ public final class SaveSlots {
     private static final class Side {
         String mode;
         int done, playSecs, period;
+        int noBoss, noFlightAssist;
         long saved;
     }
 
@@ -117,6 +119,8 @@ public final class SaveSlots {
                 Side s = side[sec];
                 switch (k) {
                     case "Mode": s.mode = modeName(v); break;
+                    case "NoBoss": s.noBoss = atoi(v) != 0 ? 1 : 0; break;
+                    case "NoFlightAssist": s.noFlightAssist = atoi(v) != 0 ? 1 : 0; break;
                     case "PlayTime": s.playSecs = atoi(v); break;
                     case "LastPeriod": s.period = atoi(v); break;
                     case "LastSaved": s.saved = atol(v); break;
@@ -181,6 +185,8 @@ public final class SaveSlots {
         v.secs = side[n].playSecs;
         v.mode = side[n].mode;
         v.completed = side[n].done != 0 || v.zone < 0;
+        v.noBoss = side[n].noBoss != 0;
+        v.noFlightAssist = side[n].noFlightAssist != 0;
         return v;
     }
 
@@ -202,6 +208,14 @@ public final class SaveSlots {
         return writeSide();
     }
 
+    /** Load game > Rules (#73): No boss, Sidekick flight assist off for the slot; the engine reads them from the sidecar when the slot starts */
+    public boolean setRules(int n, boolean noBoss, boolean noFlightAssist) {
+        if (!used(n)) return false;
+        side[n].noBoss = noBoss ? 1 : 0;
+        side[n].noFlightAssist = noFlightAssist ? 1 : 0;
+        return writeSide();
+    }
+
     private boolean writeRam() {
         ByteBuffer bb = ByteBuffer.allocate(SAVEDATA_SIZE * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (int v : ram) bb.putInt(v);
@@ -213,13 +227,15 @@ public final class SaveSlots {
         StringBuilder f = new StringBuilder();
         f.append("; TimeFlash save slots (#36): the TimeFlash fields of the game's own save slots in SData.bin.\n");
         f.append("; Mode = the play mode the save is locked to, PlayTime in seconds, LastPeriod 0 Present 1 Past 2 Good 3 Bad Future,\n");
-        f.append("; Completed=1 once the ending was reached in the slot.\n");
+        f.append("; Completed=1 once the ending was reached in the slot. NoBoss=1 / NoFlightAssist=1 (#73): the slot's rules (no act 3 boss, sidekick flight assist off).\n");
         f.append("[Front]\nLastSlot=").append(lastSlot).append("\nVersion=1\n");
         for (int s = 1; s <= SLOTS; s++) {
             if (!used(s)) continue;
             Side d = side[s];
             f.append("[Slot").append(s).append("]\n");
             if (d.mode != null) f.append("Mode=").append(d.mode).append('\n');
+            if (d.noBoss != 0) f.append("NoBoss=1\n");
+            if (d.noFlightAssist != 0) f.append("NoFlightAssist=1\n");
             f.append("PlayTime=").append(d.playSecs).append("\nLastPeriod=").append(d.period).append("\nLastSaved=").append(d.saved).append('\n');
             if (d.done != 0) f.append("Completed=1\n");
         }
@@ -251,18 +267,19 @@ public final class SaveSlots {
             o.append("slot ").append(s).append(" zone=").append(v.zone).append(" act=").append(v.act).append(" special=").append(v.special ? 1 : 0)
              .append(" stones=").append(v.stones).append(" bits=").append(v.stoneBits).append(" good=").append(good).append(" goodCount=")
              .append(v.goodCount).append(" lives=").append(v.lives).append(" score=").append(v.score).append(" secs=").append(v.secs)
-             .append(" mode=").append(v.mode != null ? v.mode : "none").append(" done=").append(v.completed ? 1 : 0).append('\n');
+             .append(" mode=").append(v.mode != null ? v.mode : "none").append(" done=").append(v.completed ? 1 : 0).append(" noboss=").append(v.noBoss ? 1 : 0).append(" noflightassist=").append(v.noFlightAssist ? 1 : 0).append('\n');
         }
         return o.toString();
     }
 
     /**
      * Test entry (tests/check_native.sh): {@code java SaveSlots.java <dir>} prints dump(); {@code ... <dir> delete N} and
-     * {@code ... <dir> mode N <mode>} do what the slot screen's Delete / Change mode do.
+     * {@code ... <dir> mode N <mode>} and {@code ... <dir> rules N <noBoss 0|1> <noFlightAssist 0|1>} do what the slot screen's Delete / Change mode / Rules do.
      */
     public static void main(String[] a) throws Exception {
         SaveSlots s = read(new File(a[0]));
         if (a.length >= 3 && a[1].equals("delete")) System.out.println(s.delete(Integer.parseInt(a[2])) ? "deleted" : "FAILED");
+        else if (a.length >= 5 && a[1].equals("rules")) System.out.println(s.setRules(Integer.parseInt(a[2]), a[3].equals("1"), a[4].equals("1")) ? "rules set" : "FAILED");
         else if (a.length >= 4 && a[1].equals("mode")) System.out.println(s.setMode(Integer.parseInt(a[2]), a[3]) ? "mode set" : "FAILED");
         else {
             Writer w = new OutputStreamWriter(System.out, StandardCharsets.UTF_8);

@@ -389,10 +389,10 @@ void TF_JumpSoundApply()
            stopped ? ", stopped the jump that was playing" : "");
 }
 
-// [TimeFlash] JumpVolume=100|70|50 (#69, env RSDK_TF_JUMPVOLUME): the jump's slot is mixed at that share of the SFX volume,
+// [TimeFlash] JumpVolume=1-100 (#69, #77: the pick lists offer 100 / 50 / 20, env RSDK_TF_JUMPVOLUME): the jump's slot is mixed at that share of the SFX volume,
 // whichever sound the slot holds (Sonic CD's, Sonic 3 style or hybrid). Applied per channel at mix time, so it is live.
 int tfJumpVolume = 100, tfJumpVolumeCfg = 100;
-const int tfJumpVolumes[TF_JUMPVOL_COUNT] = { 100, 70, 50 };
+const int tfJumpVolumes[TF_JUMPVOL_COUNT] = { 100, 50, 20 };
 
 int TF_JumpVolumeIndex(int pct)
 {

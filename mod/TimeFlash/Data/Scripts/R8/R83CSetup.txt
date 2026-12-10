@@ -19,6 +19,13 @@
 
 
 sub ObjectMain
+	// TimeFlash #75: the No boss rule skipped this zone's boss, so the game goes straight to its ending (R8/FadeScreen.txt, as
+	// when the boss is beaten and Amy walks in)
+	if TimeFlash.EndNow == 1
+		TimeFlash.EndNow = 0
+		CreateTempObject(TypeName[Fade Screen], 0, Object.XPos, Object.YPos)
+	end if
+
 	Object.Rotation++
 	Object.Rotation %= 144
 

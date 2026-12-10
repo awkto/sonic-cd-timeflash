@@ -1325,6 +1325,8 @@ function Player_Action_DblJumpTails
 	if Player.AbilityTimer > 0
 		Player.AbilityTimer--
 	else
+		// TimeFlash #76: TimeFlash.NoFlightAssist (sidekick flight assist off) does not touch this: the Tails the player controls keeps his
+		// flight. Sonic CD has no AI sidekick, so the rule has nothing to switch off here yet.
 		if Player.JumpPress == true
 			Player.Timer = 0
 			Player.State = Player_State_Fly

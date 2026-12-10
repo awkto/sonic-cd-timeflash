@@ -47,10 +47,10 @@ Contents:
 - [Level map](#level-map)
 
 ## Play modes
-`[TimeFlash] GameMode=rings|free|modern|classic|original` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
+`[TimeFlash] GameMode=rings|free|modern|classic|future|original` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
 `original` was called `debug` up to 0.9.9 (#70); `debug` and `vanilla` are still read as `original`, in settings.ini, the save slot sidecar
 (`TimeFlashSaves.ini` `Mode=`), the Android prefs, `?mode=` and the web page's localStorage.
-**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles original -> classic -> modern -> free -> rings, with a short
+**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles original -> classic -> modern -> free -> rings (Future is picked on the mode cards, not cycled), with a short
 on-screen notice (drawn with a built-in 5x7 pixel font, no game assets), the window title and, on the web page, a toast. Shift+F5 goes back. While
 TimeFlash is on, the dev menu's "reload all assets" moves to **Ctrl+F5**. The names live in one table (`tfGameModeNames` in `TimeFlash.cpp`; the
 ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
@@ -61,8 +61,22 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 | `free` | scenery | **X** Past, **Y** Present, **B** Future (Good first; in a Future B switches Good <-> Bad) | none |
 | `modern` | each post touched = **one credit** (either direction), no charge starts; the posts say **TIME** | **X** / **B** arm a warp back / forward, it fires after `ModernRunFrames=90` of top-speed running; same button again cancels, the other re-targets | one credit, spent on arrival |
 | `classic` | vanilla: hit a post, run at top speed for `RunFrames` (the old `Mode=gameplay`) | ignored (X / B jump as in vanilla) | none |
+| `future` (#74) | scenery; no travel at all (no buttons, the debug keys do nothing) | ignored | none |
 | `original` | vanilla: hit a post, run at top speed, then the vanilla Time Warp cutscene and reload (the unmodified game) | ignored | none |
 
+- **Future** (#74, `TF_GM_FUTURE` = 5): Good Future zones only. `TimeFlash.GameMode` 5 makes the post scripts scenery (they only act below 3), the
+  engine clears the TimeFlash button presses and refuses the debug keys, `TimeFlash.Travel` (1 only in Modern / Free / Rings) keeps the travel HUD
+  away. The slot stays on the vanilla "next Present stage" positions: `Global/ActFinish.txt` (`TimeFlash_RulesNext` before the save is written,
+  `TimeFlash_RulesLoad` after) moves the stage that loads to the next act's Good Future (`zone * 10 + 2 / 6 / 8`), act 2 always leads to the Good
+  act 3, and acts 1 / 2 set the zone's Good Future list bit (the credit the Past machine gives in the other modes). A continue and the level
+  select map a Present position to its Good Future the same way (`TF_FutureStage`, `StartGame` in `TFFront.cpp`), so changing a slot's mode in
+  either direction continues in a valid stage. `tests/check_future.sh`.
+- **Rules** (#73, #75, #76): `NoBoss` / `NoFlightAssist` ([settings.md](settings.md#rules-no-boss-tails-flight-off)) are per slot: `TimeFlashSaves.ini`
+  `[SlotN] NoBoss=1` / `NoFlightAssist=1` (kept by the engine and `SaveSlots.java`), pushed as `TimeFlash.NoBoss` / `NoFlightAssist` on every stage load.
+  No boss: `TimeFlash_RulesNext` turns the act 2 end into the next zone's act 1 Present (`(zone + 1) * 10`) before the save is written, so the
+  slot is saved as after a finished act 3; past Metallic Madness 2 the position is 70 (the finished game) and `TimeFlash_RulesLoad` loads R83C
+  with `TimeFlash.EndNow`, which `R8/R83CSetup.txt` answers by creating the ending's `FadeScreen` (as Amy does after the boss). Sidekick flight assist off:
+  Sonic CD has no AI sidekick, so the rule only reaches the script global; a Tails the player controls keeps his flight (`Player_Action_DblJumpTails` is untouched). `tests/check_rules.sh`, `check_noboss.sh`, `check_noflightassist.sh`.
 - **Buttons** (engine-side, keyboard, gamepad and the Android pad at the same time, `Input.cpp`): one press travels, there is no selector.
   **X** = Past (`KeyPast=4` A / `PadPast=2` X), **Y** = Present (`KeyPresent=22` S / `PadPresent=3` Y), **B** = Future (`KeyFuture=7` D /
   `PadFuture=1` B). Key* are SDL scancodes, Pad* SDL controller buttons (-1 = none). The gamepad uses the same face buttons as the Android screen,
@@ -266,7 +280,7 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
 | `[TimeFlash] TransitionSpeed` | `slow` (x2 = 1.33 s), `normal` (TransitionFrames, 40 = 0.67 s), `slower` (x3 = 2 s) | ini, Android settings, web "Transition speed"; env `RSDK_TRANS_SPEED` | yes (next travel) |
 | `[TimeFlash] CameraStyle` | `classic` (Sonic CD), `mania` (Sonic Mania vertical follow) | ini, Android settings "Camera", web "Camera" (`?camera=`); env `RSDK_TF_CAMERA` | yes, next frame (see "Camera style") |
 | `[TimeFlash] JumpSound` | `cd` (Sonic CD's own), `classic` ("Sonic 3 style"), `hybrid` | ini, Android settings "Jump sound", web "Jump sound" (`?jump=`); env `RSDK_TF_JUMPSOUND` | yes, at once (see below) |
-| `[TimeFlash] JumpVolume` | `100` (default), `70`, `50`: percent of the sound effect volume for the jump | ini, Android settings "Jump volume", web "Jump volume" (`?jumpvol=`); env `RSDK_TF_JUMPVOLUME` | yes, at once |
+| `[TimeFlash] JumpVolume` | `100` (default), `50`, `20` in the pick lists; any `1`-`100` is valid (an older `70` still loads): percent of the sound effect volume for the jump | ini, Android settings "Jump volume", web "Jump volume" (`?jumpvol=`); env `RSDK_TF_JUMPVOLUME` | yes, at once |
 
 - **Spindash default: Modern (Sonic 2 style).** It is what 0.1, the web build and the native packages already shipped (no surprise change for
   anyone who played them), it is the 2011 remaster's own default for a new save (`SaveRAM[35] = 0` in the options menu scripts), and it suits the
@@ -298,8 +312,9 @@ the web page remembers it in localStorage). Gameplay-mode time-post warps use th
   slot's buffer and frees the old one, so no channel ever points into freed memory.
 - **Jump volume** (#69): Sonic CD's jump peaks at about -3 dBFS at full volume, loud next to the music. `JumpVolume` mixes every channel
   playing the jump's slot at that share of the SFX volume (`Audio.cpp` `TF_SfxMixVolume`, at mix time), so it works for whichever jump
-  sound is loaded and changes at once (Android `nativeSetJumpVolume`, web `Module.tfReq` 260-262, harness `tfset jumpvolume <percent>`).
-  `tests/check_jumpsound.sh` measures the mixed output with the music off: peak 0.70 / 0.50 of full for Sonic CD's jump, 0.50 for hybrid.
+  sound is loaded and changes at once (Android `nativeSetJumpVolume`, web `Module.tfReq` 260-262 (100 / 50 / 20) or 300 + percent, harness `tfset jumpvolume <percent>`).
+  `tests/check_jumpsound.sh` measures the mixed output with the music off: peak 0.70 / 0.50 / 0.20 of full for Sonic CD's jump, 0.50 for hybrid.
+- **Music / SFX volume (live)**: `[Audio] BGMVolume` / `SFXVolume` (0.0-1.0) are the start values; the Android app can change them while playing with `GameActivity.nativeSetMusicVolume(0-100)` / `nativeSetSfxVolume(0-100)` (applied on the engine thread). The jump volume is a share of the SFX volume, so it follows the SFX slider.
 - **Transition style default: `tiles`**: engine default, all ini files, the web page and the Android app. Older remembered defaults
   (`sweep`, then the 0.6.1-0.9 random pool `tiles,anchored,sweep`) move to it once; a style picked by hand is kept.
 - **Transition speed default: slow** (1.33 s, the transitions read better at half speed): engine default, all three ini files,

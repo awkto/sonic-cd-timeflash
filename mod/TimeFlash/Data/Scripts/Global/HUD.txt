@@ -239,7 +239,7 @@ function HUD_DrawStandard
 	if TimeFlash.Armed == 1
 		TempValue3 = 1
 	end if
-	if TimeFlash.GameMode >= 2
+	if TimeFlash.Travel == 1	// Modern, Free, Rings (not Future, #74)
 		if Warp.Destination == WARPDEST_NONE
 			TempValue0 = 0
 			TempValue2 = false
@@ -422,7 +422,7 @@ function HUD_DrawMobile
 	if TimeFlash.Armed == 1
 		TempValue3 = 1
 	end if
-	if TimeFlash.GameMode >= 2
+	if TimeFlash.Travel == 1	// Modern, Free, Rings (not Future, #74)
 		TempValue4 = TempValue1
 		TempValue4 -= 79
 		if Warp.Destination == WARPDEST_NONE

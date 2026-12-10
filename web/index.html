@@ -101,7 +101,7 @@
   .linkbtn:hover { color:var(--ink); }
 
   .label { font:700 11px/1 var(--font); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; }
-  .modes { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; }
+  .modes { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; }
   .modes button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:12px 6px; border-radius:12px; background:var(--surface);
                   border:1px solid var(--line); color:var(--ink); font-weight:700; font-size:15px; transition:border-color .15s, background .15s; }
   .modes button small { font-weight:500; font-size:12px; color:var(--dim); }
@@ -421,10 +421,15 @@
             <option value="free" data-hint="A Past, S Present, D Future, as often as you like">Free</option>
             <option value="modern" data-hint="Time posts give credits; A / D arm a trip, then run">Modern</option>
             <option value="classic" data-hint="Original time post rules, instant warp, no cutscene">Classic</option>
+            <option value="future" data-hint="Good Future zones only: no time travel, no Past">Future</option>
             <option value="original" data-hint="The original game: time posts, warp cutscene and reload">Original</option>
           </select></div>
         <label class="row" style="display:block" id="startrow2" hidden><div class="name">Start at</div><div id="startat-slot"></div>
           <p class="hint">Skips the title, menu and character select (Sonic, 3 lives, nothing saved). Used at Play and by Restart.</p></label>
+        <div class="row"><label class="switch"><span class="txt"><b>No boss</b><small>Act 3 of every zone is skipped: act 2 leads to the next zone, the ending follows Metallic Madness 2. A save slot keeps the rules it started with</small></span>
+          <input type="checkbox" id="noboss"><span class="track"></span></label></div>
+        <div class="row"><label class="switch"><span class="txt"><b>Sidekick flight assist off</b><small>an AI sidekick Tails does not fly or carry (no effect in Sonic CD, which has no sidekick)</small></span>
+          <input type="checkbox" id="noflightassist"><span class="track"></span></label></div>
         <div class="row"><label class="switch"><span class="txt"><b>Skip act end</b><small>Enter (Start) at the sign post, capsule or results: bonuses added, next act at once</small></span>
           <input type="checkbox" id="skipend" checked><span class="track"></span></label></div>
         <div class="row"><label class="switch"><span class="txt"><b>Debug keys 1&ndash;4</b><small>Jump to Present / Past / Good Future / Bad Future at any time, in any mode</small></span>
@@ -485,8 +490,8 @@
         <div class="row"><div class="name">Jump volume</div>
           <select id="jumpvolume" class="sr" tabindex="-1">
             <option value="100" data-hint="The jump as loud as the other sounds (default)" selected>Full</option>
-            <option value="70" data-hint="The jump 30% quieter, whichever jump sound is picked">70%</option>
             <option value="50" data-hint="The jump at half volume, whichever jump sound is picked">50%</option>
+            <option value="20" data-hint="The jump at a fifth of the volume, whichever jump sound is picked">20%</option>
           </select></div>
       </div></section>
 
@@ -837,9 +842,9 @@
   $("trrow").onclick = function () { openSettings("g-time"); };
 
   // ---- play mode (#20): mode cards before Play, button + key 5 while playing, the Settings select. ?mode= / ?debugkeys= win. ----
-  var MODES = ["original", "classic", "modern", "free", "rings"]; // engine order (TFGameMode): the engine takes 100 + index
-  var CYCLE = ["original", "classic", "modern", "free", "rings"]; // same as F5 / 5 in the engine
-  var CARDS = [["rings", "Rings", "10 rings"], ["free", "Free", "no cost"], ["modern", "Modern", "post credits"], ["classic", "Classic", "instant warp"], ["original", "Original", "cutscene"]];
+  var MODES = ["original", "classic", "modern", "free", "rings", "future"]; // engine order (TFGameMode): the engine takes 100 + index
+  var CYCLE = ["original", "classic", "modern", "free", "rings"]; // same as F5 / 5 in the engine (Future is picked, not cycled)
+  var CARDS = [["rings", "Rings", "10 rings"], ["free", "Free", "no cost"], ["modern", "Modern", "post credits"], ["classic", "Classic", "instant warp"], ["future", "Future", "Good Future"], ["original", "Original", "cutscene"]];
   var curMode = qs.get("mode") || lsGet("tfMode"); if (curMode === "debug" || curMode === "vanilla") curMode = "original"; // the old name (#70)
   if (MODES.indexOf(curMode) < 0) curMode = "rings";
   var modeSel = $("mode"), dkBox = $("debugkeys");
@@ -870,6 +875,16 @@
     setMode(next);
     $("canvas").focus();
   };
+  // ---- rules (#73): No boss, Sidekick flight assist off. Remembered, written to settings.ini at Play (what a new save slot starts with), live
+  // while playing for quick play (Module.tfReq 500 + bits; a running save slot keeps its own). ?noboss=1 / ?noflightassist=1 win. ----
+  var nbBox = $("noboss"), nfBox = $("noflightassist");
+  function flag(name, key) { var v = qs.get(name); if (v === null) v = lsGet(key); return v === "1" || v === "true"; }
+  nbBox.checked = flag("noboss", "tfNoBoss"); nfBox.checked = flag("noflightassist", "tfNoFlightAssist");
+  function rulesChanged() {
+    lsSet("tfNoBoss", nbBox.checked ? "1" : "0"); lsSet("tfNoFlightAssist", nfBox.checked ? "1" : "0");
+    if (window.__tfStarted) Module.tfReq = 500 + (nbBox.checked ? 1 : 0) + (nfBox.checked ? 2 : 0);
+  }
+  nbBox.onchange = nfBox.onchange = rulesChanged;
   var dk = qs.get("debugkeys"); if (dk === null) dk = lsGet("tfDebugKeys");
   dkBox.checked = dk === null ? true : dk === "1" || dk === "true"; // default on for this test page
   function showDk() { $("dkhint").hidden = !dkBox.checked; $("dkhint").nextElementSibling.hidden = !dkBox.checked; }
@@ -900,11 +915,16 @@
     jsSel.onchange = function () { lsSet("tfJumpSound", jsSel.value); if (window.__tfStarted) Module.tfReq = 250 + JUMPS.indexOf(jsSel.value); };
   })();
 
-  // #69: jump volume (100 default), remembered, live while playing (Module.tfReq 260 full / 261 70% / 262 50%)
-  var jvSel = $("jumpvolume"), JVOLS = ["100", "70", "50"];
+  // #69: jump volume (100 default), remembered, live while playing (Module.tfReq 260 full / 261 50% / 262 20%, 300 + n for any other percent)
+  var jvSel = $("jumpvolume"), JVOLS = ["100", "50", "20"];
   (function () {
-    var v = qs.get("jumpvol") || lsGet("tfJumpVolume"); jvSel.value = JVOLS.indexOf(v) >= 0 ? v : "100";
-    jvSel.onchange = function () { lsSet("tfJumpVolume", jvSel.value); if (window.__tfStarted) Module.tfReq = 260 + JVOLS.indexOf(jvSel.value); };
+    var v = qs.get("jumpvol") || lsGet("tfJumpVolume");
+    // any 1-100 stays valid (an older 70, or ?jumpvol=): it gets its own entry in the list
+    if (/^\d+$/.test(v || "") && +v >= 1 && +v <= 100 && JVOLS.indexOf(String(+v)) < 0) {
+      var o = document.createElement("option"); o.value = String(+v); o.textContent = (+v) + "%"; jvSel.appendChild(o); JVOLS.push(o.value);
+    }
+    jvSel.value = JVOLS.indexOf(v) >= 0 ? v : "100";
+    jvSel.onchange = function () { lsSet("tfJumpVolume", jvSel.value); if (window.__tfStarted) Module.tfReq = JVOLS.indexOf(jvSel.value) < 3 ? 260 + JVOLS.indexOf(jvSel.value) : 300 + (+jvSel.value); };
   })();
 
   // #52: zoom out (zones only), remembered, live while playing (Module.tfReq 240 default / 241 zoom 1 / 242 zoom 2); V in the game cycles it
@@ -1122,6 +1142,7 @@
                .replace(/^ScreenWidth=.*$/m, "ScreenWidth=" + curWidth);
       ini = ini.replace(/^FastForwardSpeed=.*$/m, "FastForwardSpeed=" + ffSel.value).replace(/^SkipActEnd=.*$/m, "SkipActEnd=" + (skBox.checked ? "true" : "false")); // #32 #33
       ini = ini.replace(/^WarpStripSound=.*$/m, "WarpStripSound=" + ($("warpsound").checked ? "true" : "false")); // #47
+      ini = ini.replace(/^NoBoss=.*$/m, "NoBoss=" + (nbBox.checked ? "true" : "false")).replace(/^NoFlightAssist=.*$/m, "NoFlightAssist=" + (nfBox.checked ? "true" : "false")); // #73
       ini = ini.replace(/^ClassicMenus=.*$/m, "ClassicMenus=" + ($("classicmenus").checked ? "true" : "false")); // #36
       ini = /^JumpSound=/m.test(ini) ? ini.replace(/^JumpSound=.*$/m, "JumpSound=" + jsSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nJumpSound=" + jsSel.value); // #60
       ini = /^JumpVolume=/m.test(ini) ? ini.replace(/^JumpVolume=.*$/m, "JumpVolume=" + jvSel.value) : ini.replace(/^\[TimeFlash\]$/m, "[TimeFlash]\nJumpVolume=" + jvSel.value); // #69

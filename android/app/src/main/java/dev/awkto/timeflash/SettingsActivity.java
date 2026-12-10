@@ -144,6 +144,11 @@ public class SettingsActivity extends Activity {
                     i -> Prefs.set(this, "mode", Prefs.MODES[i]));
             ui.addRow(card, ui.infoRow("Save slots keep their own mode: it is picked for a new game and switched with Change mode on the "
                     + "slot screen. This one is for the classic menus."));
+            // #73: the defaults a new slot starts with; a slot keeps its own (changed with Rules on the slot screen)
+            ui.addRow(card, ui.switchRow("No boss", "New games skip act 3 of every zone; the ending follows Metallic Madness 2",
+                    Prefs.noBoss(this), on -> Prefs.set(this, "noBoss", on ? "true" : "false")));
+            ui.addRow(card, ui.switchRow("Sidekick flight assist off", "New games: an AI sidekick Tails does not fly (no effect in Sonic CD yet)",
+                    Prefs.noFlightAssist(this), on -> Prefs.set(this, "noFlightAssist", on ? "true" : "false")));
         }
         // #44: tick one style, or several for a random one of them on every time travel
         LinearLayout tr = ui.column();
@@ -183,8 +188,8 @@ public class SettingsActivity extends Activity {
                 Prefs.jumpSoundEngineId(Prefs.jumpSound(this)), i -> Prefs.set(this, "jumpSound", Prefs.JUMP_SOUNDS[i]));
         // #69
         seg(card, "Jump volume", Prefs.JUMP_VOLUME_TITLES,
-                new String[] { "The jump as loud as the other sounds (default)", "The jump 30% quieter, whichever jump sound is picked",
-                               "The jump at half volume, whichever jump sound is picked" },
+                new String[] { "The jump as loud as the other sounds (default)", "The jump at half volume, whichever jump sound is picked",
+                               "The jump at a fifth of the volume, whichever jump sound is picked" },
                 Prefs.jumpVolumeIndex(Prefs.jumpVolume(this)), i -> Prefs.set(this, "jumpVolume", String.valueOf(Prefs.JUMP_VOLUMES[i])));
         seg(card, "Camera", new String[] { "Classic", "Mania" },
                 new String[] { "Sonic CD: the camera keeps Sonic near the middle (default)",

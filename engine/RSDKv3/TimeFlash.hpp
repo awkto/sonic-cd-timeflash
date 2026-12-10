@@ -26,7 +26,18 @@ extern char tfModeCfg[0x20];   // settings.ini values (written back unchanged)
 //   rings:   free, for RingCost rings per travel (shipped default)
 //   debug:   vanilla time warp cutscene (with DebugKeys the F1-F4 keys)
 // original = the unmodified game: a time post starts the Time Warp cutscene and reloads the stage (was "debug" up to 0.9.9)
-enum TFGameMode { TF_GM_ORIGINAL, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_COUNT };
+//   future:  (#74) Good Future zones only: acts 1-2 load their Good Future, an act end goes on to the next act's Good Future, act 3 is
+//            the Good one, time posts are scenery and there are no travel buttons (the save keeps the vanilla next Present position)
+enum TFGameMode { TF_GM_ORIGINAL, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_FUTURE, TF_GM_COUNT };
+// Rules (#73): play rules that combine with every mode. Per save slot (TimeFlashSaves.ini [SlotN] NoBoss=1 / NoFlightAssist=1), and
+// [TimeFlash] NoBoss / NoFlightAssist (env RSDK_TF_NOBOSS / RSDK_TF_NOFLIGHTASSIST) for quick play and as what a new game starts with.
+// Script globals TimeFlash.NoBoss / TimeFlash.NoFlightAssist (#75: act 3 and its boss are skipped, the ending follows Metallic Madness 2;
+// #76: an AI sidekick Tails does not fly or carry; none in Sonic CD).
+extern bool tfNoBoss, tfNoFlightAssist, tfNoBossCfg, tfNoFlightAssistCfg;
+extern bool tfNoBossNew, tfNoFlightAssistNew; // what a new save slot starts with: the ini value, the env override, or the last live change
+void TF_SetRules(bool noBoss, bool noFlightAssist, bool notify); // live; a running save slot keeps its own (like the mode)
+int TF_FutureStage(int pos);                              // #74: a regular stage list position -> the Good Future of its act (zone * 10 + 2 / 6 / 8)
+void TF_RulesFromBits(int bits, bool notify);             // bit 0 NoBoss, bit 1 NoFlightAssist (web Module.tfReq 500 + bits, harness tfset rules)
 extern int tfGameMode;
 extern char tfGameModeCfg[0x20]; // settings.ini GameMode ("" = derive from the old Mode key)
 extern int tfDebugKeysCfg;       // settings.ini DebugKeys: -1 missing (use DebugSwap), 0, 1
@@ -61,10 +72,10 @@ void TF_JumpSoundInitSettings();            // after settings.ini
 void TF_JumpSoundGlobalsLoaded();           // end of LoadGlobalSfx: find the jump's slot, load the picked sound into it
 void TF_JumpSoundApply();                   // load the picked sound into the slot if it holds another one
 void TF_SetJumpSound(int js);               // live (Android settings, web, harness `tfset jumpsound`)
-// Jump volume (#69): [TimeFlash] JumpVolume=100|70|50 (percent of the SFX volume for the jump, any jump sound), env RSDK_TF_JUMPVOLUME
+// Jump volume (#69): [TimeFlash] JumpVolume=1-100, the pick lists offer 100 / 50 / 20 (percent of the SFX volume for the jump, any jump sound), env RSDK_TF_JUMPVOLUME
 enum { TF_JUMPVOL_COUNT = 3 };
 extern int tfJumpVolume, tfJumpVolumeCfg;
-extern const int tfJumpVolumes[TF_JUMPVOL_COUNT]; // 100, 70, 50
+extern const int tfJumpVolumes[TF_JUMPVOL_COUNT]; // 100, 50, 20 (the pick list; any 1-100 is valid)
 int TF_JumpVolumeIndex(int pct);                   // -1 if not one of them
 void TF_SetJumpVolume(int pct, bool notice = true); // live (Android settings, web, harness `tfset jumpvolume`)
 void TF_SetSpindash(int cd);                // live: [Game] OriginalControls 0 = Sonic 2 style, 1 = Sega CD style

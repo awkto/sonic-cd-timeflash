@@ -37,7 +37,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetSpindash(int segaCd);         // #28: 0 Sonic 2 style, 1 Sega CD style
     public static native void nativeSetFullscreen(int on);           // #28: 1 immersive, 0 system bars visible
     public static native void nativeSetCameraStyle(int mania);       // #42: 0 classic, 1 mania
-    public static native void nativeSetJumpVolume(int percent);       // #69: 100, 70, 50
+    public static native void nativeSetJumpVolume(int percent);       // #69, #77: percent, 1-100 (pick list 100, 50, 20)
     public static native void nativeSetJumpSound(int sound);         // #60: 0 Sonic CD, 1 Sonic 3 style, 2 hybrid
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
@@ -53,6 +53,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private TouchControlsView controls;
     private InputManager inputManager;
     private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash, appliedCamera, appliedJump;
+    public static native void nativeSetMusicVolume(int percent);     // 0-100, live (settings.ini BGMVolume is the start value)
+    public static native void nativeSetSfxVolume(int percent);       // 0-100, live; the jump volume scales on top of it
     private int appliedJumpVolume;
     private int appliedFF, appliedZoom;
     private boolean appliedSkip;

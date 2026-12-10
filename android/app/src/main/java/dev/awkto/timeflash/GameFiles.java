@@ -142,6 +142,8 @@ public final class GameFiles {
         set.put("Zoom", String.valueOf(Prefs.zoom(c))); // #52
         set.put("FastForwardSpeed", String.valueOf(Prefs.ffSpeed(c))); // #33
         set.put("SkipActEnd", Prefs.skipActEnd(c) ? "true" : "false"); // #32
+        set.put("NoBoss", Prefs.noBoss(c) ? "true" : "false"); // #73: what a new slot starts with
+        set.put("NoFlightAssist", Prefs.noFlightAssist(c) ? "true" : "false");
         set.put("ClassicMenus", Prefs.classicMenus(c) ? "true" : "false"); // #36
         // the app's native slot screen: the engine never shows its own title, it starts what the screen picked and quits at its way back
         set.put("NativeFront", "true");

@@ -45,7 +45,8 @@ static int FindGlobal(const char *name)
 }
 
 // Play mode names, in TFGameMode order. Rename here (and in the ini comments / web page) if the names change.
-static const char *tfGameModeNames[TF_GM_COUNT] = { "original", "classic", "modern", "free", "rings" };
+static const char *tfGameModeNames[TF_GM_COUNT] = { "original", "classic", "modern", "free", "rings", "future" };
+bool tfNoBoss = false, tfNoFlightAssist = false, tfNoBossCfg = false, tfNoFlightAssistCfg = false, tfNoBossNew = false, tfNoFlightAssistNew = false;
 int tfGameMode             = TF_GM_ORIGINAL;
 char tfGameModeCfg[0x20]   = "";
 int tfDebugKeysCfg         = -1;
@@ -93,7 +94,7 @@ static int TF_LegacyMode(const char *v, int *keys)
 static void TF_ApplyGameMode(int mode)
 {
     tfGameMode = mode;
-    tfGameplay = mode != TF_GM_ORIGINAL;
+    tfGameplay = mode != TF_GM_ORIGINAL && mode != TF_GM_FUTURE; // Future: posts are scenery, no travel at all (#74)
     tfMode     = tfGameplay ? (tfDebugSwap ? 2 : 1) : 0;
 }
 
@@ -131,6 +132,16 @@ void TF_InitSettings()
         keys = atoi(e) != 0;
     tfDebugSwap   = keys;
     tfRunFrames   = tfRunFramesCfg;
+    tfNoBoss      = tfNoBossCfg;
+    tfNoFlightAssist    = tfNoFlightAssistCfg;
+    if (const char *nb = getenv("RSDK_TF_NOBOSS"))
+        tfNoBoss = atoi(nb) != 0 || !strcasecmp(nb, "true");
+    if (const char *nf = getenv("RSDK_TF_NOFLIGHTASSIST"))
+        tfNoFlightAssist = atoi(nf) != 0 || !strcasecmp(nf, "true");
+    tfNoBossNew   = tfNoBoss;
+    tfNoFlightAssistNew = tfNoFlightAssist;
+    if (tfNoBoss || tfNoFlightAssist)
+        printf("TF: rules: no boss %s, sidekick flight assist %s\n", tfNoBoss ? "on" : "off", tfNoFlightAssist ? "off" : "on");
     tfDashOnly    = tfDashOnlyCfg;
     tfWarpTrans   = tfWarpTransCfg;
     tfRingCost    = tfRingCostCfg;
@@ -222,6 +233,9 @@ void TF_PushGlobals()
         { "TimeFlash.DashOnly", tfGameplay && tfDashOnly },
         { "TimeFlash.RingsFuture", tfRingsFuture },
         { "TimeFlash.WarpTrans", tfWarpTrans },
+        { "TimeFlash.NoBoss", tfNoBoss }, // #73
+        { "TimeFlash.NoFlightAssist", tfNoFlightAssist },
+        { "TimeFlash.Travel", tfGameMode >= TF_GM_MODERN && tfGameMode <= TF_GM_RINGS }, // the modes with the time travel HUD (not Future)
     };
     for (auto &e : g) {
         int id = FindGlobal(e.n);
@@ -314,6 +328,8 @@ void TF_HotkeyRequest(int request, bool transition)
     // only while a stage is running normally
     if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
         return;
+    if (tfGameMode == TF_GM_FUTURE) // #74: Good Future only, no travel
+        return;
     tfTransWanted = transition;
     int tid = FindGlobal("TimeFlash.Transition");
     if (tid >= 0)
@@ -367,7 +383,7 @@ void TF_SetGameMode(int mode, bool notify)
     printf("TF: game mode %s\n", TF_GameModeName(tfGameMode));
     if (notify) {
         char buf[0x40];
-        static const char *hint[TF_GM_COUNT] = { "WARP CUTSCENE", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL" };
+        static const char *hint[TF_GM_COUNT] = { "WARP CUTSCENE", "TIME POSTS", "POSTS ARE CREDITS", "ANY TIME", "RINGS PER TRAVEL", "GOOD FUTURE ONLY" };
         snprintf(buf, sizeof(buf), "MODE: %s", TF_GameModeName(tfGameMode));
         for (char *c = buf; *c; ++c)
             if (*c >= 'a' && *c <= 'z')
@@ -383,10 +399,44 @@ void TF_SetGameMode(int mode, bool notify)
 #endif
 }
 
+// ---- rules (#73) ----
+void TF_SetRules(bool noBoss, bool noFlightAssist, bool notify)
+{
+    // a save slot keeps the rules it was started with, like its mode (Load game > Rules changes them)
+    if (notify && (noBoss != tfNoBoss || noFlightAssist != tfNoFlightAssist) && TF_FrontSlotActive()) {
+        printf("TF: rules kept: this save slot is locked to them\n");
+        TF_Notice("RULES ARE LOCKED FOR THIS SAVE");
+        return;
+    }
+    tfNoBoss   = noBoss;
+    tfNoFlightAssist = noFlightAssist;
+    if (notify) { // a live change of the setting (web, harness); a slot start only plays with its own rules
+        tfNoBossCfg   = tfNoBossNew   = noBoss;
+        tfNoFlightAssistCfg = tfNoFlightAssistNew = noFlightAssist;
+    }
+    TF_SetGlobal("TimeFlash.NoBoss", tfNoBoss);
+    TF_SetGlobal("TimeFlash.NoFlightAssist", tfNoFlightAssist);
+    printf("TF: rules: no boss %s, sidekick flight assist %s\n", tfNoBoss ? "on" : "off", tfNoFlightAssist ? "off" : "on");
+    if (notify)
+        TF_Notice(tfNoBoss ? (tfNoFlightAssist ? "RULES: NO BOSS, NO ASSIST" : "RULES: NO BOSS") : tfNoFlightAssist ? "RULES: NO FLIGHT ASSIST" : "RULES: ALL OFF");
+}
+
+int TF_FutureStage(int pos)
+{
+    if (pos < 0 || pos >= 70)
+        return pos;
+    int n = pos / 10 * 10, r = pos % 10;
+    return n + (r < 4 ? 2 : r < 8 ? 6 : 8); // act 1: R*1C, act 2: R*2C, act 3: R*3C (the Good one comes first)
+}
+
+void TF_RulesFromBits(int bits, bool notify) { TF_SetRules((bits & 1) != 0, (bits & 2) != 0, notify); }
+
 void TF_CycleGameMode(int dir)
 {
     // original -> classic -> modern -> free -> rings -> original (#70: Original is a mode like the others now)
-    int m = (tfGameMode + (dir < 0 ? TF_GM_COUNT - 1 : 1)) % TF_GM_COUNT;
+    // (Future is picked with the mode cards / settings, not by the cycle key)
+    const int n = TF_GM_FUTURE;
+    int m = (tfGameMode % n + (dir < 0 ? n - 1 : 1)) % n;
     TF_SetGameMode(m, true);
 }
 
@@ -411,7 +461,7 @@ void TF_ButtonsUpdate(bool past, bool present, bool future)
         held[b] = now[b];
     }
     tfKeyLatch = 0;
-    if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL)
+    if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL || tfGameMode == TF_GM_FUTURE)
         press = 0;
     // written every engine step (not OR-ed): the player script reads and clears it in ObjectMain, a press nobody reads
     // (pause, menus) is dropped. Bits: 1 Past (X), 2 Present (Y), 4 Future (B)
@@ -428,7 +478,7 @@ void TF_ButtonsUpdate(bool past, bool present, bool future)
 // Menus, the pause menu, special stages and the other modes keep the normal mapping (B = back etc.).
 bool TF_ButtonsOwnFace()
 {
-    return tfGameMode >= TF_GM_MODERN && Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL
+    return tfGameMode >= TF_GM_MODERN && tfGameMode <= TF_GM_RINGS && Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL
            && activeStageList == STAGELIST_REGULAR;
 }
 
