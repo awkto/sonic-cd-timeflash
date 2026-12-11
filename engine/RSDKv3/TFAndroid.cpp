@@ -109,6 +109,17 @@ void TF_AndroidLogInit()
 #endif
 }
 
+// a zone's title card (R1_TitleCard ... R8_TitleCard) is on screen: no zone picture then
+static bool TitleCardUp()
+{
+    for (int i = 0; i < ENTITY_COUNT; ++i) {
+        const Entity &e = objectEntityList[i];
+        if (e.type > 0 && e.type < OBJECT_COUNT && strstr(typeNames[e.type], "TitleCard"))
+            return true;
+    }
+    return false;
+}
+
 void TF_AndroidPoll()
 {
     int mode = tfReqMode.exchange(-1);
@@ -164,7 +175,7 @@ void TF_AndroidPoll()
         const char *f = currentStageFolder;
         bool zoneStage = f[0] == 'R' && f[1] >= '1' && f[1] <= '8' && f[2] >= '1' && f[2] <= '3' && f[3] >= 'A' && f[3] <= 'D' && !f[4];
         if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL && activeStageList == STAGELIST_REGULAR && zoneStage
-            && !TF_TransActive() && Engine.frameBuffer && SCREEN_XSIZE <= 512 && SCREEN_YSIZE <= 288) {
+            && !TF_TransActive() && !TitleCardUp() && Engine.frameBuffer && SCREEN_XSIZE <= 512 && SCREEN_YSIZE <= 288) {
             tfReqCapture.store(0);
             tfCapW = SCREEN_XSIZE;
             tfCapH = SCREEN_YSIZE;
