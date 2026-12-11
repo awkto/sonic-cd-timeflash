@@ -31,6 +31,7 @@ final class PauseOverlay extends FrameLayout {
     private final Actions act;
     private int[] shown;
     private int cursor;
+    private final View[] cursors = new View[6];
 
     PauseOverlay(Activity a, Actions act) {
         super(a);
@@ -64,8 +65,20 @@ final class PauseOverlay extends FrameLayout {
         return true;
     }
 
-    void refresh() {
-        if (shown != null) build(shown);
+    /** the settings may have changed the spin dash style: only that row changes (in place) */
+    void refresh() { showSpindash(); }
+
+    private Px.Spr sdCd, sdS2;
+    private Px.Txt sdName;
+    private View sdRow;
+
+    private void showSpindash() {
+        if (sdCd == null) return;
+        boolean cd = "classic".equals(Prefs.spindash(a));
+        sdCd.set(cd ? "sd-cd-hi" : "sd-cd");
+        sdS2.set(cd ? "sd-s2" : "sd-s2-hi");
+        sdName.set(cd ? "SEGA CD" : "SONIC 2", "so");
+        sdRow.setContentDescription("Spin dash, now " + (cd ? "Sega CD" : "Sonic 2 style"));
     }
 
     private void build(int[] info) {
@@ -119,17 +132,21 @@ final class PauseOverlay extends FrameLayout {
         b.addView(item(1, m.spr("p-restart", 2), "Restart", () -> act.pick(1)), Menu.lp(Menu.MATCH, Menu.WRAP));
         b.addView(item(2, m.txt("LEVEL MAP", "menu", 1.5f), "Level map", act::map), Menu.lp(Menu.MATCH, Menu.WRAP));
         b.addView(item(3, m.txt("OPTIONS", "menu", 1.5f), "Options", act::options), Menu.lp(Menu.MATCH, Menu.WRAP));
-        boolean cd = "classic".equals(Prefs.spindash(a));
         LinearLayout sd = m.row();
         sd.addView(m.txt("SPIN DASH", "menu", 1.5f));
         sd.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-        sd.addView(m.spr(cd ? "sd-cd-hi" : "sd-cd", 0.75f));
-        sd.addView(m.spr(cd ? "sd-s2" : "sd-s2-hi", 0.75f));
-        sd.addView(m.txt(cd ? "SEGA CD" : "SONIC 2", "so", 1));
-        b.addView(item(4, sd, "Spin dash, now " + (cd ? "Sega CD" : "Sonic 2 style"), () -> {
+        sdCd = m.spr("sd-cd", 0.75f);
+        sdS2 = m.spr("sd-s2", 0.75f);
+        sdName = m.txt("SONIC 2", "so", 1);
+        sd.addView(sdCd);
+        sd.addView(sdS2);
+        sd.addView(sdName);
+        sdRow = item(4, sd, "Spin dash", () -> {
             act.spindash();
-            refresh();
-        }), Menu.lp(Menu.MATCH, Menu.WRAP));
+            showSpindash();
+        });
+        b.addView(sdRow, Menu.lp(Menu.MATCH, Menu.WRAP));
+        showSpindash();
         b.addView(item(5, m.spr("p-exit", 2), "Exit", () -> act.pick(2)), Menu.lp(Menu.MATCH, Menu.WRAP));
     }
 
@@ -160,8 +177,10 @@ final class PauseOverlay extends FrameLayout {
         row.addView(cur, Menu.lp(m.dp(40), m.dp(48)));
         row.addView(content, new LinearLayout.LayoutParams(0, Menu.WRAP, 1f));
         row.setContentDescription(desc);
+        cursors[i] = son;
         row.setOnClickListener(v -> {
             cursor = i;
+            for (int k = 0; k < cursors.length; k++) if (cursors[k] != null) cursors[k].setVisibility(k == i ? VISIBLE : INVISIBLE);
             r.run();
         });
         return row;

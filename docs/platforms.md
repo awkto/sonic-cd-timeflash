@@ -175,6 +175,9 @@ debug key. An APK signed with a different key cannot update one signed with the 
   The face buttons follow the play mode (#58; `TouchControlsView.applyControlMode`, which polls `GameActivity.nativeControlMode` = `tfGameMode`,
   + 16 in the presentation stage list, 4 times a second): Free shows the table above; Rings and Modern show X = BACK and B = AHEAD and no Y;
   Classic and debug show only A (the time posts travel); the menus show A = OK and B = BACK.
+  A layout pass (`TouchControlsView.layoutFaces`) re-centres whatever face buttons are left: they keep their diamond places relative to each
+  other and the middle of the group is the middle of the diamond; a single button left (JUMP in Classic, Original and the one-period
+  modes) sits right in the middle and is 1.3x as big. Portrait and landscape alike.
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
@@ -188,7 +191,10 @@ debug key. An APK signed with a different key cannot update one signed with the 
   the Little Planet of a bad future to a good one); tick one or several for a random pool; speed normal / slow / slower), **Classic menus**
   (not in game: the switch and their play mode), **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity,
   haptics, button guide), **Data** (Data.rsdk, re-import, the game folder, quit game). Live mode of the transitions is not in the menu (it
-  stays a settings.ini / web switch). Every value is stored at once and applied live when you return to the game (`nativeSetGameMode` /
+  stays a settings.ini / web switch). In game the Time travel section is left out when the slot's mode never uses a transition (the one-period
+  modes, and Original, which plays the warp cutscene); Classic keeps it, its time post warps use the transition.
+  Every control changes in place when it is tapped (frames, sprites, hint lines; the page is built once and never rebuilt for a pick,
+  so nothing flickers), the same on the front screen and the pause screen. Every value is stored at once and applied live when you return to the game (`nativeSetGameMode` /
   `nativeSetTransitionPool` / `nativeSetTransitionSpeed` / `nativeSetSpindash` / `nativeSetSoundtrack` / ..., queued in atomics and
   applied on the engine thread at the next frame; also written into settings.ini at every start), orientation on the next start ("Restart
   game now"), **Full screen** (default on: immersive; off: the system bars stay; `[Window] FullScreen` at start, switched live with

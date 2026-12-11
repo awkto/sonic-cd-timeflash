@@ -91,6 +91,11 @@ public class FrontActivity extends Activity {
             showImport();
             return;
         }
+        if (host != null && host.isAttachedToWindow() && CdArt.ready(this)) {
+            // back from the options or a game: the same backdrop, the page shown again with fresh slot data
+            show(screen);
+            return;
+        }
         if (!CdArt.ready(this)) {
             // the menus' art is cut from Data.rsdk once (and again after a new Data.rsdk)
             showPlain("Preparing the menus from your Data.rsdk…");
@@ -156,25 +161,6 @@ public class FrontActivity extends Activity {
             default: v = title(); break;
         }
         host.addView(v, new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
-    }
-
-    /** keeps the body's scroll position over a rebuild of the same screen (a toggle, a pick) */
-    private void refresh() {
-        ScrollView sc = findScroll(host);
-        int y = sc == null ? 0 : sc.getScrollY();
-        show(screen);
-        ScrollView n = findScroll(host);
-        if (n != null) n.post(() -> n.scrollTo(0, y));
-    }
-
-    private static ScrollView findScroll(View v) {
-        if (v instanceof ScrollView) return (ScrollView) v;
-        if (v instanceof ViewGroup)
-            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
-                ScrollView s = findScroll(((ViewGroup) v).getChildAt(i));
-                if (s != null) return s;
-            }
-        return null;
     }
 
     // ================================================================ title
@@ -292,6 +278,14 @@ public class FrontActivity extends Activity {
     }
 
     // ================================================================ save select
+    /** something on a page that shows whether it is the picked one; changed in place */
+    private interface Pickable { void set(boolean on); }
+
+    private final Pickable[] slotPick = new Pickable[SaveSlots.SLOTS + 1];
+    private final View[] slotView = new View[SaveSlots.SLOTS + 1];
+    private FrameLayout barPlay, barLevel, barMode, barDel;
+    private Px.Txt barPlayTxt, slotFoot;
+
     private View saveSelect() {
         Menu.Screen s = m.screen(m.spr("h-save", 2), null, this::back);
         LinearLayout list = s.body;
@@ -302,23 +296,41 @@ public class FrontActivity extends Activity {
             list.addView(slotCard(sl), p);
         }
         list.addView(m.hint("Each slot keeps its own play mode and rules. Tap a slot to pick it, tap it again to play."), Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(12)));
-        // the slot bar: play / new, level select, mode and rules, delete
-        SaveSlots.Slot cur = saves.slot(sel);
+        // the slot bar: play / new, level select, mode and rules, delete (they act on the picked slot)
         LinearLayout bar = m.row();
-        boolean used = cur.used, levelOk = used && ("free".equals(cur.mode) || cur.completed);
-        bar.addView(barButton(used ? "PLAY" : "NEW", "so", true, () -> playSlot(cur)), new LinearLayout.LayoutParams(0, m.dp(48), 1f));
-        bar.addView(barButton("LEVEL", "sb", levelOk, () -> openLevels(cur.index, null)), barLp());
-        bar.addView(barButton("MODE", "sb", used, () -> openNewGame(cur.index, true)), barLp());
-        View del = barSprite("b-delete", used, () -> askDelete(cur));
-        bar.addView(del, barLp());
+        barPlayTxt = m.txt("PLAY", "so", 1.5f);
+        barPlay = barBox(barPlayTxt, "Play", () -> playSlot(saves.slot(sel)));
+        barLevel = barBox(m.txt("LEVEL", "sb", 1.5f), "Level select", () -> openLevels(sel, null));
+        barMode = barBox(m.txt("MODE", "sb", 1.5f), "Mode and rules", () -> openNewGame(sel, true));
+        barDel = barBox(m.spr("b-delete", 1), "Delete", () -> askDelete(saves.slot(sel)));
+        bar.addView(barPlay, new LinearLayout.LayoutParams(0, m.dp(48), 1f));
+        bar.addView(barLevel, barLp());
+        bar.addView(barMode, barLp());
+        bar.addView(barDel, barLp());
         LinearLayout foot = (LinearLayout) s.footRight.getParent();
         LinearLayout wrap = m.col();
         wrap.setBackgroundColor(Color.BLACK);
         wrap.setPadding(m.dp(16), m.dp(8), m.dp(16), 0);
         wrap.addView(bar, Menu.lp(Menu.MATCH, Menu.WRAP));
         s.root.addView(wrap, s.root.indexOfChild(foot));
-        s.footRight.addView(m.txt("SLOT " + sel, "sb", 1));
+        slotFoot = m.txt("SLOT " + sel, "sb", 1);
+        s.footRight.addView(slotFoot);
+        pickSlot(sel);
         return s.root;
+    }
+
+    /** the picked slot changes in place: the cards' frames and names, the bar, the footer; nothing is rebuilt */
+    private void pickSlot(int n) {
+        sel = n;
+        for (int i = 1; i <= SaveSlots.SLOTS; i++) if (slotPick[i] != null) slotPick[i].set(i == n);
+        SaveSlots.Slot cur = saves.slot(n);
+        boolean used = cur.used, levelOk = used && ("free".equals(cur.mode) || cur.completed);
+        barPlayTxt.set(used ? "PLAY" : "NEW", "so");
+        barPlay.setContentDescription(used ? "Play slot " + n : "New game in slot " + n);
+        barOn(barLevel, levelOk);
+        barOn(barMode, used);
+        barOn(barDel, used);
+        slotFoot.set("SLOT " + n, "sb");
     }
 
     private LinearLayout.LayoutParams barLp() {
@@ -327,32 +339,23 @@ public class FrontActivity extends Activity {
         return p;
     }
 
-    private View barButton(String t, String font, boolean on, Runnable r) {
+    private FrameLayout barBox(View content, String desc, Runnable r) {
         FrameLayout f = new FrameLayout(this);
         f.setBackground(Px.box(this, Color.rgb(10, 6, 48), Px.FRAME));
-        f.addView(m.txt(t, font, 1.5f), new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
-        f.setAlpha(on ? 1f : 0.35f);
-        f.setEnabled(on);
-        f.setContentDescription(t);
-        if (on) f.setOnClickListener(v -> r.run());
+        f.addView(content, new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
+        f.setContentDescription(desc);
+        f.setOnClickListener(v -> r.run());
         return f;
     }
 
-    private View barSprite(String name, boolean on, Runnable r) {
-        FrameLayout f = new FrameLayout(this);
-        f.setBackground(Px.box(this, Color.rgb(10, 6, 48), Px.FRAME));
-        f.addView(m.spr(name, 1), new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
-        f.setAlpha(on ? 1f : 0.35f);
-        f.setContentDescription("Delete");
-        if (on) f.setOnClickListener(v -> r.run());
-        return f;
+    private static void barOn(View v, boolean on) {
+        v.setAlpha(on ? 1f : 0.35f);
+        v.setEnabled(on);
     }
 
     private View slotCard(SaveSlots.Slot s) {
-        boolean isSel = s.index == sel;
         LinearLayout c = m.row();
         c.setGravity(Gravity.TOP);
-        c.setBackground(Px.card(this, isSel));
         c.setPadding(m.dp(8), m.dp(8), m.dp(8), m.dp(8));
         c.setMinimumHeight(m.dp(116));
         FrameLayout pic = new FrameLayout(this);
@@ -369,17 +372,20 @@ public class FrontActivity extends Activity {
         meta.setPadding(m.dp(10), 0, 0, 0);
         LinearLayout top = m.row();
         top.addView(num, Menu.lp(Menu.WRAP, Menu.WRAP));
+        Pickable look;
         if (!s.used) {
             LinearLayout ng = m.col();
             ng.setGravity(Gravity.CENTER);
             ng.addView(m.spr("gear", 1.5f), Menu.lp(Menu.WRAP, Menu.WRAP));
-            ng.addView(m.spr(isSel ? "l-newgame-hi" : "l-newgame", 1), Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(6)));
+            Px.Spr lbl = m.spr("l-newgame", 1);
+            ng.addView(lbl, Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(6)));
             pic.addView(ng, new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
             top.addView(gap(6));
             top.addView(m.txt("NO SAVE", "sb", 1));
             meta.addView(top, Menu.lp(Menu.WRAP, Menu.WRAP));
             meta.addView(m.hint("Tap again to start a new game here"), Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(6)));
             c.setContentDescription("Slot " + s.index + ", empty");
+            look = on -> lbl.set(on ? "l-newgame-hi" : "l-newgame");
         } else {
             int zone = s.zone < 0 ? 6 : s.zone, act = s.zone < 0 ? 3 : s.act, period = slotPeriod(s);
             pic.addView(picture(zone, act, period, 132, 99), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
@@ -391,8 +397,15 @@ public class FrontActivity extends Activity {
             ap.bottomMargin = -m.dp(8);
             if (s.zone >= 0) pic.addView(m.spr("act-" + act, 1), ap);
             top.addView(gap(6));
-            if (s.zone >= 0) top.addView(m.spr("zn-" + ZonePics.ZONE_IDS[zone] + (isSel ? "-hi" : ""), 1));
-            else top.addView(m.txt("GAME CLEAR", isSel ? "so" : "sb", 1));
+            if (s.zone >= 0) {
+                Px.Spr zn = m.spr("zn-" + ZonePics.ZONE_IDS[zone], 1);
+                top.addView(zn);
+                look = on -> zn.set("zn-" + ZonePics.ZONE_IDS[zone] + (on ? "-hi" : ""));
+            } else {
+                Px.Txt clear = m.txt("GAME CLEAR", "sb", 1);
+                top.addView(clear);
+                look = on -> clear.set("GAME CLEAR", on ? "so" : "sb");
+            }
             meta.addView(top, Menu.lp(Menu.WRAP, Menu.WRAP));
             LinearLayout lives = m.row();
             lives.addView(m.spr(s.player == 1 ? "mini-tails" : "mini-sonic", 1));
@@ -411,14 +424,16 @@ public class FrontActivity extends Activity {
         }
         c.addView(pic, Menu.lp(m.dp(132), m.dp(99)));
         c.addView(meta, new LinearLayout.LayoutParams(0, Menu.WRAP, 1f));
+        final Pickable inner = look;
+        slotView[s.index] = c;
+        slotPick[s.index] = on -> {
+            c.setBackground(Px.card(this, on));
+            inner.set(on);
+        };
         c.setOnClickListener(v -> {
-            if (sel == s.index) playSlot(s);
-            else {
-                sel = s.index;
-                refresh();
-            }
+            if (sel == s.index) playSlot(saves.slot(s.index));
+            else pickSlot(s.index);
         });
-        // hold: the slot's options as before (level select, mode, delete) are on the bar below
         return c;
     }
 
@@ -461,7 +476,16 @@ public class FrontActivity extends Activity {
         yes.setOnClickListener(v -> {
             SaveSlots.read(Prefs.gameDir(this)).delete(s.index);
             m.toast("Slot " + s.index + " deleted");
-            refresh();
+            host.removeView(dim);
+            // only that card changes: a new empty card in its place, the bar follows (no page rebuild)
+            saves = SaveSlots.read(Prefs.gameDir(this));
+            View old = slotView[s.index];
+            ViewGroup list = (ViewGroup) old.getParent();
+            int at = list.indexOfChild(old);
+            ViewGroup.LayoutParams lp = old.getLayoutParams();
+            list.removeViewAt(at);
+            list.addView(slotCard(saves.slot(s.index)), at, lp);
+            pickSlot(sel);
         });
     }
 
@@ -504,47 +528,59 @@ public class FrontActivity extends Activity {
             tt[i] = Prefs.MODE_TITLES[Prefs.modeIndex(TRAVEL_MODES[i])];
             if (TRAVEL_MODES[i].equals(ngMode)) tsel = i;
         }
-        b.addView(m.seg(tt, tsel, 1, i -> {
+        // the picker changes in place: the segmented row, the four chips and the one line below (nothing is rebuilt)
+        LinearLayout[] chip = new LinearLayout[4];
+        View sw = new View(this);
+        TextView d = m.line("");
+        final Menu.Seg[] seg = new Menu.Seg[1];
+        Runnable showMode = () -> {
+            int ti = -1;
+            for (int i = 0; i < TRAVEL_MODES.length; i++) if (TRAVEL_MODES[i].equals(ngMode)) ti = i;
+            seg[0].select(ti);
+            for (int i = 0; i < 4; i++) {
+                boolean on = PERIOD_MODES[i].equals(ngMode);
+                chip[i].setBackground(Px.card(this, on));
+                chip[i].setContentDescription(Prefs.MODE_TITLES[Prefs.modeIndex(PERIOD_MODES[i])] + " only" + (on ? ", selected" : ""));
+            }
+            int mi = Prefs.modeIndex(ngMode);
+            sw.setBackgroundColor(MODE_COLORS[mi]);
+            d.setText(Prefs.MODE_TITLES[mi] + " · " + Prefs.MODE_HINTS[mi]);
+        };
+        seg[0] = m.new Seg(tt, tsel, 1, i -> {
             ngMode = TRAVEL_MODES[i];
-            refresh();
-        }), Menu.lp(Menu.MATCH, Menu.WRAP));
+            showMode.run();
+        });
+        b.addView(seg[0].view, Menu.lp(Menu.MATCH, Menu.WRAP));
         b.addView(m.txt("ONE PERIOD ONLY", "sb", 1), Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(10)));
         LinearLayout chips = m.row();
         chips.setPadding(0, m.dp(6), 0, 0);
         for (int i = 0; i < 4; i++) {
             String id = PERIOD_MODES[i];
-            boolean on = id.equals(ngMode);
             LinearLayout c = m.col();
             c.setGravity(Gravity.CENTER_HORIZONTAL);
-            c.setBackground(Px.card(this, on));
             c.setPadding(m.dp(3), m.dp(3), m.dp(3), m.dp(5));
             c.addView(picture(0, 1, PERIOD_OF[i], 80, 44), Menu.lp(Menu.MATCH, m.dp(44)));
             c.addView(m.txt(i == 0 ? "GOOD" : i == 3 ? "BAD" : Prefs.MODE_TITLES[Prefs.modeIndex(id)], "menu", 1), Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(4)));
-            c.setContentDescription(Prefs.MODE_TITLES[Prefs.modeIndex(id)] + " only" + (on ? ", selected" : ""));
             c.setOnClickListener(v -> {
                 ngMode = id;
-                refresh();
+                showMode.run();
             });
+            chip[i] = c;
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Menu.WRAP, 1f);
             if (i > 0) p.leftMargin = m.dp(6);
             chips.addView(c, p);
         }
         b.addView(chips, Menu.lp(Menu.MATCH, Menu.WRAP));
-        int mi = Prefs.modeIndex(ngMode);
         LinearLayout desc = m.row();
         desc.setPadding(0, m.dp(10), 0, 0);
-        View sw = new View(this);
-        sw.setBackgroundColor(MODE_COLORS[mi]);
         desc.addView(sw, Menu.lp(m.dp(4), m.dp(20)));
-        TextView d = m.line(Prefs.MODE_TITLES[mi] + " · " + Prefs.MODE_HINTS[mi]);
         d.setPadding(m.dp(8), 0, 0, 0);
         desc.addView(d, new LinearLayout.LayoutParams(0, m.dp(20), 1f));
         b.addView(desc, Menu.lp(Menu.MATCH, Menu.WRAP));
+        showMode.run();
         b.addView(m.sect("RULES"));
-        b.addView(m.toggleCard(m.spr("egg-dj", 1), "NO BOSS", "Skips act 3 of every zone; the ending follows Metallic Madness 2", ngNoBoss, () -> {
-            ngNoBoss = !ngNoBoss;
-            refresh();
-        }), Menu.lp(Menu.MATCH, Menu.WRAP));
+        b.addView(m.toggleCard(m.spr("egg-dj", 1), "NO BOSS", "Skips act 3 of every zone; the ending follows Metallic Madness 2", ngNoBoss,
+                on -> ngNoBoss = on), Menu.lp(Menu.MATCH, Menu.WRAP));
         // footer: start (or save the slot's new mode and rules)
         View go = ngEdit ? footBar(m.txt("SAVE", "so", 2)) : footBar(m.spr("l-startgame-hi", 1.5f));
         go.setContentDescription(ngEdit ? "Save" : "Start game");
@@ -564,34 +600,44 @@ public class FrontActivity extends Activity {
         return f;
     }
 
+    private final java.util.Map<String, Pickable> charPick = new java.util.HashMap<>();
+
+    /** Sonic or Tails: the picked one has the orange frame, the yellow name and moves; changed in place */
     private View charCard(String id, boolean unlocked) {
-        boolean on = id.equals(ngChar);
         LinearLayout c = m.col();
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setBackground(Px.card(this, on));
         c.setPadding(m.dp(6), m.dp(12), m.dp(6), m.dp(10));
         FrameLayout portrait = new FrameLayout(this);
         portrait.addView(m.spr("ps-border", 2), new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
-        View fig;
-        if (id.equals("sonic")) fig = on ? Px.Spr.anim(this, "sonic-wait", 2, 1200) : m.spr("ps-sonic", 2);
-        else if (!unlocked) fig = m.spr("ps-tails-lock", 2);
-        else fig = on ? Px.Spr.anim(this, "tails-run", 2, 300) : m.spr("ps-tails", 2);
-        portrait.addView(fig, new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
+        View still = m.spr(id.equals("sonic") ? "ps-sonic" : unlocked ? "ps-tails" : "ps-tails-lock", 2);
+        View moving = unlocked ? (id.equals("sonic") ? Px.Spr.anim(this, "sonic-wait", 2, 1200) : Px.Spr.anim(this, "tails-run", 2, 300)) : null;
+        portrait.addView(still, new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
+        if (moving != null) portrait.addView(moving, new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
         c.addView(portrait, Menu.lp(m.dp(100), m.dp(100)));
-        String name = id.equals("sonic") ? (on ? "n-sonic-hi" : "n-sonic") : !unlocked ? "n-tails-lock" : on ? "n-tails-hi" : "n-tails";
-        c.addView(m.spr(name, 2), Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(8)));
+        Px.Spr name = m.spr(id.equals("sonic") ? "n-sonic" : unlocked ? "n-tails" : "n-tails-lock", 2);
+        c.addView(name, Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(8)));
         TextView h = m.hint(!unlocked ? "Finish the game to unlock" : id.equals("tails") ? "Flies and carries" : "Spin dash and Super Peel Out");
         h.setGravity(Gravity.CENTER);
         h.setMinLines(2);
         c.addView(h, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(6)));
-        c.setContentDescription(id + (unlocked ? "" : ", locked") + (on ? ", selected" : ""));
+        Pickable look = on -> {
+            c.setBackground(Px.card(this, on));
+            if (moving != null) {
+                moving.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+                still.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+            }
+            if (unlocked) name.set((id.equals("sonic") ? "n-sonic" : "n-tails") + (on ? "-hi" : ""));
+            c.setContentDescription(id + (unlocked ? "" : ", locked") + (on ? ", selected" : ""));
+        };
+        charPick.put(id, look);
+        look.set(id.equals(ngChar));
         c.setOnClickListener(v -> {
             if (!unlocked) {
                 m.toast("Tails is unlocked once the game is finished");
                 return;
             }
             ngChar = id;
-            refresh();
+            for (java.util.Map.Entry<String, Pickable> e : charPick.entrySet()) e.getValue().set(e.getKey().equals(id));
         });
         return c;
     }
@@ -631,27 +677,68 @@ public class FrontActivity extends Activity {
         go("levels");
     }
 
+    /** a zone in a period for a picture window: the capture framed on Sonic, else the time attack picture */
+    private void setPicture(Px.Pic p, int zone, int act, int period) {
+        Bitmap b = ZonePics.picture(this, zone, act, period);
+        if (b != null) p.set(b, 0f, ZonePics.focusY(zone));
+        else p.set(CdArt.get(this, "ta-" + ZonePics.ZONE_IDS[zone]), 0.5f, 0.45f);
+        p.setContentDescription(ZonePics.ZONE_NAMES[zone] + ", " + ZonePics.PERIOD_NAMES[period]);
+    }
+
     private View levelSelect() {
         Menu.Screen s = m.screen(m.txt("LEVEL SELECT", "grad", 2), null, this::back);
         LinearLayout b = s.body;
+        FrameLayout[] zt = new FrameLayout[7], at = new FrameLayout[4], pt = new FrameLayout[4];
+        Px.Txt[] zl = new Px.Txt[7], pl = new Px.Txt[4];
+        Px.Pic[] pp = new Px.Pic[4];
+        int[] order = { 1, 0, 2, 3 };
+        Px.Spr name = m.spr("zn-" + ZonePics.ZONE_IDS[lvZone] + "-hi", 2);
+        TextView note = m.line("");
+        // everything that follows the picks, changed in place (no rebuild, the scroll stays where it is)
+        Runnable show = () -> {
+            for (int z = 0; z < 7; z++) {
+                boolean on = z == lvZone;
+                zt[z].setBackground(Px.card(this, on));
+                zl[z].set(ZonePics.ZONE_IDS[z], on ? "so" : "sb");
+                zt[z].setContentDescription(ZonePics.ZONE_NAMES[z] + (on ? ", selected" : ""));
+            }
+            name.set("zn-" + ZonePics.ZONE_IDS[lvZone] + "-hi");
+            for (int a = 1; a <= 3; a++) {
+                boolean on = a == lvAct;
+                at[a].setBackground(on ? Px.box(this, Color.TRANSPARENT, Px.ORANGE) : null);
+            }
+            for (int k = 0; k < 4; k++) {
+                int pd = order[k];
+                boolean dis = lvAct == 3 && pd < 2, on = pd == lvPeriod;
+                pt[k].setBackground(Px.card(this, on));
+                setPicture(pp[k], lvZone, lvAct, pd);
+                pl[k].set(pd == 2 ? "GOOD" : pd == 3 ? "BAD" : ZonePics.PERIOD_NAMES[pd], on ? "so" : "menu");
+                pt[k].setAlpha(dis ? 0.3f : 1f);
+                pt[k].setEnabled(!dis);
+                pt[k].setContentDescription(ZonePics.PERIOD_NAMES[pd] + (dis ? ", not in act 3" : on ? ", selected" : ""));
+            }
+            SaveSlots.Slot sl = saves.slot(lvSlot);
+            note.setText(lvAct == 3 ? "Act 3 is played in the Good or the Bad Future only."
+                    : lvNewMode != null ? "A new " + modeTitle(lvNewMode) + " game in slot " + lvSlot + "."
+                    : "Plays in slot " + lvSlot + " with its lives, stones and Good Futures (" + modeTitle(sl.mode) + ").");
+        };
         android.widget.GridLayout zones = new android.widget.GridLayout(this);
         zones.setColumnCount(4);
         for (int z = 0; z < 7; z++) {
             final int zz = z;
-            boolean on = z == lvZone;
             FrameLayout t = new FrameLayout(this);
-            t.setBackground(Px.card(this, on));
             t.setPadding(m.dp(2), m.dp(2), m.dp(2), m.dp(2));
             t.addView(new Px.Pic(this, CdArt.get(this, "ta-" + ZonePics.ZONE_IDS[z]), 0.5f, 0.4f), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
             FrameLayout lab = new FrameLayout(this);
             lab.setBackgroundColor(0xCC000000);
-            lab.addView(m.txt(ZonePics.ZONE_IDS[z], on ? "so" : "sb", 1), new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
+            zl[z] = m.txt(ZonePics.ZONE_IDS[z], "sb", 1);
+            lab.addView(zl[z], new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
             t.addView(lab, new FrameLayout.LayoutParams(Menu.MATCH, m.dp(20), Gravity.BOTTOM));
-            t.setContentDescription(ZonePics.ZONE_NAMES[z] + (on ? ", selected" : ""));
             t.setOnClickListener(v -> {
                 lvZone = zz;
-                refresh();
+                show.run();
             });
+            zt[z] = t;
             android.widget.GridLayout.LayoutParams p = new android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(z / 4),
                     android.widget.GridLayout.spec(z % 4, 1f));
             p.width = 0;
@@ -660,26 +747,26 @@ public class FrontActivity extends Activity {
             zones.addView(t, p);
         }
         b.addView(zones, Menu.lp(Menu.MATCH, Menu.WRAP));
-        LinearLayout name = m.row();
-        name.setGravity(Gravity.CENTER);
-        name.setMinimumHeight(m.dp(40));
-        name.addView(m.spr("zn-" + ZonePics.ZONE_IDS[lvZone] + "-hi", 2));
-        b.addView(name, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(8)));
+        LinearLayout nm = m.row();
+        nm.setGravity(Gravity.CENTER);
+        nm.setMinimumHeight(m.dp(40));
+        nm.addView(name);
+        b.addView(nm, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(8)));
         LinearLayout acts = m.row();
         acts.setGravity(Gravity.CENTER);
         for (int a = 1; a <= 3; a++) {
             final int aa = a;
-            boolean dis = a == 3 && lvNoBoss, on = a == lvAct;
+            boolean dis = a == 3 && lvNoBoss;
             FrameLayout g = new FrameLayout(this);
-            if (on) g.setBackground(Px.box(this, Color.TRANSPARENT, Px.ORANGE));
             g.addView(m.spr(dis ? "gear-lock" : "act-" + a, dis ? 1.5f : 1), new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
             g.setAlpha(dis ? 0.4f : 1f);
-            g.setContentDescription("Act " + a + (dis ? ", skipped by No boss" : on ? ", selected" : ""));
+            g.setContentDescription("Act " + a + (dis ? ", skipped by No boss" : ""));
             if (!dis) g.setOnClickListener(v -> {
                 lvAct = aa;
                 if (aa == 3 && lvPeriod < 2) lvPeriod = 2;
-                refresh();
+                show.run();
             });
+            at[a] = g;
             LinearLayout.LayoutParams p = Menu.lp(m.dp(58), m.dp(58));
             p.leftMargin = p.rightMargin = m.dp(6);
             acts.addView(g, p);
@@ -687,28 +774,27 @@ public class FrontActivity extends Activity {
         b.addView(acts, Menu.lp(Menu.MATCH, Menu.WRAP));
         android.widget.GridLayout per = new android.widget.GridLayout(this);
         per.setColumnCount(2);
-        int[] order = { 1, 0, 2, 3 };
         for (int k = 0; k < 4; k++) {
             int pd = order[k];
-            boolean dis = lvAct == 3 && pd < 2, on = pd == lvPeriod;
             FrameLayout t = new FrameLayout(this);
-            t.setBackground(Px.card(this, on));
             t.setPadding(m.dp(2), m.dp(2), m.dp(2), m.dp(2));
-            t.addView(picture(lvZone, lvAct, pd, 170, 100), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
+            pp[k] = new Px.Pic(this, null, 0, 0);
+            t.addView(pp[k], new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
             LinearLayout lab = m.row();
             lab.setGravity(Gravity.CENTER);
             lab.setBackgroundColor(0xCC000000);
             if (pd == 1) lab.addView(m.spr("sign-past", 1));
             else if (pd >= 2) lab.addView(m.spr("sign-future", 1));
             lab.addView(gap(6));
-            lab.addView(m.txt(pd == 2 ? "GOOD" : pd == 3 ? "BAD" : ZonePics.PERIOD_NAMES[pd], on ? "so" : "menu", 1));
+            pl[k] = m.txt(ZonePics.PERIOD_NAMES[pd], "menu", 1);
+            lab.addView(pl[k]);
             t.addView(lab, new FrameLayout.LayoutParams(Menu.MATCH, m.dp(22), Gravity.BOTTOM));
-            t.setAlpha(dis ? 0.3f : 1f);
-            t.setContentDescription(ZonePics.PERIOD_NAMES[pd] + (dis ? ", not in act 3" : on ? ", selected" : ""));
-            if (!dis) t.setOnClickListener(v -> {
+            t.setOnClickListener(v -> {
+                if (lvAct == 3 && pd < 2) return;
                 lvPeriod = pd;
-                refresh();
+                show.run();
             });
+            pt[k] = t;
             android.widget.GridLayout.LayoutParams p = new android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(k / 2),
                     android.widget.GridLayout.spec(k % 2, 1f));
             p.width = 0;
@@ -717,11 +803,8 @@ public class FrontActivity extends Activity {
             per.addView(t, p);
         }
         b.addView(per, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(10)));
-        SaveSlots.Slot sl = saves.slot(lvSlot);
-        String note = lvAct == 3 ? "Act 3 is played in the Good or the Bad Future only."
-                : lvNewMode != null ? "A new " + modeTitle(lvNewMode) + " game in slot " + lvSlot + "."
-                : "Plays in slot " + lvSlot + " with its lives, stones and Good Futures (" + modeTitle(sl.mode) + ").";
-        b.addView(m.line(note), Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(10)));
+        b.addView(note, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(10)));
+        show.run();
         View go = footBar(m.txt("GO", "so", 2));
         go.setContentDescription("Go");
         go.setOnClickListener(v -> {
@@ -770,19 +853,20 @@ public class FrontActivity extends Activity {
                     else m.toast("Play a slot first; in a zone the map button opens it too");
                 }));
         b.addView(xrow(new Px.Pic(this, CdArt.get(this, "tx-3"), 0.5f, 0.5f), m.spr("l-credits", 1.5f), "Who made what", () -> go("credits")));
-        b.addView(xrow(new Px.Pic(this, CdArt.get(this, "tx-7"), 0.5f, 0.5f), m.txt("ORIGINAL MENUS", "menu", 1.5f),
-                Prefs.classicMenus(this) ? "The 2011 Sega title and menus (they use slots 1-4). Tap to start" : "The 2011 Sega title and menus: off (tap to turn on)", () -> {
+        // the original menus: one switch; the row's line follows it in place
+        String on = "The 2011 Sega title and menus (they use slots 1-4). Tap to start", off = "Turn on Classic menus below to start the 2011 Sega title and menus";
+        View orig = xrow(new Px.Pic(this, CdArt.get(this, "tx-7"), 0.5f, 0.5f), m.txt("ORIGINAL MENUS", "menu", 1.5f),
+                Prefs.classicMenus(this) ? on : off, () -> {
                     if (Prefs.classicMenus(this)) play("");
-                    else {
-                        Prefs.set(this, "classicMenus", "true");
-                        refresh();
-                    }
-                }));
-        if (Prefs.classicMenus(this))
-            b.addView(m.toggleCard(null, "CLASSIC MENUS", "Offer the original menus here", true, () -> {
-                Prefs.set(this, "classicMenus", "false");
-                refresh();
-            }), Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(4)));
+                    else m.toast("Turn on Classic menus first");
+                });
+        TextView origHint = (TextView) ((LinearLayout) ((LinearLayout) orig).getChildAt(1)).getChildAt(1);
+        b.addView(orig);
+        View sw = m.toggleCard(null, "CLASSIC MENUS", "Offer the original menus here", Prefs.classicMenus(this), cm -> {
+            Prefs.set(this, "classicMenus", cm ? "true" : "false");
+            origHint.setText(cm ? on : off);
+        });
+        b.addView(sw, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(4)));
         // the Little Planet turning slowly behind (DA Garden)
         FrameLayout f = new FrameLayout(this);
         Px.Spr lp = m.spr("lp-1", 1);

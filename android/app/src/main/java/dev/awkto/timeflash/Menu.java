@@ -185,23 +185,32 @@ final class Menu {
         return f;
     }
 
-    /** ON / OFF in the menu font, the chosen one on the orange of the selection */
-    View onoff(boolean on) {
-        LinearLayout r = row();
-        r.setBackground(Px.box(a, Color.TRANSPARENT, Px.FRAME));
-        for (int k = 0; k < 2; k++) {
-            FrameLayout c = new FrameLayout(a);
-            boolean lit = (k == 0) == on;
-            if (lit) c.setBackgroundColor(Px.ORANGE);
-            c.addView(txt(k == 0 ? "ON" : "OFF", "menu", 1.5f), new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
-            c.setMinimumWidth(dp(48));
-            r.addView(c, lp(dp(52), dp(38)));
+    /** ON / OFF in the menu font, the chosen one on the orange of the selection; set() changes it in place */
+    final class OnOff {
+        final LinearLayout view;
+        private final FrameLayout[] half = new FrameLayout[2];
+
+        OnOff(boolean on) {
+            view = row();
+            view.setBackground(Px.box(a, Color.TRANSPARENT, Px.FRAME));
+            for (int k = 0; k < 2; k++) {
+                FrameLayout c = new FrameLayout(a);
+                c.addView(txt(k == 0 ? "ON" : "OFF", "menu", 1.5f), new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
+                half[k] = c;
+                view.addView(c, lp(dp(52), dp(38)));
+            }
+            set(on);
         }
-        return r;
+
+        void set(boolean on) {
+            for (int k = 0; k < 2; k++) half[k].setBackgroundColor((k == 0) == on ? Px.ORANGE : Color.TRANSPARENT);
+        }
     }
 
-    /** a card row with a title, a hint and an ON / OFF switch; the whole card is the switch */
-    View toggleCard(View icon, String title, String hint, boolean on, Runnable flip) {
+    interface Flip { void on(boolean value); }
+
+    /** a card with a title, a hint and an ON / OFF switch; the whole card is the switch and it updates itself */
+    View toggleCard(View icon, String title, String hint, boolean on, Flip flip) {
         LinearLayout r = row();
         r.setBackground(Px.card(a, false));
         r.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -215,9 +224,31 @@ final class Menu {
         t.addView(txt(title, "menu", 1.5f), lp(WRAP, WRAP));
         if (hint != null) t.addView(hint(hint), lpm(WRAP, WRAP, dp(2)));
         r.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        r.addView(onoff(on), lp(WRAP, WRAP));
+        OnOff sw = new OnOff(on);
+        r.addView(sw.view, lp(WRAP, WRAP));
+        final boolean[] v = { on };
         r.setContentDescription(title + (on ? ", on" : ", off"));
-        r.setOnClickListener(v -> flip.run());
+        r.setOnClickListener(x -> {
+            v[0] = !v[0];
+            sw.set(v[0]);
+            r.setContentDescription(title + (v[0] ? ", on" : ", off"));
+            flip.on(v[0]);
+        });
+        return r;
+    }
+
+    /** a card that acts once when tapped (no state of its own) */
+    View actionCard(String title, String hint, Runnable act) {
+        LinearLayout r = row();
+        r.setBackground(Px.card(a, false));
+        r.setPadding(dp(12), dp(10), dp(12), dp(10));
+        r.setMinimumHeight(dp(64));
+        LinearLayout t = col();
+        t.addView(txt(title, "menu", 1.5f), lp(WRAP, WRAP));
+        if (hint != null) t.addView(hint(hint), lpm(WRAP, WRAP, dp(2)));
+        r.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        r.setContentDescription(title);
+        r.setOnClickListener(x -> act.run());
         return r;
     }
 
@@ -225,33 +256,58 @@ final class Menu {
 
     /**
      * Choices side by side, all in the white menu font (the chosen one on orange, so nothing changes width when the choice
-     * changes); the row wraps when it is too wide.
+     * changes); the row wraps when it is too wide. A tap selects in place (no rebuild) and then tells pick.
      */
-    View seg(String[] titles, int sel, float scale, Pick pick) {
-        android.widget.GridLayout g = new android.widget.GridLayout(a);
-        int cols = titles.length;
-        float avail = a.getResources().getDisplayMetrics().widthPixels / (float) u - 60;
-        CdArt.Font f = CdArt.font(a, "menu");
-        float need = 0;
-        for (String t : titles) need += (f == null ? 40 : f.width(t) * scale) + 20;
-        if (need > avail && cols > 2) cols = (cols + 1) / 2;
-        g.setColumnCount(cols);
-        for (int i = 0; i < titles.length; i++) {
-            FrameLayout c = new FrameLayout(a);
-            c.setBackground(Px.box(a, i == sel ? Color.argb(230, 64, 24, 0) : Color.argb(200, 10, 6, 48), i == sel ? Px.ORANGE : Px.FRAME));
-            c.addView(txt(titles[i], "menu", scale), new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
-            c.setContentDescription(titles[i] + (i == sel ? ", selected" : ""));
-            final int k = i;
-            c.setOnClickListener(v -> pick.on(k));
-            android.widget.GridLayout.LayoutParams p = new android.widget.GridLayout.LayoutParams(
-                    android.widget.GridLayout.spec(i / cols), android.widget.GridLayout.spec(i % cols, 1f));
-            p.width = 0;
-            p.height = dp(46);
-            p.setMargins(dp(2), dp(2), dp(2), dp(2));
-            g.addView(c, p);
+    final class Seg {
+        final android.widget.GridLayout view;
+        private final FrameLayout[] cells;
+        private final String[] titles;
+        private int sel;
+
+        Seg(String[] titles, int sel, float scale, Pick pick) {
+            this.titles = titles;
+            view = new android.widget.GridLayout(a);
+            cells = new FrameLayout[titles.length];
+            int cols = titles.length;
+            float avail = a.getResources().getDisplayMetrics().widthPixels / (float) u - 60;
+            CdArt.Font f = CdArt.font(a, "menu");
+            float need = 0;
+            for (String t : titles) need += (f == null ? 40 : f.width(t) * scale) + 20;
+            if (need > avail && cols > 2) cols = (cols + 1) / 2;
+            view.setColumnCount(cols);
+            for (int i = 0; i < titles.length; i++) {
+                FrameLayout c = new FrameLayout(a);
+                c.addView(txt(titles[i], "menu", scale), new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
+                final int k = i;
+                c.setOnClickListener(v -> {
+                    select(k);
+                    pick.on(k);
+                });
+                android.widget.GridLayout.LayoutParams p = new android.widget.GridLayout.LayoutParams(
+                        android.widget.GridLayout.spec(i / cols), android.widget.GridLayout.spec(i % cols, 1f));
+                p.width = 0;
+                p.height = dp(46);
+                p.setMargins(dp(2), dp(2), dp(2), dp(2));
+                cells[i] = c;
+                view.addView(c, p);
+            }
+            this.sel = -2;
+            select(sel);
         }
-        return g;
+
+        /** -1 = none selected */
+        void select(int i) {
+            if (i == sel) return;
+            sel = i;
+            for (int k = 0; k < cells.length; k++) {
+                boolean on = k == i;
+                cells[k].setBackground(Px.box(a, on ? Color.argb(230, 64, 24, 0) : Color.argb(200, 10, 6, 48), on ? Px.ORANGE : Px.FRAME));
+                cells[k].setContentDescription(titles[k] + (on ? ", selected" : ""));
+            }
+        }
     }
+
+    View seg(String[] titles, int sel, float scale, Pick pick) { return new Seg(titles, sel, scale, pick).view; }
 
     /** a card holding a column */
     LinearLayout card() {

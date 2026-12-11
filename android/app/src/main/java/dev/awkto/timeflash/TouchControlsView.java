@@ -47,6 +47,10 @@ public class TouchControlsView extends View {
     private final int[] faceAction = cfgAction.clone(); // what each face button does now (#58: depends on the play mode)
     private final String[] faceLabel = cfgLabel.clone();
     private final boolean[] faceShown = { true, true, true, true };
+    // the layout pass over the face buttons (layoutFaces): whatever is hidden, the ones left are re-centred on the diamond's middle;
+    // a single one left (JUMP in Classic, Original and the one-period modes) sits right in the middle and is 1.3x as big
+    private float faceDX, faceDY;
+    private int faceCount = 4;
     private int controlMode = -2; // last nativeControlMode() value, -2 = not read yet
     private boolean haptics = true;
     private boolean gamepadMode = false; // only the gear (a gamepad is connected or the controls are off)
@@ -121,7 +125,7 @@ public class TouchControlsView extends View {
             faceLabel[i] = cfgLabel[i];
             faceShown[i] = true;
         }
-        if (m < 0 || (mode == 3 && !menus)) { invalidate(); return; } // unknown (no engine yet) or Free: as configured
+        if (m < 0 || (mode == 3 && !menus)) { layoutFaces(); invalidate(); return; } // unknown (no engine yet) or Free: as configured
         for (int i = 0; i < 4; i++) {
             int a = cfgAction[i];
             if (menus) {
@@ -133,6 +137,7 @@ public class TouchControlsView extends View {
             else if (a != JUMP && a != START) faceShown[i] = false;
             if (!faceShown[i]) { faceAction[i] = 0; faceLabel[i] = ""; }
         }
+        layoutFaces();
         // a finger on a face button that just went away lets go of it; the d-pad and the other buttons stay held
         boolean dropped = false;
         for (int k = pointers.size() - 1; k >= 0; k--) {
@@ -269,14 +274,33 @@ public class TouchControlsView extends View {
     }
 
     /** Xbox layout: A bottom, B right, X left, Y top */
-    private float[] facePos(int i) {
-        switch (i) {
-            case 0: return new float[] { abxyX, abxyY + abxySpread };
-            case 1: return new float[] { abxyX + abxySpread, abxyY };
-            case 2: return new float[] { abxyX - abxySpread, abxyY };
-            default: return new float[] { abxyX, abxyY - abxySpread };
+    /** the diamond place of a face button, before re-centring (Xbox layout: A bottom, B right, X left, Y top), as -1..1 */
+    private static final float[][] DIAMOND = { { 0, 1 }, { 1, 0 }, { -1, 0 }, { 0, -1 } };
+
+    /**
+     * The layout pass: the shown face buttons keep their diamond places relative to each other, and the group is moved so the
+     * middle of its bounding box is the middle of the diamond (abxy). Runs when the mode changes the buttons and on a resize.
+     */
+    private void layoutFaces() {
+        float x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+        faceCount = 0;
+        for (int i = 0; i < 4; i++) {
+            if (!faceShown[i]) continue;
+            faceCount++;
+            x0 = Math.min(x0, DIAMOND[i][0]);
+            x1 = Math.max(x1, DIAMOND[i][0]);
+            y0 = Math.min(y0, DIAMOND[i][1]);
+            y1 = Math.max(y1, DIAMOND[i][1]);
         }
+        faceDX = faceCount == 0 ? 0 : -(x0 + x1) / 2;
+        faceDY = faceCount == 0 ? 0 : -(y0 + y1) / 2;
     }
+
+    private float[] facePos(int i) {
+        return new float[] { abxyX + (DIAMOND[i][0] + faceDX) * abxySpread, abxyY + (DIAMOND[i][1] + faceDY) * abxySpread };
+    }
+
+    private float faceR(int i) { return faceCount == 1 ? btnR * 1.3f : btnR; }
 
     private int faceMask(float x, float y) {
         int best = -1;
@@ -284,7 +308,7 @@ public class TouchControlsView extends View {
         for (int i = 0; i < 4; i++) {
             if (!faceShown[i]) continue;
             float[] p = facePos(i);
-            float d = (float) Math.hypot(x - p[0], y - p[1]);
+            float d = (float) Math.hypot(x - p[0], y - p[1]) * btnR / faceR(i);
             if (d < bestD) { bestD = d; best = i; }
         }
         return best < 0 ? 0 : faceAction[best];
@@ -427,16 +451,17 @@ public class TouchControlsView extends View {
             if (!faceShown[i]) continue;
             float[] p = facePos(i);
             boolean on = faceAction[i] != 0 && (mask & faceAction[i]) != 0 && pressedFace(i);
+            float r = faceR(i);
             fill.setColor(col(on ? tints[i] : base, 1f));
-            c.drawCircle(p[0], p[1], btnR, fill);
+            c.drawCircle(p[0], p[1], r, fill);
             stroke.setColor(col(tints[i], 0.95f));
-            c.drawCircle(p[0], p[1], btnR, stroke);
+            c.drawCircle(p[0], p[1], r, stroke);
             text.setColor(col(on ? Color.WHITE : tints[i], 1f));
-            text.setTextSize(btnR * 0.78f);
-            c.drawText(FACE[i], p[0], p[1] - btnR * 0.05f, text);
-            text.setTextSize(btnR * 0.3f);
+            text.setTextSize(r * 0.78f);
+            c.drawText(FACE[i], p[0], p[1] - r * 0.05f, text);
+            text.setTextSize(r * 0.3f);
             text.setColor(col(on ? Color.WHITE : edge, 0.9f));
-            c.drawText(faceLabel[i], p[0], p[1] + btnR * 0.55f, text);
+            c.drawText(faceLabel[i], p[0], p[1] + r * 0.55f, text);
         }
 
         // start pill
