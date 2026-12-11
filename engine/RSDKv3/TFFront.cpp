@@ -36,13 +36,14 @@ extern int viewOffsetX, viewOffsetY, viewWidth, viewHeight;
 bool tfClassicMenus = false, tfClassicMenusCfg = false;
 // Native front (the Android app): the platform draws the title and the save slots itself, so this front end is never shown.
 // [TimeFlash] NativeStart says what one engine run does: "continue N", "new N <mode>", "level N <stage folder>" (a used slot from
-// that act), "newlevel N <mode> <stage folder>", "intro" (the original Sega logo and title, until it would go on), or empty
+// that act), "newlevel N <mode> <stage folder>" (both new forms may end with "tails" for a Tails game), "intro" (the original Sega logo and title, until it would go on), "video <name>"
+// (videos/<name>.ogv, then quit), or empty
 // (the original menus with ClassicMenus=true; otherwise nothing). Wherever this front end would open (game over, the pause
 // menu's Exit, the end of the credits), the engine quits instead and the app shows its slot screen again.
 bool tfNativeFront = false, tfNativeFrontCfg = false;
 char tfNativeStartCfg[0x80] = "";
 static char tfNativeStart[0x80] = "";
-static bool tfNativeBooted = false, tfNativeIntro = false, tfNativeClassic = false;
+static bool tfNativeBooted = false, tfNativeIntro = false, tfNativeClassic = false, tfNativeVideo = false;
 
 // ---- palette (web/index.html :root, Android Ui.java) ----
 #define C_BG        TF_RGB(0x0d, 0x0f, 0x1e)
@@ -656,13 +657,13 @@ static void RunOriginalFlow()
 }
 
 // the state the menus set before the first stage of a game (Menu/LoadSaveMenu.txt, Title/Select.txt), then LoadStage
-static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
+static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL, int player = 0)
 {
     if (!tfSideRead)
         SideRead();
     int *r = SlotRAM(slot);
     if (fresh) {
-        r[0] = 0;     // Sonic
+        r[0] = player == 1 ? 1 : 0; // Sonic, or Tails (the app offers him once the game was finished)
         r[1] = 3;     // lives
         r[2] = 0;     // score
         r[3] = 1;     // stage list position + 1: Palmtree Panic 1 Present
@@ -1130,9 +1131,18 @@ static void NativeQuit(const char *why)
 
 static bool NativeBoot()
 {
-    char verb[16] = "", a[0x40] = "", b[0x40] = "";
+    char verb[16] = "", a[0x40] = "", b[0x40] = "", c[0x10] = "";
     int slot = 0;
-    int n = sscanf(tfNativeStart, "%15s %d %63s %63s", verb, &slot, a, b);
+    if (!strncasecmp(tfNativeStart, "video ", 6)) {
+        // "video <name>": play videos/<name>.ogv from the game folder (the Steam release's endings), then back to the app
+        char name[0x40];
+        snprintf(name, sizeof(name), "%s", tfNativeStart + 6);
+        tfNativeVideo = true;
+        printf("TF: native front: video %s\n", name);
+        PlayVideoFile(name); // missing file: nothing plays and the next load quits
+        return true;
+    }
+    int n = sscanf(tfNativeStart, "%15s %d %63s %63s %15s", verb, &slot, a, b, c);
     if (n >= 1 && !strcasecmp(verb, "intro")) {
         tfNativeIntro = true;
         tfFrontBypass = true;
@@ -1171,7 +1181,9 @@ static bool NativeBoot()
         return true;
     }
     const char *folder = level ? (isNew ? b : a) : NULL;
-    StartGame(slot, isNew, mode, folder);
+    // a new game may name its character last: "new N <mode> tails", "newlevel N <mode> <folder> tails"
+    const char *who = !strcasecmp(verb, "new") ? b : !strcasecmp(verb, "newlevel") ? c : "";
+    StartGame(slot, isNew, mode, folder, isNew && !strcasecmp(who, "tails") ? 1 : 0);
     return true;
 }
 
@@ -1181,6 +1193,10 @@ static bool NativeIntercept()
     if (!tfNativeBooted) {
         tfNativeBooted = true;
         return NativeBoot();
+    }
+    if (tfNativeVideo) {
+        NativeQuit("end of the video");
+        return true;
     }
     if (tfNativeIntro) { // the intro wants to go on (Press Start -> the menu, or the title demo): back to the app
         NativeQuit("end of the intro");

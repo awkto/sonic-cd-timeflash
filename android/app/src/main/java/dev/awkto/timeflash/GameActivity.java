@@ -43,6 +43,11 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
     public static native void nativeSetZoom(int level);              // #52: 0 default, 1 (1.25x), 2 (1.5x); zones only
     public static native void nativeBackKey(boolean mayQuit);
+    public static native void nativePauseInfo(int[] out);          // the game's pause menu: open, zone, act, period, stones, machine, hologram, state, button (TFPause.cpp)
+    public static native void nativePauseSelect(int button);         // pick Continue (0) / Restart (1) / Exit (2) in the game's pause menu
+    public static native void nativeSetPausePanel(int on);           // 0: the app draws the pause status itself (PauseOverlay)
+    public static native void nativeCaptureRequest();                // a picture of the zone being played (ZonePics)
+    public static native String nativeCaptureTake(int[] out);        // out = w, h, ARGB pixels; returns the stage folder, or null
     public static native void nativeQuit(); // end the run cleanly from the engine thread (saves the slot's play time), then SDL closes us       // Back: the title menus' back / quit on the title / settings in a stage
 
     /** set by the settings page ("Quit game" / "Restart game"); handled when the game comes back */
@@ -174,7 +179,12 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             game.addView(sdl, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             root.addView(game, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             controls = new TouchControlsView(this, false, openSettings);
-            root.addView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            // the pause screen takes the place of the controls while the game's pause menu is open
+            FrameLayout below = new FrameLayout(this);
+            below.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            pause = new PauseOverlay(this, pauseActions());
+            below.addView(pause, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            root.addView(below, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         } else {
             FrameLayout root = new FrameLayout(this);
             root.setBackgroundColor(0xFF000000);
@@ -182,10 +192,96 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             root.addView(sdl, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             controls = new TouchControlsView(this, true, openSettings);
             root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            // landscape: the pause screen on the left half, the game's own menu stays on the right
+            pause = new PauseOverlay(this, pauseActions());
+            root.addView(pause, new FrameLayout.LayoutParams(getResources().getDisplayMetrics().widthPixels * 52 / 100, ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.Gravity.START));
         }
         controls.setOpenMap(this::openMap);
         controls.setZoom(appliedZoom, this::cycleZoom);
         if (mSurface != null) mSurface.requestFocus();
+    }
+
+    // ---- the app's pause screen and the zone pictures (TFPause.cpp / TFAndroid.cpp), polled on the UI thread
+    private PauseOverlay pause;
+    private final android.os.Handler poll = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final int[] pauseInfo = new int[9];
+    private int[] capBuf;
+    private String capFolder;
+    private long capSince, lastCapAsk;
+    private boolean capSaved, panelOff, mapAsked;
+
+    private PauseOverlay.Actions pauseActions() {
+        return new PauseOverlay.Actions() {
+            public void pick(int b) {
+                try {
+                    nativePauseSelect(b);
+                } catch (UnsatisfiedLinkError e) {
+                    Log.e(TAG, "engine bridge missing", e);
+                }
+            }
+            public void map() { openMap(); }
+            public void options() { openSettings(); }
+            public void spindash() {
+                String sd = "classic".equals(Prefs.spindash(GameActivity.this)) ? "modern" : "classic";
+                Prefs.set(GameActivity.this, "spindash", sd);
+                try {
+                    nativeSetSpindash("classic".equals(sd) ? 1 : 0);
+                    appliedSpindash = sd;
+                } catch (UnsatisfiedLinkError e) {
+                    Log.e(TAG, "engine bridge missing", e);
+                }
+            }
+        };
+    }
+
+    private final Runnable poller = new Runnable() {
+        @Override public void run() {
+            try {
+                if (!panelOff) {
+                    nativeSetPausePanel(0);
+                    panelOff = true;
+                }
+                nativePauseInfo(pauseInfo);
+                if (pause != null && mapOverlay == null) pause.update(pauseInfo);
+                captureTick(pauseInfo[0] != 0);
+                if (getIntent().getBooleanExtra(FrontActivity.EXTRA_OPEN_MAP, false) && !mapAsked && capFolder != null
+                        && System.currentTimeMillis() - capSince > 2500 && MapNative.nativeInStage()) {
+                    mapAsked = true; // Extras > Level map: open it once the zone runs (after its title card)
+                    openMap();
+                }
+            } catch (UnsatisfiedLinkError e) {
+                return;
+            }
+            poll.postDelayed(this, 100);
+        }
+    };
+
+    /**
+     * Zone pictures for the menus' cards: every 2 s a frame of the zone being played; the first one after 9 s in a stage (past its
+     * title card) is kept as zonepics/<stage folder>.png, once per visit of that stage.
+     */
+    private void captureTick(boolean paused) {
+        long now = System.currentTimeMillis();
+        if (capBuf == null) capBuf = new int[2 + 512 * 288];
+        String f = nativeCaptureTake(capBuf);
+        if (f != null) {
+            if (!f.equals(capFolder)) {
+                capFolder = f;
+                capSince = now;
+                capSaved = false;
+            } else if (!capSaved && now - capSince > 9000 && !paused && mapOverlay == null) {
+                capSaved = true;
+                final String folder = f;
+                final int w = capBuf[0], h = capBuf[1];
+                final int[] px = capBuf.clone();
+                new Thread(() -> ZonePics.save(this, folder, px, w, h), "zonepic").start();
+            }
+        }
+        if (!paused && now - lastCapAsk > 2000) {
+            lastCapAsk = now;
+            nativeCaptureRequest();
+        }
     }
 
     // ---- level map overlay (#26, MapOverlayView): pauses the engine, Back / X returns to the game
@@ -291,6 +387,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
 
     @Override
     protected void onPause() {
+        poll.removeCallbacks(poller);
         if (controls != null) controls.release();
         super.onPause();
     }
@@ -314,6 +411,9 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         }
         controls.reloadPrefs();
         updateControls();
+        poll.removeCallbacks(poller);
+        poll.postDelayed(poller, 100);
+        if (pause != null) pause.refresh();
         // the settings page may have changed these: apply them live (TFAndroid.cpp, on the engine thread at the next frame)
         String m = Prefs.mode(this), t = Prefs.transition(this), sp = Prefs.transitionSpeed(this);
         String st = Prefs.soundtrack(this), sd = Prefs.spindash(this), cam = Prefs.camera(this);

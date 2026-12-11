@@ -44,6 +44,8 @@ public final class SaveSlots {
         public String mode = null; // rings / free / modern / classic / debug, null = not set (a save from the original menus)
         public boolean completed;   // the ending was reached once
         public boolean noBoss, noFlightAssist; // #73 rules of the slot: no act 3 / boss (#75), sidekick flight assist off (#76)
+        public int player;          // 0 Sonic, 1 Tails (the save's own character)
+        public int period;          // the last time period played (0 Present, 1 Past, 2 Good Future, 3 Bad Future)
 
         public String title() {
             if (!used) return "Empty";
@@ -74,6 +76,9 @@ public final class SaveSlots {
     }
 
     private static int base(int slot) { return slot <= 4 ? (slot - 1) * 8 : 4096 + (slot - 5) * 8; }
+
+    /** the 2011 game's own unlock (SaveRAM[36], set when the game is finished): Tails can be picked for a new game */
+    public boolean tailsUnlocked() { return ram[36] != 0; }
 
     private boolean used(int slot) { return slot >= 1 && slot <= SLOTS && ram[base(slot) + 3] > 0; }
 
@@ -183,6 +188,8 @@ public final class SaveSlots {
             if (v.goodZones[z] == 2) v.goodCount++;
         }
         v.lives = ram[b + 1];
+        v.player = ram[b] == 1 ? 1 : 0;
+        v.period = side[n].period >= 0 && side[n].period <= 3 ? side[n].period : 0;
         v.score = ram[b + 2];
         v.secs = side[n].playSecs;
         v.mode = side[n].mode;
