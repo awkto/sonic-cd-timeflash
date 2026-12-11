@@ -351,8 +351,8 @@ static void FormatScore(int sc, char *out, size_t n)
 }
 
 // ---- modes offered (front-end order) ----
-#define TF_MODE_CARDS 6
-static const int tfModeOrder[TF_MODE_CARDS] = { TF_GM_RINGS, TF_GM_FREE, TF_GM_MODERN, TF_GM_CLASSIC, TF_GM_ORIGINAL, TF_GM_FUTURE };
+#define TF_MODE_CARDS 9
+static const int tfModeOrder[TF_MODE_CARDS] = { TF_GM_RINGS, TF_GM_FREE, TF_GM_MODERN, TF_GM_CLASSIC, TF_GM_ORIGINAL, TF_GM_FUTURE, TF_GM_PAST, TF_GM_PRESENT, TF_GM_BADFUTURE };
 static const char *ModeTitle(int m)
 {
     switch (m) {
@@ -361,7 +361,10 @@ static const char *ModeTitle(int m)
         case TF_GM_MODERN: return "Modern";
         case TF_GM_CLASSIC: return "Classic";
         case TF_GM_ORIGINAL: return "Original";
-        case TF_GM_FUTURE: return "Future";
+        case TF_GM_FUTURE: return "Good Future";
+        case TF_GM_PAST: return "Past";
+        case TF_GM_PRESENT: return "Present";
+        case TF_GM_BADFUTURE: return "Bad Future";
         default: return "Not set";
     }
 }
@@ -372,7 +375,10 @@ static void ModeHint(int m, char *out, size_t n)
         case TF_GM_FREE: snprintf(out, n, "Past, Present or Future whenever you like, no cost"); break;
         case TF_GM_MODERN: snprintf(out, n, "Time posts give credits: arm a trip, then keep running"); break;
         case TF_GM_CLASSIC: snprintf(out, n, "Original time post rules, instant warp, no cutscene"); break;
-        case TF_GM_FUTURE: snprintf(out, n, "Good Future zones only: no time travel, no Past"); break;
+        case TF_GM_FUTURE: snprintf(out, n, "Good Future only, no time travel"); break;
+        case TF_GM_PAST: snprintf(out, n, "Past only, no time travel"); break;
+        case TF_GM_PRESENT: snprintf(out, n, "Present only, no time travel"); break;
+        case TF_GM_BADFUTURE: snprintf(out, n, "Bad Future only, no time travel"); break;
         default: snprintf(out, n, "The original game: time posts, warp cutscene and reload"); break;
     }
 }
@@ -385,6 +391,9 @@ static uint32_t ModeColor(int m)
         case TF_GM_CLASSIC: return TF_RGB(0xc8, 0x9c, 0xff);
         case TF_GM_ORIGINAL: return TF_RGB(0xf2, 0xa0, 0x7b);
         case TF_GM_FUTURE: return TF_RGB(0x4d, 0xe0, 0xd8);
+        case TF_GM_PAST: return TF_RGB(0xd9, 0xb0, 0x6a);
+        case TF_GM_PRESENT: return TF_RGB(0xe8, 0xec, 0xff);
+        case TF_GM_BADFUTURE: return TF_RGB(0xff, 0x6b, 0x6b);
         default: return C_FAINT;
     }
 }
@@ -490,7 +499,7 @@ static int Layout(int screen, TFItem *it)
             return TF_SLOTS;
         }
         case SC_MODE: {
-            float w = fminf(ContentW(), 340.f), h = 27, gap = 2, y0 = 47;
+            float w = fminf(ContentW(), 340.f), h = 19, gap = 1, y0 = 44;
             for (int i = 0; i < TF_MODE_CARDS; ++i) it[i] = { (W - w) * 0.5f, y0 + i * (h + gap), w, h };
             return TF_MODE_CARDS;
         }
@@ -726,8 +735,8 @@ static void StartGame(int slot, bool fresh, int mode, const char *folder = NULL)
                 break;
             }
     }
-    if (tfGameMode == TF_GM_FUTURE && zonePos < 70) { // #74: the save keeps the vanilla Present position, the Future mode plays that act's Good Future
-        zonePos = TF_FutureStage(zonePos);
+    if (TF_SinglePeriod(tfGameMode) && zonePos < 70) { // #74, #79: the save keeps the vanilla Present position, a single-period mode plays that act in its period
+        zonePos = TF_PeriodStage(zonePos, TF_ModePeriod(tfGameMode));
         if (list == STAGELIST_SPECIAL)
             SetGlobalVariableByName("SpecialStage.NextZone", zonePos);
         else
@@ -1659,13 +1668,13 @@ static void DrawModes(TFCanvas *c, float a, float off)
         uint32_t col = ModeColor(m);
         TFUI_RoundRect(c, b.x, b.y, b.w, b.h, 8, f ? C_SURFACEHI : C_SURFACE, a);
         TFUI_RoundRect(c, b.x, b.y, b.w, b.h, 8, f ? col : C_LINE, a, f ? 1.0f : 0.6f);
-        TFUI_RoundRect(c, b.x + 8, b.y + 8, 3, b.h - 16, 1.5f, col, a * (f ? 1 : 0.6f));
-        TFUI_Text(c, TF_FONT_BOLD, 9, b.x + 18, b.y + 12, ModeTitle(m), C_INK, a);
+        TFUI_RoundRect(c, b.x + 8, b.y + 5, 3, b.h - 10, 1.5f, col, a * (f ? 1 : 0.6f));
+        TFUI_Text(c, TF_FONT_BOLD, 8, b.x + 18, b.y + 8.5f, ModeTitle(m), C_INK, a);
         char h[0x80];
         ModeHint(m, h, sizeof(h));
-        TFUI_Text(c, TF_FONT_BODY, 6.3f, b.x + 18, b.y + 22, h, C_DIM, a);
+        TFUI_Text(c, TF_FONT_BODY, 5.8f, b.x + 18, b.y + 16, h, C_DIM, a);
         if (tfPurpose == P_CHANGE && tfSide[tfSlotSel].mode == m)
-            DrawChip(c, b.x + b.w - 8, b.y + 8, "CURRENT", col, a);
+            DrawChip(c, b.x + b.w - 8, b.y + 5, "CURRENT", col, a);
     }
 }
 

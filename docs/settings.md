@@ -16,7 +16,7 @@ How each feature works is in [how-it-works.md](how-it-works.md).
 
 | Key | Values (shipped default first) | Env | Notes |
 |---|---|---|---|
-| `GameMode` | `rings`, `free`, `modern`, `classic`, `future`, `original` (`debug`) | `RSDK_TF_GAMEMODE` | F5 / Shift+F5 in game (web: 5) cycles the modes. `future` (#74): Good Future zones only, see below |
+| `GameMode` | `rings`, `free`, `modern`, `classic`, `future`, `past`, `present`, `badfuture`, `original` (`debug`) | `RSDK_TF_GAMEMODE` | F5 / Shift+F5 in game (web: 5) cycles the modes. `future` / `past` / `present` / `badfuture`: one period only, see below |
 | `DebugKeys` | native / Android `false`, web `true`, dev `true` | `RSDK_TF_DEBUGKEYS` | F1-F4 (web 1-4) jump to Present / Past / Good Future / Bad Future in any mode |
 | `RingCost` | `10` | `RSDK_TF_RINGCOST` | rings per travel in Rings mode |
 | `ModernRunFrames` | `90` | `RSDK_TF_MODERNRUN` | frames of top-speed running after arming a warp in Modern mode (vanilla posts: 204) |
@@ -27,14 +27,33 @@ How each feature works is in [how-it-works.md](how-it-works.md).
 In Modern, Free and Rings a key or pad button used as a TimeFlash button does not also press its game button, so on a gamepad only
 A jumps. Settings files from 0.1 (`KeyTravel` / `PadTravel`) are migrated on start.
 
-## Future mode (Good Future zones only)
+## Single-period modes (one time period only)
 
-`GameMode=future` plays every act in its Good Future: a new game starts in R11C, an act end goes on to the next act's Good Future (R11C,
-R12C, R13C, then R31C), act 3 is always the Good one, the time posts are scenery and there are no travel buttons (the debug keys do nothing
-either). Finishing act 1 or 2 earns the zone's Good Future credit (the Past machine is never there to destroy), so the ending can be the good
-one. The save keeps the normal position (the Present stage of the act that is next), so a slot switched to another mode later continues in
-that act's Present, and a slot switched to Future continues in that act's Good Future. A level select (`level N R12A`) opens the Good Future
-of the act asked for.
+`GameMode=future|past|present|badfuture` (#74, #79): four separate modes, one per period, so that a save slot carries the choice in its own `Mode=`
+key. Every act is played in that one period and there is no time travel at all: the time posts are scenery, there are no travel buttons and
+the debug keys do nothing.
+
+| `GameMode` (engine id) | Plays | Acts 1 and 2 | Act 3 |
+|---|---|---|---|
+| `future` (5), also `goodfuture`, `good` | Good Future only | R*1C, R*2C | the Good Future (R*3C) |
+| `past` (6) | Past only | R*1B, R*2B | the one the game chose (see below) |
+| `present` (7) | Present only | R*1A, R*2A | the one the game chose |
+| `badfuture` (8), also `bad` | Bad Future only | R*1D, R*2D | the Bad Future (R*3D) |
+
+`future` is the name the beta used for the Good Future, so beta saves (`Mode=future`) load unchanged. Act 3 of a zone exists only as a Good and a
+Bad Future. The Good and the Bad Future modes play theirs; Past and Present have none of their own, so they keep the game's own choice: the Good
+one only when both machines of the zone were destroyed, otherwise the Bad one (a Present game never destroys a machine, so it always gets the
+Bad one).
+
+Credits ("Good Future" per zone, shown on the slot cards, and the good ending):
+- Good Future mode: finishing act 1 or 2 earns the zone's credit (the Past machine is never there to destroy); act 3 is the Good one.
+- Past mode: the usual way, by destroying the Past machine; nothing else changes (Transporter script, results, Good_Future_List).
+- Present and Bad Future modes earn none (no machine, no Good Future). The good ending still comes from the seven time stones.
+
+The save keeps the normal position (the Present stage of the act that is next), so a slot switched to another mode later continues in
+that act's Present, and a slot switched to one of these modes continues in that act's period. A level select (`level N R12A`, from any period's
+name) opens the act in the period played. Script globals: `TimeFlash.GameMode` (5-8) and `TimeFlash.Period` (-1, or 0 Present, 1 Past, 2 Good
+Future, 3 Bad Future). In the app: mode ids `future`, `past`, `present`, `badfuture` (titles Good Future, Past, Present, Bad Future); F5 does not cycle them.
 
 ## Rules (No boss, Sidekick flight assist off)
 
@@ -45,7 +64,7 @@ script globals `TimeFlash.NoBoss` and `TimeFlash.NoFlightAssist` on every stage 
 
 | Key | Values | Env | Notes |
 |---|---|---|---|
-| `NoBoss` | `false`, `true` | `RSDK_TF_NOBOSS` | act 3 and its boss are skipped in every zone: the end of act 2 goes to the next zone's act 1 (in any period, the next zone's Good Future in Future mode) and the slot is saved as after a finished act 3. After Metallic Madness 2 the ending starts (the staff credits, the slot is finished, `Completed=1`), the way it does after the final boss. The level select does not list act 3 (app) |
+| `NoBoss` | `false`, `true` | `RSDK_TF_NOBOSS` | act 3 and its boss are skipped in every zone: the end of act 2 goes to the next zone's act 1 (in any period, in the period played in the single-period modes) and the slot is saved as after a finished act 3. After Metallic Madness 2 the ending starts (the staff credits, the slot is finished, `Completed=1`), the way it does after the final boss. The level select does not list act 3 (app) |
 | `NoFlightAssist` | `false`, `true` | `RSDK_TF_NOFLIGHTASSIST` | the AI sidekick Tails does not fly or carry the lead. Sonic CD has no AI sidekick, so in CD the rule is stored and pushed but changes nothing: a Tails the player controls keeps his flight |
 
 Live: the web page's switches and the harness (`tfset rules <bits>`, `tfset noboss <0|1>`, `tfset noflightassist <0|1>`) change them for quick play;
@@ -123,7 +142,7 @@ decompilation's own and documented in the file.
 
 ## Web page URL options
 
-The web page remembers every choice in the browser. These URL parameters set them too: `?mode=rings|free|modern|classic|future|original`, `?noboss=0|1`, `?noflightassist=0|1`, `?jumpvol=<1-100>`,
+The web page remembers every choice in the browser. These URL parameters set them too: `?mode=rings|free|modern|classic|future|past|present|badfuture|original`, `?noboss=0|1`, `?noflightassist=0|1`, `?jumpvol=<1-100>`,
 `?debugkeys=0|1`, `?camera=classic|mania`, `?jump=cd|classic|hybrid`, `?zoom=0|1|2`, `?ff=<speed>`, `?skipend=0|1`, `?warpsound=0|1`, `?classicmenus=0|1`,
 `?aspect=4:3|16:10|16:9|wide|21:9|fit|<width>`, `?scale=sharp|integer|smooth`, `?fps=1` (frame counter), `?list=1&pos=N`
 (boot straight into a stage by stage list position).

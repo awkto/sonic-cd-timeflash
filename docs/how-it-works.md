@@ -47,10 +47,10 @@ Contents:
 - [Level map](#level-map)
 
 ## Play modes
-`[TimeFlash] GameMode=rings|free|modern|classic|future|original` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
+`[TimeFlash] GameMode=rings|free|modern|classic|future|past|present|badfuture|original` (shipped default **`rings`** in all three ini files; env `RSDK_TF_GAMEMODE`).
 `original` was called `debug` up to 0.9.9 (#70); `debug` and `vanilla` are still read as `original`, in settings.ini, the save slot sidecar
 (`TimeFlashSaves.ini` `Mode=`), the Android prefs, `?mode=` and the web page's localStorage.
-**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles original -> classic -> modern -> free -> rings (Future is picked on the mode cards, not cycled), with a short
+**F5** in game (web: **5**, the **Mode** button, or the Mode dropdown next to Start at) cycles original -> classic -> modern -> free -> rings (the single-period modes are picked on the mode cards, not cycled), with a short
 on-screen notice (drawn with a built-in 5x7 pixel font, no game assets), the window title and, on the web page, a toast. Shift+F5 goes back. While
 TimeFlash is on, the dev menu's "reload all assets" moves to **Ctrl+F5**. The names live in one table (`tfGameModeNames` in `TimeFlash.cpp`; the
 ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
@@ -64,13 +64,15 @@ ini comments, `web/index.html` and the legend repeat them), so a rename is easy.
 | `future` (#74) | scenery; no travel at all (no buttons, the debug keys do nothing) | ignored | none |
 | `original` | vanilla: hit a post, run at top speed, then the vanilla Time Warp cutscene and reload (the unmodified game) | ignored | none |
 
-- **Future** (#74, `TF_GM_FUTURE` = 5): Good Future zones only. `TimeFlash.GameMode` 5 makes the post scripts scenery (they only act below 3), the
-  engine clears the TimeFlash button presses and refuses the debug keys, `TimeFlash.Travel` (1 only in Modern / Free / Rings) keeps the travel HUD
-  away. The slot stays on the vanilla "next Present stage" positions: `Global/ActFinish.txt` (`TimeFlash_RulesNext` before the save is written,
-  `TimeFlash_RulesLoad` after) moves the stage that loads to the next act's Good Future (`zone * 10 + 2 / 6 / 8`), act 2 always leads to the Good
-  act 3, and acts 1 / 2 set the zone's Good Future list bit (the credit the Past machine gives in the other modes). A continue and the level
-  select map a Present position to its Good Future the same way (`TF_FutureStage`, `StartGame` in `TFFront.cpp`), so changing a slot's mode in
-  either direction continues in a valid stage. `tests/check_future.sh`.
+- **Single-period modes** (#74, #79, `TF_GM_FUTURE` 5 = Good Future, `TF_GM_PAST` 6, `TF_GM_PRESENT` 7, `TF_GM_BADFUTURE` 8): one time period only.
+  `TimeFlash.GameMode` >= 5 makes the post scripts scenery (they only act below 3), the engine clears the TimeFlash button presses and refuses
+  the debug keys, `TimeFlash.Travel` (1 only in Modern / Free / Rings) keeps the travel HUD away and `TimeFlash.Period` (0 Present, 1 Past, 2 Good,
+  3 Bad Future, -1 otherwise) tells the scripts which. The slot stays on the vanilla "next Present stage" positions: `Global/ActFinish.txt`
+  (`TimeFlash_RulesNext` before the save is written, `TimeFlash_RulesLoad` after) moves the stage that loads to the next act in the period
+  (`zone * 10 + period`, `+ 4` for act 2; act 3: Good 8, Bad 9, Past / Present keep the game's choice). The Good Future mode also sets the zone's Good
+  Future list bit at acts 1 and 2 (the credit the Past machine gives in the other modes) and forces the Good act 3; the Bad Future mode forces
+  the Bad one. A continue and the level select map a Present position the same way (`TF_PeriodStage`, `StartGame` in `TFFront.cpp`), so changing a
+  slot's mode in either direction continues in a valid stage. `tests/check_future.sh` (Good Future), `tests/check_period.sh` (Past, Present, Bad Future).
 - **Rules** (#73, #75, #76): `NoBoss` / `NoFlightAssist` ([settings.md](settings.md#rules-no-boss-tails-flight-off)) are per slot: `TimeFlashSaves.ini`
   `[SlotN] NoBoss=1` / `NoFlightAssist=1` (kept by the engine and `SaveSlots.java`), pushed as `TimeFlash.NoBoss` / `NoFlightAssist` on every stage load.
   No boss: `TimeFlash_RulesNext` turns the act 2 end into the next zone's act 1 Present (`(zone + 1) * 10`) before the save is written, so the

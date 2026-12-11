@@ -42,7 +42,7 @@ public class FrontActivity extends Activity {
     private Ui ui;
 
     /** engine mode colours of the front end (TFFront.cpp ModeColor), by Prefs.MODES order */
-    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255), Color.rgb(77, 224, 216), Color.rgb(242, 160, 123) };
+    private static final int[] MODE_COLORS = { Ui.ACCENT, Color.rgb(107, 226, 154), Ui.BLUE, Color.rgb(200, 156, 255), Color.rgb(77, 224, 216), Color.rgb(217, 176, 106), Color.rgb(232, 236, 255), Color.rgb(255, 107, 107), Color.rgb(242, 160, 123) };
 
     @Override
     protected void onResume() {

@@ -19,6 +19,12 @@
 
 
 sub ObjectMain
+	// TimeFlash #75 / #79: the No boss rule in the Bad Future only mode ends the game here (see R83CSetup.txt)
+	if TimeFlash.EndNow == 1
+		TimeFlash.EndNow = 0
+		CreateTempObject(TypeName[Fade Screen], 0, Object.XPos, Object.YPos)
+	end if
+
 	Object.Rotation++
 	Object.Rotation %= 144
 

@@ -27,8 +27,8 @@ import java.nio.charset.StandardCharsets;
 public final class SaveSlots {
     public static final int SLOTS = 8;
     static final int SAVEDATA_SIZE = 0x2000;
-    /** engine ids (TFGameMode): 0 original, 1 classic, 2 modern, 3 free, 4 rings, 5 future (Good Future only, #74) */
-    static final String[] ENGINE_MODES = { "original", "classic", "modern", "free", "rings", "future" };
+    /** engine ids (TFGameMode): 0 original, 1 classic, 2 modern, 3 free, 4 rings, 5 future (Good Future only, #74), 6 past, 7 present, 8 badfuture (#79) */
+    static final String[] ENGINE_MODES = { "original", "classic", "modern", "free", "rings", "future", "past", "present", "badfuture" };
     public static final String[] ZONES = { "Palmtree Panic", "Collision Chaos", "Tidal Tempest", "Quartz Quadrant", "Wacky Workbench",
                                            "Stardust Speedway", "Metallic Madness" };
 
@@ -136,6 +136,8 @@ public final class SaveSlots {
         if (v == null || v.isEmpty()) return null;
         for (String m : ENGINE_MODES) if (m.equalsIgnoreCase(v)) return m;
         if (v.equalsIgnoreCase("debug") || v.equalsIgnoreCase("vanilla")) return "original";
+        if (v.equalsIgnoreCase("goodfuture") || v.equalsIgnoreCase("good")) return "future"; // #79
+        if (v.equalsIgnoreCase("bad")) return "badfuture";
         if (Character.isDigit(v.charAt(0))) {
             int n = atoi(v);
             if (n < ENGINE_MODES.length) return ENGINE_MODES[n];

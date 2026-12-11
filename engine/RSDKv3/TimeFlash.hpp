@@ -28,7 +28,11 @@ extern char tfModeCfg[0x20];   // settings.ini values (written back unchanged)
 // original = the unmodified game: a time post starts the Time Warp cutscene and reloads the stage (was "debug" up to 0.9.9)
 //   future:  (#74) Good Future zones only: acts 1-2 load their Good Future, an act end goes on to the next act's Good Future, act 3 is
 //            the Good one, time posts are scenery and there are no travel buttons (the save keeps the vanilla next Present position)
-enum TFGameMode { TF_GM_ORIGINAL, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_FUTURE, TF_GM_COUNT };
+enum TFGameMode { TF_GM_ORIGINAL, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM_RINGS, TF_GM_FUTURE, TF_GM_PAST, TF_GM_PRESENT, TF_GM_BADFUTURE, TF_GM_COUNT };
+// #79: the single-period modes (FUTURE = the Good Future, "goodfuture" is an alias of the name "future"): one time period only, no travel at all.
+// Their period (HUD.CurrentTimePeriod values): Present 0, Past 1, Good Future 2, Bad Future 3; -1 for the other modes (script global TimeFlash.Period).
+inline bool TF_SinglePeriod(int m) { return m >= TF_GM_FUTURE && m < TF_GM_COUNT; }
+inline int TF_ModePeriod(int m) { return m == TF_GM_FUTURE ? 2 : m == TF_GM_PAST ? 1 : m == TF_GM_PRESENT ? 0 : m == TF_GM_BADFUTURE ? 3 : -1; }
 // Rules (#73): play rules that combine with every mode. Per save slot (TimeFlashSaves.ini [SlotN] NoBoss=1 / NoFlightAssist=1), and
 // [TimeFlash] NoBoss / NoFlightAssist (env RSDK_TF_NOBOSS / RSDK_TF_NOFLIGHTASSIST) for quick play and as what a new game starts with.
 // Script globals TimeFlash.NoBoss / TimeFlash.NoFlightAssist (#75: act 3 and its boss are skipped, the ending follows Metallic Madness 2;
@@ -36,6 +40,7 @@ enum TFGameMode { TF_GM_ORIGINAL, TF_GM_CLASSIC, TF_GM_MODERN, TF_GM_FREE, TF_GM
 extern bool tfNoBoss, tfNoFlightAssist, tfNoBossCfg, tfNoFlightAssistCfg;
 extern bool tfNoBossNew, tfNoFlightAssistNew; // what a new save slot starts with: the ini value, the env override, or the last live change
 void TF_SetRules(bool noBoss, bool noFlightAssist, bool notify); // live; a running save slot keeps its own (like the mode)
+int TF_PeriodStage(int pos, int period);                // #79: a regular stage position -> the same act in that period (act 3: Good / Bad Future only)
 int TF_FutureStage(int pos);                              // #74: a regular stage list position -> the Good Future of its act (zone * 10 + 2 / 6 / 8)
 void TF_RulesFromBits(int bits, bool notify);             // bit 0 NoBoss, bit 1 NoFlightAssist (web Module.tfReq 500 + bits, harness tfset rules)
 extern int tfGameMode;

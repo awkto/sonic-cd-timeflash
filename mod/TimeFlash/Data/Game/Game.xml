@@ -76,6 +76,8 @@
     <variable name="TimeFlash.NoBoss" value="0" />
     <variable name="TimeFlash.NoFlightAssist" value="0" />
     <variable name="TimeFlash.Travel" value="0" />
+    <!-- #79: -1, or the one period a single-period mode plays (0 Present, 1 Past, 2 Good Future, 3 Bad Future); GameMode 5 future (Good Future), 6 past, 7 present, 8 badfuture -->
+    <variable name="TimeFlash.Period" value="-1" />
     <!-- #75: set by ActFinish after Metallic Madness 2 when NoBoss is on; R8/R83CSetup + R83DSetup start the ending (R8/FadeScreen) when they see it -->
     <variable name="TimeFlash.EndNow" value="0" />
   </variables>
