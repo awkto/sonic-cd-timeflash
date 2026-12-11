@@ -243,7 +243,12 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
                     panelOff = true;
                 }
                 nativePauseInfo(pauseInfo);
-                if (pause != null && mapOverlay == null) pause.update(pauseInfo);
+                if (pause != null && mapOverlay == null) {
+                    boolean was = pause.getVisibility() == View.VISIBLE;
+                    pause.update(pauseInfo);
+                    // closed: keys (Start, a keyboard, a gamepad) go to the game again
+                    if (was && pause.getVisibility() != View.VISIBLE && mSurface != null) mSurface.requestFocus();
+                }
                 captureTick(pauseInfo[0] != 0);
                 if (getIntent().getBooleanExtra(FrontActivity.EXTRA_OPEN_MAP, false) && !mapAsked && capFolder != null
                         && System.currentTimeMillis() - capSince > 2500 && MapNative.nativeInStage()) {

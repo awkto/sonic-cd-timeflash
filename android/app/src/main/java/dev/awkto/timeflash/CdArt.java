@@ -24,7 +24,7 @@ import java.util.Map;
  */
 final class CdArt {
     private static final String TAG = "TimeFlash";
-    static final int VERSION = 1; // bump when the list below changes
+    static final int VERSION = 2; // bump when the list below changes
     private static final Map<String, Bitmap> cache = new HashMap<>();
     private static final Map<String, Font> fonts = new HashMap<>();
 
@@ -275,7 +275,7 @@ final class CdArt {
             crop(M2, "l-original", 259, 35, 88, 8);
             crop(M2, "l-genesis", 259, 44, 88, 8);
             crop(M2, "l-original-hi", 348, 35, 87, 8);
-            crop(M2, "l-genesis-hi", 347, 44, 88, 8);
+            crop(M2, "l-genesis-hi", 348, 44, 87, 8);
             crop(M2, "st-egg0", 259, 513, 40, 40);
             crop(M2, "st-egg1", 259, 554, 40, 40);
             crop(M2, "st-jp", 300, 513, 64, 21);

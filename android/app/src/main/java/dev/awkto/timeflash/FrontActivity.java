@@ -200,7 +200,7 @@ public class FrontActivity extends Activity {
             LinearLayout c = m.row();
             c.setBackground(Px.card(this, false));
             c.setPadding(m.dp(8), m.dp(8), m.dp(8), m.dp(8));
-            c.addView(picture(last.zone < 0 ? 6 : last.zone, Math.max(1, last.act), last.period, 120, 80), Menu.lp(m.dp(120), m.dp(80)));
+            c.addView(picture(last.zone < 0 ? 6 : last.zone, Math.max(1, last.act), slotPeriod(last), 120, 80), Menu.lp(m.dp(120), m.dp(80)));
             LinearLayout info = m.col();
             info.setPadding(m.dp(10), 0, 0, 0);
             info.addView(m.txt("CONTINUE", "so", 2), Menu.lp(Menu.WRAP, Menu.WRAP));
@@ -381,11 +381,11 @@ public class FrontActivity extends Activity {
             meta.addView(m.hint("Tap again to start a new game here"), Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(6)));
             c.setContentDescription("Slot " + s.index + ", empty");
         } else {
-            int zone = s.zone < 0 ? 6 : s.zone, act = s.zone < 0 ? 3 : s.act;
-            pic.addView(picture(zone, act, s.period, 132, 99), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
+            int zone = s.zone < 0 ? 6 : s.zone, act = s.zone < 0 ? 3 : s.act, period = slotPeriod(s);
+            pic.addView(picture(zone, act, period, 132, 99), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
             FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.TOP | Gravity.START);
             sp.leftMargin = sp.topMargin = m.dp(3);
-            pic.addView(periodSign(s.period), sp);
+            pic.addView(periodSign(period), sp);
             FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.BOTTOM | Gravity.END);
             ap.rightMargin = -m.dp(6);
             ap.bottomMargin = -m.dp(8);
@@ -420,6 +420,12 @@ public class FrontActivity extends Activity {
         });
         // hold: the slot's options as before (level select, mode, delete) are on the bar below
         return c;
+    }
+
+    /** the period a slot's card shows: a one-period mode's own period, else the last one played */
+    static int slotPeriod(SaveSlots.Slot s) {
+        for (int i = 0; i < PERIOD_MODES.length; i++) if (PERIOD_MODES[i].equals(s.mode)) return PERIOD_OF[i];
+        return s.period;
     }
 
     private void playSlot(SaveSlots.Slot s) {
