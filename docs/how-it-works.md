@@ -478,6 +478,16 @@ load), the setting `TimeFlash.SkipEnd` (pushed by the engine on every load and l
   1190-1200 frames (20 s) sooner, during the jingle 932, during the tally 332. Score and lives are the same in every case, also with 999
   rings and three 1-ups (159900, 6 lives), in act 3 at the capsule (R13C -> R31A) and on the special stage results (SS1).
 
+**On-screen skip** (for an embedding app whose Start is its own pause, or a touch-only player): `TF_SkipKind()` says what
+a skip button would skip as of the last engine step (`TF_SKIP_ACTEND` 1: sign post / capsule / results / special stage results,
+only with `SkipActEnd` on and before a skip started; `TF_SKIP_TITLECARD` 2: the zone title card sliding in or shown;
+`TF_SKIP_VIDEO` 3: an OGV video; `TF_SKIP_CREDITS` 4) and `TF_SkipRequest()` skips it at the next step (Android:
+`GameActivity.nativeSkipKind` / `nativeSkip`). Everything but the title card gets one Start press for that step, merged into
+the touch input (`TF_TouchStep`), which `TF_SkipOwnsStart` keeps from pausing: the scripts skip exactly as above. The title card is
+not skippable in the game, so it runs through at 16 engine steps per shown frame (`TF_SKIP_HURRY`, whole steps as in fast-forward,
+so the result is the normal one) and the batch stops at the step the card is gone. Not offered: the time travel and the scripted
+scenes listed above.
+
 ## The swap itself (debug keys)
 Set `[TimeFlash] DebugSwap=true` in `settings.ini` (or `RSDK_DEBUG_SWAP=1`; `tools/play.sh` enables it unless `DEBUG_SWAP=0`).
 F1/F2/F3/F4 then request Present/Past/Good Future/Bad Future instead of their usual dev-menu/fullscreen meaning.

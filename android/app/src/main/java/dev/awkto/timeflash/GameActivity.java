@@ -41,6 +41,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     public static native void nativeSetJumpSound(int sound);         // #60: 0 Sonic CD, 1 Sonic 3 style, 2 hybrid
     public static native void nativeSetFastForwardSpeed(int speed);  // #33: 2 / 3 / 4 / 6 (TFFast.cpp; the >> button is a touch bit)
     public static native void nativeSetSkipActEnd(int on);           // #32: 1 Start skips the act end (#48)
+    public static native int nativeSkipKind();                       // what an on-screen SKIP would skip now (TF_SKIP_*), 0 = nothing
+    public static native void nativeSkip();                          // skip it (the game's own Start skip, or run through the title card)
     public static native void nativeSetZoom(int level);              // #52: 0 default, 1 (1.25x), 2 (1.5x); zones only
     public static native void nativeBackKey(boolean mayQuit);
     public static native void nativePauseInfo(int[] out);          // the game's pause menu: open, zone, act, period, stones, machine, hologram, state, button (TFPause.cpp)

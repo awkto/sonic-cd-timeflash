@@ -110,15 +110,110 @@ void TF_FastPushGlobals()
         globalVariables[id] = 0;
 }
 
+static bool tfSkipStart = false; // this step's Start is the on-screen skip's (TF_SkipInput below)
+
 // #48: Start skips the act end. While the sign post spins / the capsule explodes the player still has control and Start
 // would pause, so the scripts set TimeFlash.SkipOpen there and the pause is left to the skip.
 bool TF_SkipOwnsStart()
 {
+    if (tfSkipStart) // the on-screen skip's press (below)
+        return true;
     if (!tfSkipActEnd)
         return false;
     int id = TF_FindGlobal("TimeFlash.SkipOpen");
     return id >= 0 && globalVariables[id] != 0;
 }
+
+// ---- On-screen skip: what a skip button would skip right now, and the skip itself
+// An embedding app whose Start is taken by its own pause (or a touch-only player) cannot press the game's own skip. TF_SkipKind
+// says what is skippable this step; TF_SkipRequest skips it on the next step, the way the game itself does:
+// - the act end (sign post / capsule / results / special stage results, #32) and the credits: one Start press, as from the pad,
+//   that is never also a pause (TF_SkipOwnsStart); with SkipActEnd off the act end is not offered (the scripts would ignore it)
+// - a video (OGV): the same press (ProcessVideo skips on any press)
+// - the zone title card: not skippable in the game, so it is run through at TF_SKIP_HURRY steps per shown frame (the same
+//   whole engine steps as fast-forward, so the result is exactly the normal one) until the card is gone
+static std::atomic<int> tfSkipKindNow(TF_SKIP_NONE), tfSkipReq(0);
+static bool tfSkipHurry = false; // running through the title card
+
+static bool TF_SkipIsType(int slot, const char *name)
+{
+    int t = objectEntityList[slot].type;
+    return t > 0 && t < OBJECT_COUNT && StrComp(typeNames[t], name);
+}
+
+static int TF_SkipTypeId(const char *name)
+{
+    for (int t = 1; t < OBJECT_COUNT; ++t)
+        if (typeNames[t][0] && StrComp(typeNames[t], name))
+            return t;
+    return -1;
+}
+
+static bool TF_SkipAnyOf(int type)
+{
+    if (type <= 0)
+        return false;
+    for (int e = 0; e < ENTITY_COUNT; ++e)
+        if (objectEntityList[e].type == type)
+            return true;
+    return false;
+}
+
+static bool TF_SkipTitleCard() { return TF_SkipIsType(20, "TitleCard"); } // every TitleCards/*.txt lives in slot 20
+
+static int TF_SkipCompute()
+{
+    if (Engine.gameMode == ENGINE_VIDEOWAIT && videoPlaying == 1)
+        return TF_SKIP_VIDEO;
+    if (Engine.gameMode != ENGINE_MAINGAME || stageMode != STAGEMODE_NORMAL || TF_FrontActive())
+        return TF_SKIP_NONE;
+    if (activeStageList == STAGELIST_PRESENTATION)
+        return TF_SkipAnyOf(TF_SkipTypeId("CreditsControl")) ? TF_SKIP_CREDITS : TF_SKIP_NONE;
+    if (tfSkipActEnd) {
+        int sk = TF_FindGlobal("TimeFlash.Skipping"), op = TF_FindGlobal("TimeFlash.SkipOpen");
+        if (sk >= 0 && !globalVariables[sk]) {
+            if ((op >= 0 && globalVariables[op]) || TF_SkipIsType(30, "ActFinish"))
+                return TF_SKIP_ACTEND;
+            if (activeStageList == STAGELIST_SPECIAL && TF_SkipAnyOf(TF_SkipTypeId("StageFinish")))
+                return TF_SKIP_ACTEND;
+        }
+    }
+    if (TF_SkipTitleCard()) {
+        int st = objectEntityList[20].state; // TITLECARD_SLIDEIN 1, TITLECARD_DISPLAY 2 (the fade in and slide out are short)
+        if (st == 1 || st == 2)
+            return TF_SKIP_TITLECARD;
+    }
+    return TF_SKIP_NONE;
+}
+
+int TF_SkipInput()
+{
+    tfSkipStart = false;
+    if (tfSkipHurry && (Engine.gameMode != ENGINE_MAINGAME || !TF_SkipTitleCard()))
+        tfSkipHurry = false;
+    int kind = TF_SkipCompute();
+    tfSkipKindNow.store(tfSkipHurry ? TF_SKIP_NONE : kind);
+    if (!tfSkipReq.exchange(0) || kind == TF_SKIP_NONE)
+        return 0;
+    printf("TF: skip (kind %d)\n", kind);
+    if (kind == TF_SKIP_TITLECARD) {
+        tfSkipHurry = true;
+        tfSkipKindNow.store(TF_SKIP_NONE);
+        return 0;
+    }
+    tfSkipStart = true;
+    return TF_TOUCH_START;
+}
+
+int TF_SkipKind() { return tfSkipKindNow.load(); }
+void TF_SkipRequest() { tfSkipReq.store(1); }
+
+int TF_SkipHurrySteps()
+{
+    return tfSkipHurry && Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL && !Engine.masterPaused ? TF_SKIP_HURRY : 0;
+}
+
+bool TF_SkipHurryOver() { return !tfSkipHurry || !TF_SkipTitleCard(); }
 
 void TF_SetSkipActEnd(int on)
 {
@@ -153,6 +248,9 @@ extern "C" {
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetFastForwardSpeed(JNIEnv *, jclass, jint speed) { tfReqFFSpeed.store(speed); }
 // #32: 1 on, 0 off
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSkipActEnd(JNIEnv *, jclass, jint on) { tfReqSkip.store(on ? 1 : 0); }
+// on-screen skip: TF_SKIP_* now (polled by the controls), and the skip itself
+JNIEXPORT jint JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSkipKind(JNIEnv *, jclass) { return TF_SkipKind(); }
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSkip(JNIEnv *, jclass) { TF_SkipRequest(); }
 }
 #endif
 

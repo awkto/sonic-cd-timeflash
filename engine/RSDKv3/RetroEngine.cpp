@@ -547,11 +547,16 @@ void RetroEngine::Run()
             steps = TF_FastSteps();
             if (gameSpeed > steps)
                 steps = gameSpeed;
+            int hurry = TF_SkipHurrySteps(); // an on-screen skip running through the title card
+            if (hurry > steps)
+                steps = hurry;
 #else
             steps = gameSpeed;
 #endif
             for (int s = 0; s < steps; ++s) {
 #if !RETRO_USE_ORIGINAL_CODE
+                if (s > 0 && hurry > 0 && TF_SkipHurryOver())
+                    break; // the title card is gone: show this step, the rest at normal speed
                 if (s > 0) {
                     TH_EndFrame();
                     if (TH_ShouldExit()) {
