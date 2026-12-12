@@ -39,7 +39,7 @@ static int tfCapPix[512 * 288];
 static char tfCapFolder[0x10];
 static int tfTouchStep = 0; // what this engine step sees
 
-void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0); }
+void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0) | TF_SkipInput(); }
 int TF_TouchMask() { return tfTouchStep; }
 int TF_TouchHeldRaw() { return tfTouchMask.load(); }
 

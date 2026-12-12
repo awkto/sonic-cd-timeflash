@@ -354,6 +354,14 @@ bool TF_SkipOwnsStart();        // #48: Start is the act-end skip right now (no 
 void TF_SetSkipActEnd(int on);   // live
 void TF_FastPushGlobals();       // from TF_PushGlobals: TimeFlash.SkipEnd
 void TF_FastPoll();              // once per frame: Android / web requests
+// On-screen skip (TFFast.cpp): what a skip button would skip now and the skip, for hosts whose Start is their own pause
+enum TFSkipKinds { TF_SKIP_NONE = 0, TF_SKIP_ACTEND = 1, TF_SKIP_TITLECARD = 2, TF_SKIP_VIDEO = 3, TF_SKIP_CREDITS = 4 };
+#define TF_SKIP_HURRY (16)       // engine steps per shown frame while running through the title card
+int TF_SkipKind();               // any thread: TF_SKIP_* as of the last engine step
+void TF_SkipRequest();           // any thread: skip what is skippable at the next step (ignored when nothing is)
+int TF_SkipInput();              // ProcessInput, every step: TF_TOUCH_START when this step presses the skip's Start
+int TF_SkipHurrySteps();         // engine steps per shown frame while running through the title card, 0 = none
+bool TF_SkipHurryOver();         // between those steps: the title card is gone, show this frame
 
 // ---- Front end (#36, TFFront.cpp; UI toolkit TFUI.cpp) ----
 // Our own title / new game / load game with 8 save slots, drawn by TFUI over the game picture. It replaces every load of the
