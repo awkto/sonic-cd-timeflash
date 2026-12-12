@@ -387,6 +387,9 @@ void ProcessStage(void)
             lastYSize = -1;
             CheckKeyDown(&keyDown, 0xFF);
             CheckKeyPress(&keyPress, 0xFF);
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_PauseFilterInput(); // the host app's pause screen is up: the game's hidden list gets no input
+#endif
 
             // Update
             ProcessPausedObjects();
