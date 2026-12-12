@@ -301,6 +301,10 @@ void TF_ZoomDrawObject(int type);        // DrawObjectList: the anchor of this o
 int TF_ZoomScreenY(int y);               // screen-space y of a 240-line layout for the object being drawn
 void TF_ZoomScreenRect(int &y, int &h);
 void TF_ZoomDrawBegin();                 // start of DrawStageGFX
+extern int tfZoomWrapRows;               // #52: zoomed in a vertical wrap section: the loop's length (foreground rows past the end)
+void TF_ZoomObjectRan(int type);         // #52: ProcessObjects, after an object's main
+void TF_ZoomCameraBegin();               // #52: before the camera update: a vertical wrap section lets it go lower
+void TF_ZoomCameraEnd();                 // #52: after the camera update
 void TF_CameraReset();                   // TFCamera.cpp: the Mania camera starts again from the picture
 extern char tfStartStageCfg[0x100]; // settings.ini [TimeFlash] StartStage (R11A, ... or Title)
 void TF_RestartAt(int list, int pos); // web: restart at a stage from scratch

@@ -415,6 +415,13 @@ scaled into the same window / canvas / Android surface, so everything gets small
   height is stretched to the full height); the HUD stays in the top left and its lower half (lives, the time travel sign, coins) is
   anchored to the bottom. The pause menu script tiles its edge and its white cover over the whole height (`Global/PauseMenu.txt`, the same
   pixels at the default size). The HUD keeps its pixel size, so it is smaller on the screen (1/1.25, 1/1.5).
+- **Vertical wraps** (Tidal Tempest 2 and 3): the `Vertical Wrap` objects move Sonic and the camera up 2048 lines once `Screen.YOffset`
+  is past 2047 (down 2048 at the top), with `Stage.YBoundary2` at the layout's height (2304); rows 2048-2303 repeat rows 0-255. A
+  taller view stops 2304 - H from the top, never reaches 2048, and Sonic fell through the bottom and died. While zoomed and such an
+  object runs with the boundary at the layout's height, the camera may go H - 240 lines past the boundary (the same lowest top as at
+  the default level, so the scripts' test fires where it always did) and the foreground rows past the layout's end are drawn from
+  2048 lines up, the loop's own continuation, so the wrap is seamless. Scripts, `Screen.YOffset` and the death boundary are unchanged.
+  Test: `tests/check_zoom_wrap.sh`.
 - **Determinism**: at `Zoom=0` nothing changes: `tests/check_zoom.sh` with `BASE=<main build>` compares R11A and R31A (title card, HUD,
   pause, a tiles transition to the Past) with main byte for byte, and the whole regression suite passes. Zoomed, the game runs the same
   code, but a bigger screen means what a wider `ScreenWidth` means: more objects inside the activation range (badniks 128 px beyond the
