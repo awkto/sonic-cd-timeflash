@@ -159,6 +159,21 @@ public final class Prefs {
             if (Math.abs(JUMP_VOLUMES[i] - pct) < Math.abs(JUMP_VOLUMES[best] - pct)) best = i;
         return best;
     }
+    /**
+     * The game's Music / Sound FX volume (the pause screen's Sound page), percent 0-100 in steps of 10. Unset: what settings.ini
+     * holds (the engine saves its own volume there), else full. Set: GameFiles writes it into settings.ini for the next start.
+     */
+    public static int musicVolume(Context c) { return audioVolume(c, "musicVolume", "BGMVolume"); }
+    public static int sfxVolume(Context c) { return audioVolume(c, "sfxVolume", "SFXVolume"); }
+    private static int audioVolume(Context c, String key, String iniKey) {
+        String v = get(c, key, "");
+        try {
+            int pct = v.isEmpty() ? GameFiles.iniVolume(c, iniKey) : Integer.parseInt(v);
+            return Math.max(0, Math.min(100, pct));
+        } catch (NumberFormatException e) {
+            return 100;
+        }
+    }
     /** #42: classic (Sonic CD camera, default) | mania (Sonic Mania vertical follow) */
     public static String camera(Context c) { return "mania".equals(get(c, "camera", "classic")) ? "mania" : "classic"; }
     /** #33: fast-forward speed while the >> button / RT / Tab is held: 2, 3, 4 (default) or 6 engine frames per shown frame */

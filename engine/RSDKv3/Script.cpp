@@ -3093,6 +3093,8 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
             case FUNC_DRAWSPRITESCREENXY:
                 opcodeSize  = 0;
 #if !RETRO_USE_ORIGINAL_CODE
+                if (TF_PauseDrawHidden(scriptEng.operands[0], -1, 0))
+                    break;
                 if (tfZoomAnchor)
                     scriptEng.operands[2] = TF_ZoomScreenY(scriptEng.operands[2]); // #52
 #endif
@@ -3469,6 +3471,8 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
             case FUNC_DRAWSPRITESCREENFX:
                 opcodeSize  = 0;
 #if !RETRO_USE_ORIGINAL_CODE
+                if (TF_PauseDrawHidden(scriptEng.operands[0], -1, 0))
+                    break;
                 if (tfZoomAnchor)
                     scriptEng.operands[3] = TF_ZoomScreenY(scriptEng.operands[3]); // #52
 #endif
@@ -3593,6 +3597,8 @@ void ProcessScript(int scriptCodeStart, int jumpTableStart, byte scriptSub)
             case FUNC_DRAWRECT:
                 opcodeSize = 0;
 #if !RETRO_USE_ORIGINAL_CODE
+                if (TF_PauseDrawHidden(0, scriptEng.operands[2], scriptEng.operands[3]))
+                    break;
                 if (tfZoomAnchor)
                     TF_ZoomScreenRect(scriptEng.operands[1], scriptEng.operands[3]); // #52
 #endif

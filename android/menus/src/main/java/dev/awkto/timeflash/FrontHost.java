@@ -42,6 +42,9 @@ public interface FrontHost {
     /** Ask the running engine to end cleanly. */
     void requestQuit();
 
+    /** True (default): the game shows the library's pause screen (PauseOverlay: Pause / Options / Sound); false: the host keeps its own. */
+    default boolean usesLibraryPause() { return true; }
+
     final class Holder {
         private static volatile FrontHost host;
         private Holder() {}

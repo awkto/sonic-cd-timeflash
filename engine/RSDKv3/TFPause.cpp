@@ -114,6 +114,38 @@ bool TF_PauseSelect(int button)
     return true;
 }
 
+// While the host app shows its own pause screen (tfPausePanelOff) the game's pause menu stays on as the pause logic, but its list
+// is hidden: of its draw calls only the PAUSE title (frame 4, on its bar at y 202), the bars and the white wash are kept, so the
+// frozen game picture shows with the PAUSE title (the paused stage is not redrawn, the frame buffer keeps the last game frame).
+// Called by the script draw opcodes for entity 9; rectW / rectH: a DrawRect's size, rectW -1 for a sprite.
+bool TF_PauseDrawHidden(int frame, int rectW, int rectH)
+{
+    // (also while it slides out after a choice: the stage runs again by then)
+    if (!tfPausePanelOff || objectLoop != 9 || Engine.gameMode != ENGINE_MAINGAME || activeStageList != STAGELIST_REGULAR)
+        return false;
+    int zone, act;
+    if (!TF_PauseStage(&zone, &act) || !StrComp(typeNames[objectEntityList[9].type], "PauseMenu"))
+        return false;
+    if (rectW >= 0)
+        return rectW == 128 && rectH >= 200; // the black column behind the list (the white wash and the title bars stay)
+    return frame != 4;       // the list's backdrop, buttons and Sonic cursor
+}
+
+// ... and nothing may drive the hidden list: keys and touches never reach it; Start (a gamepad or keyboard) resumes as Continue
+// would. Before the paused objects run (Scene.cpp, STAGEMODE_PAUSED).
+void TF_PauseFilterInput()
+{
+    float a, x;
+    if (!tfPausePanelOff || !TF_PauseMenuOpen(&a, &x))
+        return;
+    bool start = keyPress.start;
+    keyPress   = InputData();
+    keyDown    = InputData();
+    touches    = 0;
+    if (start && objectEntityList[9].state == 3)
+        TF_PauseSelect(0);
+}
+
 float TF_PauseInfoAlpha()
 {
     float a = 0, x;

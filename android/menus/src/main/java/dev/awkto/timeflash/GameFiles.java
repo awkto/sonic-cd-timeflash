@@ -117,6 +117,17 @@ public final class GameFiles {
         return m.find() ? m.group(1).trim() : null;
     }
 
+    /** BGMVolume / SFXVolume of the game folder's settings.ini (0.0-1.0, the engine saves them) as a percent; 100 when missing */
+    static int iniVolume(Context c, String key) {
+        try {
+            File f = new File(Prefs.gameDir(c), "settings.ini");
+            String v = f.isFile() ? getKey(readAll(new FileInputStream(f)), key) : null;
+            return v == null || v.isEmpty() ? 100 : Math.round(Float.parseFloat(v) * 100);
+        } catch (Exception e) {
+            return 100;
+        }
+    }
+
     static void writeSettings(Context c, File out, String nativeStart) throws Exception {
         String ini = readAll(c.getAssets().open("game/settings.ini"));
         if (out.isFile()) {
@@ -126,6 +137,9 @@ public final class GameFiles {
                 if (v != null && !v.isEmpty()) ini = setKey(ini, k, v);
             }
         }
+        // the pause screen's Music / Sound FX volume, when it was set there
+        if (!Prefs.get(c, "musicVolume", "").isEmpty()) ini = setKey(ini, "BGMVolume", String.format(java.util.Locale.ROOT, "%.2f", Prefs.musicVolume(c) / 100f));
+        if (!Prefs.get(c, "sfxVolume", "").isEmpty()) ini = setKey(ini, "SFXVolume", String.format(java.util.Locale.ROOT, "%.2f", Prefs.sfxVolume(c) / 100f));
         Map<String, String> set = new LinkedHashMap<>();
         set.put("GameMode", Prefs.mode(c));
         set.put("TransitionStyle", Prefs.transition(c));
