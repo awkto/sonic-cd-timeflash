@@ -23,7 +23,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 914
-        versionName '0.9.14-beta1'
+        versionName '0.9.14'
         externalNativeBuild {
             cmake {
                 // RETRO_DISABLE_PLUS=ON as for every shared build (engine/LICENSE.md)

@@ -62,7 +62,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     private String appliedMode, appliedTransition, appliedSpeed, appliedSoundtrack, appliedSpindash, appliedCamera, appliedJump;
     public static native void nativeSetMusicVolume(int percent);     // 0-100, live (settings.ini BGMVolume is the start value)
     public static native void nativeSetSfxVolume(int percent);       // 0-100, live; the jump volume scales on top of it
-    private int appliedJumpVolume;
+    private int appliedJumpVolume, appliedMusic = -1, appliedSfx = -1;
     private int appliedFF, appliedZoom;
     private boolean appliedSkip;
     private boolean appliedFullscreen;
@@ -171,6 +171,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
 
     private void buildLayout() {
         ViewGroup sdl = mLayout; // SDL's RelativeLayout with the SDLSurface (and its text-input helper)
+        boolean libraryPause = FrontHost.get().usesLibraryPause();
         Runnable openSettings = this::openSettings;
         if (portrait) {
             LinearLayout root = new LinearLayout(this);
@@ -184,8 +185,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             // the pause screen takes the place of the controls while the game's pause menu is open
             FrameLayout below = new FrameLayout(this);
             below.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            pause = new PauseOverlay(this, pauseActions());
-            below.addView(pause, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (libraryPause) below.addView(pause = new PauseOverlay(this, pauseActions()), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             root.addView(below, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         } else {
             FrameLayout root = new FrameLayout(this);
@@ -195,13 +195,19 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             controls = new TouchControlsView(this, true, openSettings);
             root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             // landscape: the pause screen on the left half, the game's own menu stays on the right
-            pause = new PauseOverlay(this, pauseActions());
-            root.addView(pause, new FrameLayout.LayoutParams(getResources().getDisplayMetrics().widthPixels * 52 / 100, ViewGroup.LayoutParams.MATCH_PARENT,
+            if (libraryPause) root.addView(pause = new PauseOverlay(this, pauseActions()),
+                    new FrameLayout.LayoutParams(landscapeWidth() * 52 / 100, ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.Gravity.START));
         }
         controls.setOpenMap(this::openMap);
         controls.setZoom(appliedZoom, this::cycleZoom);
         if (mSurface != null) mSurface.requestFocus();
+    }
+
+    /** the long side: right after the switch to landscape the display metrics can still be the portrait ones */
+    private int landscapeWidth() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        return Math.max(dm.widthPixels, dm.heightPixels);
     }
 
     // ---- the app's pause screen and the zone pictures (TFPause.cpp / TFAndroid.cpp), polled on the UI thread
@@ -222,25 +228,22 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
                     Log.e(TAG, "engine bridge missing", e);
                 }
             }
-            public void map() { openMap(); }
-            public void options() { openSettings(); }
-            public void spindash() {
-                String sd = "classic".equals(Prefs.spindash(GameActivity.this)) ? "modern" : "classic";
-                Prefs.set(GameActivity.this, "spindash", sd);
+            public boolean hasMap() {
                 try {
-                    nativeSetSpindash("classic".equals(sd) ? 1 : 0);
-                    appliedSpindash = sd;
+                    return MapNative.nativeInStage();
                 } catch (UnsatisfiedLinkError e) {
-                    Log.e(TAG, "engine bridge missing", e);
+                    return false;
                 }
             }
+            public void map() { openMap(); }
+            public void apply() { applyPrefs(); }
         };
     }
 
     private final Runnable poller = new Runnable() {
         @Override public void run() {
             try {
-                if (!panelOff) {
+                if (!panelOff && pause != null) {
                     nativeSetPausePanel(0);
                     panelOff = true;
                 }
@@ -386,7 +389,8 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             return true;
         }
         if (k == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) backKey(!fromGamepad(event));
+            // the pause screen: one page back, on its first page resume
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && !(pause != null && pause.back())) backKey(!fromGamepad(event));
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -421,7 +425,11 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         poll.removeCallbacks(poller);
         poll.postDelayed(poller, 100);
         if (pause != null) pause.refresh();
-        // the settings page may have changed these: apply them live (TFAndroid.cpp, on the engine thread at the next frame)
+        applyPrefs();
+    }
+
+    /** the settings page or the pause screen may have changed these: apply them live (TFAndroid.cpp, on the engine thread at the next frame) */
+    private void applyPrefs() {
         String m = Prefs.mode(this), t = Prefs.transition(this), sp = Prefs.transitionSpeed(this);
         String st = Prefs.soundtrack(this), sd = Prefs.spindash(this), cam = Prefs.camera(this);
         try {
@@ -437,6 +445,11 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             int jv = Prefs.jumpVolume(this);
             if (jv != appliedJumpVolume) nativeSetJumpVolume(jv);
             appliedJumpVolume = jv;
+            int mv = Prefs.musicVolume(this), sv = Prefs.sfxVolume(this);
+            if (mv != appliedMusic) nativeSetMusicVolume(mv);
+            if (sv != appliedSfx) nativeSetSfxVolume(sv);
+            appliedMusic = mv;
+            appliedSfx = sv;
             int ff = Prefs.ffSpeed(this);
             boolean skip = Prefs.skipActEnd(this);
             if (ff != appliedFF) nativeSetFastForwardSpeed(ff);
