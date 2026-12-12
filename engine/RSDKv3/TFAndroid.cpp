@@ -31,6 +31,12 @@ static std::atomic<int> tfReqJumpVol(-1); // #69
 static std::atomic<int> tfReqMusicVol(-1), tfReqSfxVol(-1); // the host app's global Music / SFX sliders, 0-100
 static std::atomic<int> tfReqQuit(0);  // the settings page's Quit game / Restart game now: end the run from the engine thread
 static std::atomic<int> tfReqBack(0);  // a Back key press: 1 from a gamepad, 2 the system Back (TF_FrontBackKey decides what it does)
+static std::atomic<int> tfReqPauseSel(-1); // the app's pause screen picked a button (TF_PauseSelect)
+static std::atomic<int> tfReqCapture(0);   // the app wants a picture of the zone being played (its save slot / level select cards)
+static std::atomic<int> tfCaptureReady(0);
+static int tfCapW = 0, tfCapH = 0;
+static int tfCapPix[512 * 288];
+static char tfCapFolder[0x10];
 static int tfTouchStep = 0; // what this engine step sees
 
 void TF_TouchStep() { tfTouchStep = tfTouchMask.load() | tfTouchLatch.exchange(0); }
@@ -103,6 +109,17 @@ void TF_AndroidLogInit()
 #endif
 }
 
+// a zone's title card (R1_TitleCard ... R8_TitleCard) is on screen: no zone picture then
+static bool TitleCardUp()
+{
+    for (int i = 0; i < ENTITY_COUNT; ++i) {
+        const Entity &e = objectEntityList[i];
+        if (e.type > 0 && e.type < OBJECT_COUNT && strstr(typeNames[e.type], "TitleCard"))
+            return true;
+    }
+    return false;
+}
+
 void TF_AndroidPoll()
 {
     int mode = tfReqMode.exchange(-1);
@@ -149,6 +166,31 @@ void TF_AndroidPoll()
     int back = tfReqBack.exchange(0);
     if (back > 0)
         TF_FrontBackKey(back == 2);
+    int psel = tfReqPauseSel.exchange(-1);
+    if (psel >= 0)
+        TF_PauseSelect(psel);
+    // a zone picture: the last finished frame (the buffer still holds it at the start of the step), only while a zone runs
+    // normally (not paused, no transition) and only if the app has taken the previous one
+    if (tfReqCapture.load() && !tfCaptureReady.load()) {
+        const char *f = currentStageFolder;
+        bool zoneStage = f[0] == 'R' && f[1] >= '1' && f[1] <= '8' && f[2] >= '1' && f[2] <= '3' && f[3] >= 'A' && f[3] <= 'D' && !f[4];
+        if (Engine.gameMode == ENGINE_MAINGAME && stageMode == STAGEMODE_NORMAL && activeStageList == STAGELIST_REGULAR && zoneStage
+            && !TF_TransActive() && !TitleCardUp() && Engine.frameBuffer && SCREEN_XSIZE <= 512 && SCREEN_YSIZE <= 288) {
+            tfReqCapture.store(0);
+            tfCapW = SCREEN_XSIZE;
+            tfCapH = SCREEN_YSIZE;
+            for (int y = 0; y < tfCapH; ++y) {
+                const ushort *row = &Engine.frameBuffer[y * GFX_LINESIZE];
+                for (int x = 0; x < tfCapW; ++x) {
+                    ushort c = row[x];
+                    int r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+                    tfCapPix[y * tfCapW + x] = (int)(0xFF000000u | (uint32_t)((r << 3 | r >> 2) << 16) | (uint32_t)((g << 2 | g >> 4) << 8) | (uint32_t)(b << 3 | b >> 2));
+                }
+            }
+            snprintf(tfCapFolder, sizeof(tfCapFolder), "%s", f);
+            tfCaptureReady.store(1);
+        }
+    }
 #if RETRO_USING_SDL2
     int fs = tfReqFullscreen.exchange(-1);
     if (fs >= 0 && Engine.window) {
@@ -200,6 +242,34 @@ JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetJumpVolume
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetMusicVolume(JNIEnv *, jclass, jint pct) { tfReqMusicVol.store(pct); }
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetSfxVolume(JNIEnv *, jclass, jint pct) { tfReqSfxVol.store(pct); }
 // the Back key: back in the title menus, quit on the title itself (not from a gamepad), the settings page in a stage (next frame)
+// the app's own pause screen (TFPause.cpp): state, a button pick, and the engine's status card off
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativePauseInfo(JNIEnv *env, jclass, jintArray out)
+{
+    int v[9];
+    TF_PauseState(v);
+    if (env->GetArrayLength(out) >= 9)
+        env->SetIntArrayRegion(out, 0, 9, v);
+}
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativePauseSelect(JNIEnv *, jclass, jint b) { tfReqPauseSel.store(b); }
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeSetPausePanel(JNIEnv *, jclass, jint on) { tfPausePanelOff = on == 0; }
+
+// zone pictures: ask, then take it (out = w, h, then w * h ARGB pixels) with the stage folder it shows, or null if none yet
+JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeCaptureRequest(JNIEnv *, jclass) { tfReqCapture.store(1); }
+JNIEXPORT jstring JNICALL Java_dev_awkto_timeflash_GameActivity_nativeCaptureTake(JNIEnv *env, jclass, jintArray out)
+{
+    if (!tfCaptureReady.load())
+        return NULL;
+    jstring res = NULL;
+    if (env->GetArrayLength(out) >= 2 + tfCapW * tfCapH) {
+        int wh[2] = { tfCapW, tfCapH };
+        env->SetIntArrayRegion(out, 0, 2, wh);
+        env->SetIntArrayRegion(out, 2, tfCapW * tfCapH, tfCapPix);
+        res = env->NewStringUTF(tfCapFolder);
+    }
+    tfCaptureReady.store(0);
+    return res;
+}
+
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeQuit(JNIEnv *, jclass) { tfReqQuit.store(1); }
 JNIEXPORT void JNICALL Java_dev_awkto_timeflash_GameActivity_nativeBackKey(JNIEnv *, jclass, jboolean mayQuit) { tfReqBack.store(mayQuit ? 2 : 1); }
 }

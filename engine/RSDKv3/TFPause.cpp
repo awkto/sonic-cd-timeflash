@@ -62,10 +62,56 @@ static bool TF_PauseMenuOpen(float *alpha, float *menuX)
     return true;
 }
 
+bool tfPausePanelOff = false; // the Android app draws its own pause panel (nativeSetPausePanel)
+
 bool TF_PauseInfoVisible()
 {
     float a, x;
-    return TF_PauseMenuOpen(&a, &x);
+    return !tfPausePanelOff && TF_PauseMenuOpen(&a, &x);
+}
+
+// The pause state for a host app's own panel (the Android app's pause screen): out[0] = 1 while the game's pause menu is coming
+// in or shown, [1] zone 0-6, [2] act 1-3, [3] period (0 Present, 1 Past, 2 Good Future, 3 Bad Future), [4] time stone bits,
+// [5] the Past's machine destroyed, [6] the Metal Sonic hologram destroyed, [7] the menu state (3 = waiting for a choice),
+// [8] the highlighted button (0 continue, 1 restart, 2 exit)
+void TF_PauseState(int *out)
+{
+    float a, x;
+    int zone = 0, act = 0;
+    for (int i = 0; i < 9; ++i) out[i] = 0;
+    if (!TF_PauseMenuOpen(&a, &x) || !TF_PauseStage(&zone, &act))
+        return;
+    Entity &m = objectEntityList[9];
+    int period = objectEntityList[24].propertyValue;
+    out[0] = 1;
+    out[1] = zone;
+    out[2] = act;
+    out[3] = period >= 0 && period <= 3 ? period : 0;
+    int bits = TF_GetGlobal("SpecialStage.TimeStones");
+    out[4] = bits < 0 ? 0 : bits & 0x7F;
+    out[5] = TF_GetGlobal("Transporter_Destroyed") == 1;
+    out[6] = TF_GetGlobal("MetalSonic_Destroyed") == 1;
+    out[7] = m.state;
+    out[8] = m.values[1];
+}
+
+// Picks a pause menu button as if it was highlighted and confirmed with A (PauseMenu.txt, PAUSEMENU_CONTROLS -> CONFIRMED):
+// 0 continue, 1 restart, 2 exit. Only while the menu waits for a choice; from the engine thread.
+bool TF_PauseSelect(int button)
+{
+    float a, x;
+    if (button < 0 || button > 2 || !TF_PauseMenuOpen(&a, &x))
+        return false;
+    Entity &m = objectEntityList[9];
+    if (m.state != 3)
+        return false;
+    m.values[1] = button; // SelectedButton
+    m.values[0] = 0;      // Timer
+    m.alpha     = 248;
+    m.state     = 4;      // PAUSEMENU_CONFIRMED
+    PlaySfx(27, false);   // SFX_G_SELECT
+    printf("TF: pause menu: button %d picked by the app\n", button);
+    return true;
 }
 
 float TF_PauseInfoAlpha()

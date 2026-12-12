@@ -96,27 +96,58 @@ SDL's Java glue into `android/app/src/main/java/org/libsdl/app/` (both gitignore
 properties. Never commit a keystore (`*.jks` / `*.keystore` are in `android/.gitignore`). Without `TF_KEYSTORE` the APK is signed with the
 debug key. An APK signed with a different key cannot update one signed with the release key (Android refuses it; uninstall first).
 
-- **Look**: dark night-blue theme with a Sonic CD gold accent, a text-only logo (no game art), built in code from one small kit
-  (`Ui.java`: title block, section cards, segmented controls, picker rows, switch / slider rows, buttons; palette also in
-  `res/values/colors.xml`) so in-app menus can reuse it.
-- **Slot screen** (`FrontActivity`, the launcher, native Android): without `Data.rsdk` it shows the import screen first (the logo, a Game
-  data card, "Locate Data.rsdk"). Then: the logo, a big **Continue** (the last slot played), the **8 save slot cards** (zone and act, the 7
-  time stones, Good Futures, lives, score, play time, the mode as a coloured chip, a tick once the game was finished; "Empty / + New game"),
-  an **Extras** card (play the original intro; the Classic menus switch, and with it on a button that starts the original Sega title and
-  menus) and the settings gear. Tap an empty slot: pick Rings / Free / Modern / Classic / Original (one line each), Free also picks the act to start in;
-  the game starts at once. Tap a used slot: it continues at once. Hold it (long press, with a haptic tick): Level select (Free slots always, other modes once the game in the slot was finished),
-  Change mode (asks), New game here (asks), Delete (asks). The same rules as the engine's own front end: a slot keeps its mode, slots 1-4 are
-  the original menus' slots.
+- **Look**: the menus are Sonic CD (2011)'s own: every sprite, font and picture is cut at runtime out of the player's `Data.rsdk`
+  (`CdArt.java`: the RSDKv3 pack reader, a GIF decoder that keeps the palette indices, and the crop rectangles of the game's own scripts:
+  `Menu/*.txt`, `Title/*.txt`, `Global/PauseMenu.txt`, `Secrets/StageSelect.txt`, `TitleCards/*.txt`, frames from `Data/Animations/*.ani`).
+  The result is cached as PNG files in the app's files folder (`cdart/`), keyed by the data file's size and date and `CdArt.VERSION`, so a
+  new `Data.rsdk` gets new art. Crop and transparency only, never recoloured. The game's bitmap fonts are cut into one-row atlases: the 2011
+  menu font (white), the stage select font (blue, orange, cyan), the zone title card letters and the gradient heading letters. `Px.java`
+  draws them at a whole number of screen pixels per art pixel with no filtering (sprites, bitmap text, picture windows, the 2011 menu
+  backdrop: three half transparent panels turning, the Sonic picture twice at 50 %, `Menu/BGAnimation.txt`); `Menu.java` builds the screens
+  (the heading bar, the slate menu buttons with a gear, cards, segmented rows, ON / OFF, pills). Before `Data.rsdk` is imported there is no
+  art yet, so the import screen uses the plain kit (`Ui.java`).
+- **Zone pictures** (`ZonePics.java`): the save slot and level select cards show the zone in a time period with frames of the player's own game.
+  While a zone runs, `GameActivity` asks the engine for a frame every 2 s (`nativeCaptureRequest` / `nativeCaptureTake`: the finished frame
+  buffer at the start of an engine step, only in a zone, not paused, no transition) and keeps the first one taken more than 9 s into each visit
+  of a stage (past the title card) as `zonepics/<stage folder>.png`. A card frames it on Sonic (right of the HUD). A zone not played yet shows
+  its time attack picture from the data.
+- **Front screen** (`FrontActivity`, the launcher, native Android): without `Data.rsdk` the import screen first; then the menus' art is cut
+  (a second or two, "Preparing the menus"), then:
+  - **Title** (`TitleView`): the 2011 title from its scripts, drawn at the game's resolution and scaled up: the sky (0, 0, 96), the Little
+    Planet bobbing, the cloud plane of `Title/Clouds.txt` (a plane at world y +720, above the camera: a ceiling closing in on the horizon,
+    drawn row by row like mode 7, its texture coming towards you), the mountains from the horizon to the sea, the sea in 4 px strips that
+    scroll faster further down, the wings, Sonic wagging his finger, the logo, "TOUCH TO START!". In portrait the horizon is half way down.
+  - **Main menu**: Continue (the last slot played: its zone picture, zone, act, mode and No boss), then the game's own buttons Start game
+    (save select), Stage select (the last slot's level select, for Free slots and finished games), Settings, Extras, Exit game.
+  - **Save select**: 8 cards (picture of the zone in the slot's last period with the period's HUD sign and the act's title card gear, the
+    slot gear, the zone name, the character and lives, the 7 time stones of the 2011 save select, the mode pill, No boss). Tap = pick, tap the
+    picked one again = play (an empty one: new game). The bar: Play / New, Level (Free slots always, other modes once the game in the slot
+    was finished), Mode (the new game screen for the slot's mode and rules), Delete (the game's "DELETE SAVED GAME?" with its YES / NO).
+  - **New game**: Player select (Sonic; Tails once the game was finished, the 2011 save's own unlock `SaveRAM[36]`; the save keeps the
+    character), the play mode (the time travel modes in one segmented row, the one-period modes as four chips with their period's picture,
+    one fixed line describing the pick), Rules: No boss. Start game: `new N <mode> [tails]`; Free picks its first act in the level select
+    (`newlevel N free <folder> [tails]`).
+  - **Level select**: the seven zones (time attack pictures), act 1-3 (title card gears; No boss locks act 3), the period (Past, Present,
+    Good Future, Bad Future; act 3 only the futures), each with its picture; GO starts `level N <folder>` (or `newlevel` for a new Free game).
+  - **Extras**: Opening (the original intro), Good / Bad ending (`video Good_Ending` / `video Bad_Ending`, enabled when the Steam release's
+    `videos/*.ogv` are in the game folder), Level map (continues the last slot and opens the map once the zone runs), Staff credits, the
+    original menus (Classic menus on, then they start from here).
+  Back goes one screen back; on the title it leaves the app. "Restart game now" starts the same game again (a new game continues instead of
+  starting over).
   **The engine never shows a menu of its own on Android**: `GameFiles.java` writes `[TimeFlash] NativeFront=true` and `NativeStart` (what this
-  start is: `continue N`, `new N <mode>`, `level N <folder>`, `newlevel N <mode> <folder>`, `intro`, or empty = the classic menus) into
-  `settings.ini`, the engine starts exactly that (`TFFront.cpp`, see how-it-works.md) and quits where it would go back to its title (the
-  pause menu's Exit, game over, the end of the credits, the intro going on). The game activity then closes and the slot screen shows again with
-  fresh cards. Slots are read and changed in Java by `SaveSlots.java` (the same files and rules as the engine; `tests/check_native.sh` checks
-  that both read the same). Every start also writes `GameMode`, `TransitionStyle`, `StartStage` (always `Title`), `ScreenWidth` and the
-  settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`, `FullScreen`, ...) (in-game volumes / language carry over).
-  Back on the slot screen leaves the app; "Restart game now" starts the same game again (a new game continues instead of starting over).
-  Up to 0.8 a front screen with mode cards and a "Start at" picker came first, and a zone stored there started a new game on every
-  launch; such a stored zone is moved back to `Title` once (`Prefs.startStage`).
+  start is: `continue N`, `new N <mode> [tails]`, `level N <folder>`, `newlevel N <mode> <folder> [tails]`, `intro`, `video <name>`, or empty =
+  the classic menus) into `settings.ini`, the engine starts exactly that (`TFFront.cpp`, see how-it-works.md) and quits where it would go back
+  to its title (the pause menu's Exit, game over, the end of the credits, the intro going on, the end of a video). The game activity then
+  closes and the front screen shows again with fresh slot cards. Slots are read and changed in Java by `SaveSlots.java` (the same files and
+  rules as the engine; `tests/check_native.sh` checks that both read the same). Every start also writes `GameMode`, `TransitionStyle`,
+  `StartStage` (always `Title`), `ScreenWidth` and the settings page values (`TransitionSpeed`, `Soundtrack`, `OriginalControls`,
+  `FullScreen`, ...) (in-game volumes / language carry over).
+- **Pause screen** (`PauseOverlay.java`): while the game's own pause menu is open in a zone, the app shows its own pause screen in place of
+  the controls (portrait) or on the left half (landscape), polled 10 times a second (`nativePauseInfo`, `TF_PauseState`): the PAUSE heading,
+  zone, act (title card gear) and period, the 7 time stones, the Past's machine (`Transporter_Destroyed`) and the Metal Sonic hologram
+  (`MetalSonic_Destroyed`) with their sprites, then Resume / Restart / Exit (picked in the game's own menu, `nativePauseSelect` ->
+  `TF_PauseSelect`: the button is set and confirmed as A would), Level map, Options and Spin dash (switched live), with the game's tiny Sonic
+  as the cursor. The engine's own status card (`TFPause.cpp`) is switched off on Android (`nativeSetPausePanel(0)`); desktop and web keep it.
 - **Screen**: portrait by default and fixed: the game is **320x240 (4:3)** on top, the controls below. 4:3 rather than 424x240 because in portrait
   the width is the limit: 320 px across a 1080 px phone is a 3.4x scale, against 2.5x at 424, so sprites are a third bigger and the controls
   still get more than half the screen. Landscape (setting) uses 424x240, pillarboxed, controls overlaid.
@@ -144,19 +175,30 @@ debug key. An APK signed with a different key cannot update one signed with the 
   The face buttons follow the play mode (#58; `TouchControlsView.applyControlMode`, which polls `GameActivity.nativeControlMode` = `tfGameMode`,
   + 16 in the presentation stage list, 4 times a second): Free shows the table above; Rings and Modern show X = BACK and B = AHEAD and no Y;
   Classic and debug show only A (the time posts travel); the menus show A = OK and B = BACK.
+  A layout pass (`TouchControlsView.layoutFaces`) re-centres whatever face buttons are left: they keep their diamond places relative to each
+  other and the middle of the group is the middle of the diamond; a single button left (JUMP in Classic, Original and the one-period
+  modes) sits right in the middle and is 1.3x as big. Portrait and landscape alike.
 - **Gamepads**: SDL2's Android controller support (`SDLControllerManager` -> `SDL_CONTROLLERDEVICEADDED` -> `ControllerInit` in `Input.cpp`, SDL
   generates a mapping for any Android gamepad), so the `[Controller 1]` and `PadPast/PadFuture/PadTravel` settings apply as on PC. On-screen
   controls: **Auto** (default) hides them while a gamepad is connected (`InputManager` device listener), **Always on**, **Off**; the gear stays.
-- **Settings** (the gear on the slot screen and in game, gamepad Select, the Back key in game; grouped cards **Game** (mode (for the classic menus; a save slot keeps its own, so the in-game page has no Mode row, #71), transition (a grid of style chips, tick one or several for a random pool, with a line that says what the choice does), transition speed, spindash, soundtrack, jump sound, jump volume, camera, fast-forward speed, skip act end, classic menus),
-  **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity, haptics, folded button guide), **Data** (Data.rsdk,
-  re-import, game folder, quit game); segmented controls and switches instead of radio lists; **Back to game** fixed at the bottom,
-  in the top bar on short (landscape) screens; works with the system bars shown): mode, transition, **transition speed**, **spindash** (Modern / Classic) and **soundtrack**
-  (JP / US) (applied live when you return to the game: `nativeSetGameMode` / `nativeSetTransitionPool` / `nativeSetTransitionSpeed` /
-  `nativeSetSpindash` / `nativeSetSoundtrack`, queued in atomics and applied on the engine thread at the next frame, with an on-screen notice;
-  also written into settings.ini at every start), orientation (on the next start; "Restart game now"), **Full screen** (default on:
-  immersive, system bars hidden, SDL's own fullscreen style; off: the status and navigation bars stay and the game and the controls are laid
-  out between them; written as `[Window] FullScreen` at start and switched live with `SDLActivity.setWindowStyle`), on-screen controls auto/on/off, haptics, landscape overlay opacity, re-import Data.rsdk, the game
-  folder path. Opening it pauses the game (the engine's focus pause). "Quit game" ends the game and goes back to the slot screen.
+- **Settings** (`SettingsActivity`: the main menu's Settings, the gear in game, gamepad Select, the Back key in game, the pause screen's
+  Options), in the same look under the game's OPTIONS heading: **Sound** (soundtrack with the game's JP / US buttons and DJ Eggman, jump
+  sound, jump volume 100 / 50 / 20 on the game's volume bar with its - / + buttons), **Game** (spin dash: the game's own Sega CD / Sonic 2
+  icons, "ORIGINAL" / "GENESIS" and Sonic's real Jumping / Spin Dash animations; camera Sonic CD / Mania and zoom; fast-forward 2x-6x; skip
+  act end), **Time travel** (the ten transitions as live previews, `TransitionPreview.java`: the engine's own masks from `TFTransition.cpp`
+  ported line by line (hash, value noise, Bayer matrix, 16 px tiles, thresholds, easing, frame counts, the wind tiles' flight, the warp strip's
+  Time Warp cells) on a 320 x 240 screen, from a Past frame to the Good Future of the same act of the player's own captures (before any:
+  the Little Planet of a bad future to a good one); tick one or several for a random pool; speed normal / slow / slower), **Classic menus**
+  (not in game: the switch and their play mode), **Screen** (orientation, full screen), **Controls** (on-screen controls, landscape opacity,
+  haptics, button guide), **Data** (Data.rsdk, re-import, the game folder, quit game). Live mode of the transitions is not in the menu (it
+  stays a settings.ini / web switch). In game the Time travel section is left out when the slot's mode never uses a transition (the one-period
+  modes, and Original, which plays the warp cutscene); Classic keeps it, its time post warps use the transition.
+  Every control changes in place when it is tapped (frames, sprites, hint lines; the page is built once and never rebuilt for a pick,
+  so nothing flickers), the same on the front screen and the pause screen. Every value is stored at once and applied live when you return to the game (`nativeSetGameMode` /
+  `nativeSetTransitionPool` / `nativeSetTransitionSpeed` / `nativeSetSpindash` / `nativeSetSoundtrack` / ..., queued in atomics and
+  applied on the engine thread at the next frame; also written into settings.ini at every start), orientation on the next start ("Restart
+  game now"), **Full screen** (default on: immersive; off: the system bars stay; `[Window] FullScreen` at start, switched live with
+  `SDLActivity.setWindowStyle`). Opening it pauses the game (the engine's focus pause). "Quit game" ends the game and goes back to the front screen.
 - **Emulator note**: with `-gpu swiftshader_indirect` the emulator's host process sometimes exits silently on the first render of the
   new screens (a blurred text shadow on the logo did it every time and was removed; after that it was intermittent and no single view
   caused it in a bisect). `-gpu guest` never did, through import, the title, settings, landscape and the game; use it for UI tests.

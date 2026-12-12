@@ -75,8 +75,8 @@ transition the old period keeps animating underneath, or can be frozen.
 
 **More.**
 
-- Its own title screen with **8 save slots** (continue, new game, load, change mode, delete; on Android a native slot screen: tap a slot
-  to play it, hold it for its options, with a level select for Free slots and finished games). Each slot remembers its play mode. The original Sega intro and menus are still in Extras.
+- Its own title screen with **8 save slots** (continue, new game, load, change mode, delete). Each slot remembers its play mode. The original
+  Sega intro and menus are still in Extras. On Android the menus look like Sonic CD's own (see [Android menus](#android-menus)).
 - **Level map** (web and Android): the whole act in all four periods, drawn from your data, with rings, item boxes, enemies, time
   posts and the Past machines marked. The game pauses while it is open.
 - **Pause status**: the pause screen shows the zone and act, the time period, whether this act's Past machine and Metal Sonic
@@ -92,6 +92,31 @@ transition the old period keeps animating underneath, or can be frozen.
   **jump volume** (full, 70% or 50%) for whichever one you pick.
 - Web: aspect ratio from 4:3 to 21:9 or fit-to-window, and sharp, integer or smooth scaling. Android: portrait (game on top,
   controls below) or landscape, gamepad support, haptics.
+
+## Android menus
+
+The Android app's menus are made from Sonic CD's own art, the way the 2011 game's menus look: every sprite, letter and picture is cut
+**on your phone, from your own `Data.rsdk`**, when the app first starts (and again if you import another one). Nothing of the game is in
+the app or in this repository. The screens:
+
+- **Title**: the 2011 title screen (sky, the Little Planet, the cloud ceiling, the sea, the winged emblem with Sonic). Touch to start.
+- **Main menu**: Continue (the last slot, with its zone, act, mode and rules), Start game, Stage select, Settings, Extras, Exit, on the
+  2011 menus' turning backdrop.
+- **Save select**: 8 slot cards with a picture of the zone in the period you were in, the act, the character and lives, the 7 time stones,
+  the play mode and No boss. Tap a slot to pick it, tap again to play; the bar below has Play / New, Level, Mode (mode and rules) and Delete.
+- **New game**: Sonic or Tails (Tails once the game was finished), the play mode (Rings, Free, Modern, Classic, Original in one row, or one
+  period only: Good Future, Past, Present, Bad Future), with one line on what it does, and No boss.
+- **Level select**: the seven zones, the act and the time period, each with its picture (act 3 only in the futures; No boss leaves act 3 out).
+- **Options**: soundtrack (JP / US), jump sound and its volume, spin dash (with Sonic's real animations), camera and zoom, fast-forward,
+  skip act end, the ten transitions as live previews of the real effect (tick several for a random one each time) and their speed, then
+  screen, controls and data.
+- **Pause**: in a zone the pause screen shows the zone, act and period, the time stones, whether this act's machine in the Past and the
+  Metal Sonic hologram are destroyed, and Resume, Restart, Level map, Options, Spin dash and Exit.
+- **Extras**: the opening, the endings (when you copy the Steam release's `videos` folder into the game folder), the level map and the credits,
+  and the original Sega title and menus.
+
+The zone pictures are frames of **your own game**: the app keeps one frame of each act and period the first time you play it there. Until
+then a card shows the zone's time attack picture from your data.
 
 ## Controls
 

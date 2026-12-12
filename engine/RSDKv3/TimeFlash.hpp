@@ -93,6 +93,9 @@ extern int tfRunFrames;
 extern bool tfDashOnly, tfWarpTrans;
 int TF_FindGlobal(const char *name); // index into globalVariables, -1 if missing
 int TF_GetGlobal(const char *name); // -1 if the global does not exist
+extern bool tfPausePanelOff;           // TFPause.cpp: the host app draws its own pause panel
+void TF_PauseState(int *out);          // 9 ints, see TFPause.cpp
+bool TF_PauseSelect(int button);       // 0 continue, 1 restart, 2 exit
 void TF_PushGlobals();         // engine settings -> script globals (every stage load)
 extern bool tfDebugSwapConfig; // value from settings.ini, written back unchanged
 extern bool tfSnapEnabled;     // per-period snapshots (RSDK_SWAP_RELOAD=1 turns them off)

@@ -726,7 +726,8 @@ has its own native one and runs the engine in the native front mode below.
   save slots, so this front end never opens. `[TimeFlash] NativeStart` (env `RSDK_TF_NATIVESTART`) says what one run of the engine does, at
   the first stage load: `continue N` and `new N <mode>` (as Continue / New game here), `level N <stage folder>` (a used slot from that act, with
   its lives, score, time stones and Good Future list; the slot saves at the act ends as usual), `newlevel N <mode> <stage folder>` (a new game
-  from that act), `intro` (the original Sega logo and title; when it would go on, to the menu or the demo, the engine quits) or empty (with
+  from that act; both new forms may end with `tails` for a Tails game, as the 2011 save select offers once the game was finished),
+  `video <name>` (`videos/<name>.ogv` from the game folder, the Steam release's endings, then the engine quits), `intro` (the original Sega logo and title; when it would go on, to the menu or the demo, the engine quits) or empty (with
   `ClassicMenus=true` the original menus, which then stay; otherwise the engine quits). Wherever the title or the main menu would load after
   that (the pause menu's Exit, game over, the end of the credits) the engine writes the slot's play time and quits, and the app shows its slot
   screen again. On that screen a tap on a used slot continues it at once; holding it (long press) opens the slot's options: level select,
@@ -749,7 +750,9 @@ has its own native one and runs the engine in the native front mode below.
 ## Pause status panel
 While the game's own pause menu is open in a zone stage, a card left of the menu shows the zone and act, the time period you are in
 (`HUD.CurrentTimePeriod`), in acts 1 and 2 whether the Past's robot machine (`Transporter_Destroyed`, the Good Future) and the Metal
-Sonic hologram (`MetalSonic_Destroyed`) are destroyed, and the time stones collected (`SpecialStage.TimeStones`) (#67). It fades in and
+Sonic hologram (`MetalSonic_Destroyed`) are destroyed, and the time stones collected (`SpecialStage.TimeStones`) (#67). The Android app draws its own pause screen from the same values
+(`TF_PauseState`, and `TF_PauseSelect` picks Continue / Restart / Exit in the game's menu as A would) and switches this card off
+(`tfPausePanelOff`). It fades in and
 out with the menu (pause entity 9, states 1-4) and is drawn on the UI layer (`engine/RSDKv3/TFPause.cpp`, the front end's toolkit on a
 see-through canvas) over the scaled picture, so the game, its scripts and the frame buffer are untouched (same trace). Harness screenshots
 taken while it is shown are the UI composite (3x).
