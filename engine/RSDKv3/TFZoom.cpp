@@ -22,6 +22,15 @@
 // Deformation tables are periodic (256 lines); the scripts fill them up to 576 entries, which a 360-line screen can read past,
 // so while zoomed the rest is extended with the same period before every draw.
 //
+// Vertical wrap: Tidal Tempest 2 and 3 have shafts that loop. Their "Vertical Wrap" objects move the player and
+// the camera up 2048 lines once Screen.YOffset (the top of the view) is past 2047, and down 2048 once it is at the top, with
+// Stage.YBoundary2 at the layout's height (2304). Rows 2048-2303 repeat rows 0-255, so a 240-line view at 2048-2064 shows the
+// same picture as one at 0-16. A taller view stops 2304 - H from the top (2004 / 1944), never reaches 2048, and Sonic falls
+// through the bottom and dies. While zoomed and such an object runs with the boundary at the layout's height, the camera may go
+// H - 240 lines further down (the same top as at the default level, so the scripts' test fires where it always did) and the
+// foreground rows past the layout's end are drawn from 2048 lines up (the loop's own continuation), so the wrap is seamless.
+// The scripts, Screen.YOffset and the death boundary are unchanged.
+//
 // Determinism: the zoom level never touches the game state at the default level. Zoomed, the game runs the same code; what
 // differs is what a bigger screen implies (more objects inside the activation range, a different camera clamp near the level
 // edges), like a wider ScreenWidth does.
@@ -42,7 +51,11 @@ static const int tfZoomH[TF_ZOOM_COUNT] = { SCREEN_YSIZE_BASE, 300, 360 }; // 1x
 static int tfZoomApplied                = 0; // level of the current screen size
 static int tfZoomBaseW                  = 0; // the unzoomed width while zoomed
 static signed char tfAnchorCache[OBJECT_COUNT];
+static signed char tfWrapCache[OBJECT_COUNT]; // #52: 1 = a "Vertical Wrap" type (VerticalWrap, VerticalWrapB), 0 = not, -1 = not looked up yet
 static bool tfAnchorCacheValid = false;
+static bool tfWrapRan          = false; // a Vertical Wrap object ran this frame (only tracked while zoomed)
+int tfZoomWrapRows             = 0;     // > 0: zoomed in a vertical wrap section, the loop's length in lines (foreground draw)
+static const int tfWrapPeriod  = 2048;  // what the Sonic CD Vertical Wrap scripts move the player and the camera by
 
 static const char *tfZoomNames[TF_ZOOM_COUNT] = { "ZOOM: DEFAULT", "ZOOM 1", "ZOOM 2" };
 
@@ -129,6 +142,8 @@ void TF_ZoomStep()
 void TF_ZoomStageLoad()
 {
     tfAnchorCacheValid = false;
+    tfWrapRan          = false;
+    tfZoomWrapRows     = 0;
     if (TF_TransActive())
         return; // a time travel within the zone: same size
     int want = ZoomWanted();
@@ -169,12 +184,18 @@ static bool NameHas(const char *name, const char *part)
     return false;
 }
 
-static int AnchorFor(int type)
+static void TypeCachesCheck()
 {
     if (!tfAnchorCacheValid) {
         memset(tfAnchorCache, -1, sizeof(tfAnchorCache));
+        memset(tfWrapCache, -1, sizeof(tfWrapCache));
         tfAnchorCacheValid = true;
     }
+}
+
+static int AnchorFor(int type)
+{
+    TypeCachesCheck();
     if (type <= 0 || type >= OBJECT_COUNT)
         return TF_ZOOM_ANCHOR_NONE;
     if (tfAnchorCache[type] < 0) {
@@ -189,6 +210,42 @@ static int AnchorFor(int type)
             printf("TF: zoom: %s screen draws %s\n", n, a == TF_ZOOM_ANCHOR_CENTRE ? "centred" : "bottom half anchored");
     }
     return tfAnchorCache[type];
+}
+
+// #52: ProcessObjects, after an object's main ran
+void TF_ZoomObjectRan(int type)
+{
+    if (!tfZoomApplied || type <= 0 || type >= OBJECT_COUNT)
+        return;
+    TypeCachesCheck();
+    if (tfWrapCache[type] < 0)
+        tfWrapCache[type] = !strncasecmp(typeNames[type], "VerticalWrap", 12); // type names have no spaces
+    if (tfWrapCache[type])
+        tfWrapRan = true;
+}
+
+static int tfWrapExtra = 0; // lines the camera may go past Stage.YBoundary2 during this camera update
+
+// #52: before the camera update
+void TF_ZoomCameraBegin()
+{
+    int layoutH = stageLayouts[0].ysize << 7;
+    bool wrap   = tfZoomApplied && tfWrapRan && layoutH > tfWrapPeriod && yBoundary2 >= layoutH;
+    tfWrapRan   = false;
+    if (wrap != (tfZoomWrapRows != 0))
+        printf("TF: zoom: vertical wrap section %s\n", wrap ? "entered (camera and foreground follow the loop)" : "left");
+    tfZoomWrapRows = wrap ? tfWrapPeriod : 0;
+    tfWrapExtra    = wrap ? SCREEN_YSIZE - SCREEN_YSIZE_BASE : 0;
+    yBoundary2 += tfWrapExtra;
+    newYBoundary2 += tfWrapExtra;
+}
+
+// #52: after the camera update
+void TF_ZoomCameraEnd()
+{
+    yBoundary2 -= tfWrapExtra;
+    newYBoundary2 -= tfWrapExtra;
+    tfWrapExtra = 0;
 }
 
 void TF_ZoomDrawObject(int type) { tfZoomAnchor = tfZoomApplied ? AnchorFor(type) : TF_ZOOM_ANCHOR_NONE; }

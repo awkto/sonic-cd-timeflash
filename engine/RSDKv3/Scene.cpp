@@ -349,6 +349,9 @@ void ProcessStage(void)
             tfTransWanted = false; // a transition request is only valid for the frame it was made in
 #endif
 
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_ZoomCameraBegin(); // #52: zoomed in a vertical wrap section, the camera goes as low as unzoomed
+#endif
             if (cameraTarget > -1) {
                 if (cameraEnabled == 1) {
                     switch (cameraStyle) {
@@ -364,6 +367,9 @@ void ProcessStage(void)
                     SetPlayerLockedScreenPosition(&playerList[cameraTarget]);
                 }
             }
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_ZoomCameraEnd();
+#endif
 
             DrawStageGFX();
             break;

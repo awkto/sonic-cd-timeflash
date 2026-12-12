@@ -2927,8 +2927,17 @@ void DrawHLineScrollLayer(int layerID)
                 }
                 if (tileY > 7) {
                     if (++chunkY == layerheight) {
-                        chunkY = 0;
-                        scrollIndex -= 0x80 * layerheight;
+#if !RETRO_USE_ORIGINAL_CODE
+                        if (tfZoomWrapRows && !activeTileLayers[layerID]) { // #52: past the end of a vertical loop: its continuation
+                            chunkY = layerheight - (tfZoomWrapRows >> 7);
+                            scrollIndex -= tfZoomWrapRows;
+                        }
+                        else
+#endif
+                        {
+                            chunkY = 0;
+                            scrollIndex -= 0x80 * layerheight;
+                        }
                     }
                     tileY = 0;
                 }

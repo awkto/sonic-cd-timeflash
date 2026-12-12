@@ -94,6 +94,9 @@ void ProcessObjects()
             activePlayer             = 0;
             if (scriptCode[scriptInfo->subMain.scriptCodePtr] > 0)
                 ProcessScript(scriptInfo->subMain.scriptCodePtr, scriptInfo->subMain.jumpTablePtr, SUB_MAIN);
+#if !RETRO_USE_ORIGINAL_CODE
+            TF_ZoomObjectRan(entity->type); // #52: zoomed, a vertical wrap section lets the camera follow the loop
+#endif
             if (scriptCode[scriptInfo->subPlayerInteraction.scriptCodePtr] > 0) {
                 while (activePlayer < activePlayerCount) {
                     if (playerList[activePlayer].objectInteractions)
