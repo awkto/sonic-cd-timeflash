@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The TimeFlash menus. The host app adds the launcher filter, the settings activity and its process. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="dev.awkto.timeflash.FrontActivity"
+            android:exported="false"
+            android:theme="@style/tf_AppTheme"
+            android:screenOrientation="portrait"
+            android:configChanges="keyboard|keyboardHidden|navigation" />
+    </application>
+</manifest>

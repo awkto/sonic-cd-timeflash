@@ -53,7 +53,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        inGame = getIntent().getBooleanExtra(EXTRA_IN_GAME, false) && GameActivity.sRunning;
+        inGame = getIntent().getBooleanExtra(EXTRA_IN_GAME, false) && FrontHost.get().gameRunning();
         startedPortrait = Prefs.portrait(this);
         m = new Menu(this);
         FrameLayout root = new FrameLayout(this);
@@ -73,7 +73,7 @@ public class SettingsActivity extends Activity {
     /** builds the page once; every control after that changes itself in place (no rebuild, no scroll jump, no flicker) */
     private void rebuild(boolean keepScroll) {
         host.removeAllViews();
-        View head = inGame ? m.txt("PAUSED", "so", 1.5f) : m.txt("V" + BuildConfig.VERSION_NAME, "sb", 1);
+        View head = inGame ? m.txt("PAUSED", "so", 1.5f) : m.txt("V" + FrontHost.get().versionName(), "sb", 1);
         Menu.Screen s = m.screen(m.spr("h-options", 2), head, this::finish);
         sound(s.body);
         game(s.body);
@@ -82,7 +82,7 @@ public class SettingsActivity extends Activity {
         screen(s.body);
         controls(s.body);
         data(s.body);
-        TextView about = m.hint("Sonic CD TimeFlash " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + "). Fan mod on the RSDKv3 "
+        TextView about = m.hint("Sonic CD TimeFlash " + FrontHost.get().versionName() + " (" + FrontHost.get().versionCode() + "). Fan mod on the RSDKv3 "
                 + "decompilation (RSDKModding). Not affiliated with SEGA; uses your own game data, and these menus are made from its art. Non-commercial.");
         about.setGravity(Gravity.CENTER);
         s.body.addView(about, Menu.lpm(Menu.MATCH, Menu.WRAP, m.dp(20)));
@@ -106,7 +106,7 @@ public class SettingsActivity extends Activity {
     private boolean transitionsApply() {
         if (!inGame) return true;
         try {
-            int em = GameActivity.nativeControlMode() & 15; // engine mode: 0 original, 1 classic, 2 modern, 3 free, 4 rings, 5-8 one period
+            int em = FrontHost.get().controlMode() & 15; // engine mode: 0 original, 1 classic, 2 modern, 3 free, 4 rings, 5-8 one period
             return em >= 1 && em <= 4;
         } catch (UnsatisfiedLinkError e) {
             return true;
@@ -507,7 +507,7 @@ public class SettingsActivity extends Activity {
 
     private void quit(boolean relaunch) {
         Prefs.set(this, "relaunch", relaunch ? "1" : "0");
-        GameActivity.sQuitRequested = true;
+        FrontHost.get().requestQuit();
         finish();
     }
 

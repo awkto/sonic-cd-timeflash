@@ -395,7 +395,7 @@ scaled into the same window / canvas / Android surface, so everything gets small
   keyboard **V** (desktop and web; `KeyZoom=25`, an SDL scancode, `-1` = none) cycles Default -> Zoom 1 -> Zoom 2 -> Default, **Shift+V**
   goes back; web toolbar **Zoom** button (shows the level) and Settings > Display > Zoom (`?zoom=0|1|2`, remembered as `tfZoom`,
   `Module.tfReq` 240-242, the page follows the V key through `Module.tfZoom`); Android: the **magnifier button** next to the map button
-  (`controls_layout.json` `zoom`, two dots show the level) and Settings > Screen > Zoom (`nativeSetZoom`); harness `tfset zoom N` /
+  (`tf_controls_layout.json` `zoom`, two dots show the level) and Settings > Screen > Zoom (`nativeSetZoom`); harness `tfset zoom N` /
   `tfset zoomcycle 1|-1`. A short notice says "ZOOM 1" etc.
 - **Only zone stages** (ENGINE_MAINGAME, `STAGELIST_REGULAR`, the TimeFlash front end not shown). Special stages, the title, the menus and
   the front end, the dev menu, videos, the intro and the continue screen run at the default size; the level map always draws at 240 lines.
@@ -439,7 +439,7 @@ scaled into the same window / canvas / Android surface, so everything gets small
 | `[TimeFlash] SkipActEnd` | `true`, `false` | ini, Android Settings > Game > Skip act end, web "Skip act end" checkbox (`?skipend=0`, `tfSkipEnd`); env `RSDK_TF_SKIPACTEND` | yes (`nativeSetSkipActEnd`, `Module.tfSkip`, harness `tfset skipactend 0/1`) |
 
 **Fast-forward**, in the style of Sonic Mania (whose engine runs `gameSpeed` updates per frame): a `>>` button, "while held", a speed setting. Hold: the Android **>>** button (top right of the touch panel, opposite the gear and the map button;
-`controls_layout.json` `ff`; it stays when a gamepad hides the other controls), the gamepad **right trigger** (RT / R2, free in every mode), the
+`tf_controls_layout.json` `ff`; it stays when a gamepad hides the other controls), the gamepad **right trigger** (RT / R2, free in every mode), the
 keyboard **Tab** (free in the engine; the web page keeps the browser from moving the focus), or the web page's **Hold: fast-forward** button.
 Only in a running game (not the dev menu, a video, the engine's focus pause or the level map). A small `>>` marker is drawn in the top right.
 - **Engine** (`RetroEngine::Run`, `TFFast.cpp`): per shown frame, `FastForwardSpeed` whole engine steps run, each with its own event poll,
@@ -767,7 +767,7 @@ except object group names).
   map never reach the game; key-ups do, so nothing stays held). Only inside a zone stage.
 - **Web, standalone**: `map.html` ("All level maps" link on the game page) boots the engine hidden and muted with the Data.rsdk the game
   page stored, and lets you browse every zone / act / period without playing. `#<stage list pos>/<x>/<y>/<zoom>` keeps the view.
-- **Android**: the map button next to the gear in the touch panel (`controls_layout.json` `map`). Pan, pinch, fling, double tap, the
+- **Android**: the map button next to the gear in the touch panel (`tf_controls_layout.json` `map`). Pan, pinch, fling, double tap, the
   burger menu, X or Back (or gamepad Select / B) returns to the game. Code: `MapOverlayView.java`, `MapNative.java`, `MapButton.java`.
 - **What it shows**: the foreground (128x128 chunks of 16x16 tiles, read straight from the layouts, chunk table, tileset and palette),
   a still dimmed backdrop drawn by the engine's own parallax / BG layer code, objects drawn by **their own ObjectDraw scripts** (rings,

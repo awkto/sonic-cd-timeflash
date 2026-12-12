@@ -73,6 +73,13 @@ public class FrontActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        try { // recents entry: the host's label and icon
+            android.graphics.drawable.Drawable ic = FrontHost.get().appIcon(this);
+            Bitmap bm = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+            ic.setBounds(0, 0, 192, 192);
+            ic.draw(new android.graphics.Canvas(bm));
+            setTaskDescription(new ActivityManager.TaskDescription(String.valueOf(FrontHost.get().appLabel(this)), bm));
+        } catch (Throwable ignored) {}
         if (progress != null && progress.getVisibility() == View.VISIBLE) return; // an import is running
         // "Restart game now" on the in-game settings page: the game process ended, start the same game again
         if ("1".equals(Prefs.get(this, "relaunch", "0"))) {
@@ -168,7 +175,7 @@ public class FrontActivity extends Activity {
         FrameLayout f = new FrameLayout(this);
         TitleView t = new TitleView(this);
         f.addView(t, new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
-        TextView v = m.hint("v" + BuildConfig.VERSION_NAME);
+        TextView v = m.hint("v" + FrontHost.get().versionName());
         v.setTextColor(0x998890D0);
         f.addView(v, new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         ((FrameLayout.LayoutParams) v.getLayoutParams()).bottomMargin = m.dp(10);
@@ -216,11 +223,11 @@ public class FrontActivity extends Activity {
                 go("saves");
             }
         }));
-        list.addView(m.menuButton("settings", false, () -> startActivity(new Intent(this, SettingsActivity.class))));
+        list.addView(m.menuButton("settings", false, () -> startActivity(FrontHost.get().settings(this, false))));
         list.addView(m.menuButton("extras", false, () -> go("extras")));
         list.addView(m.menuButton("exit", false, this::finish));
         b.addView(list, Menu.lp(Menu.WRAP, Menu.WRAP));
-        s.footRight.addView(m.txt("TIMEFLASH " + BuildConfig.VERSION_NAME, "sb", 1));
+        s.footRight.addView(m.txt("TIMEFLASH " + FrontHost.get().versionName(), "sb", 1));
         // Sonic & Amy in the corner, behind the menu (Menu/SonicAmy.gif)
         FrameLayout g = new FrameLayout(this);
         Px.Spr amy = m.spr("sonic-amy", 1);
@@ -1027,7 +1034,7 @@ public class FrontActivity extends Activity {
                     return;
                 }
                 starting = false;
-                startActivity(new Intent(FrontActivity.this, GameActivity.class).putExtra(EXTRA_START, start).putExtra(EXTRA_OPEN_MAP, openMap));
+                startActivity(FrontHost.get().startGame(FrontActivity.this, start, openMap));
             }
         });
     }

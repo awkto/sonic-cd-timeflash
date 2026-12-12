@@ -1,13 +1,3 @@
 <resources>
-    <!-- TimeFlash UI palette (#30), the same values as Ui.java; reusable for in-app menus (#25) -->
-    <color name="bg">#FF0D0F1E</color>
-    <color name="surface">#FF181B32</color>
-    <color name="surface_hi">#FF222646</color>
-    <color name="outline">#FF30355C</color>
-    <color name="accent">#FFFFC429</color>
-    <color name="accent_deep">#FFFF8C1A</color>
-    <color name="blue">#FF4D8DFF</color>
-    <color name="text">#FFF0F1FA</color>
-    <color name="text_dim">#FF969BBE</color>
     <color name="ic_bg">#FF1A2A6C</color>
 </resources>

@@ -21,7 +21,7 @@ final class ZonePics {
 
     private ZonePics() {}
 
-    static File dir(Context c) { return new File(c.getFilesDir(), "zonepics"); }
+    static File dir(Context c) { return new File(FrontHost.get().artDir(c), "zonepics"); }
 
     /** the stage folder of a zone (0-6), act (1-3) and period (0-3): R11A .. R83D */
     static String folder(int zone, int act, int period) { return "R" + (zone == 0 ? 1 : zone + 2) + act + PERIOD_LETTERS.charAt(period); }
