@@ -82,7 +82,7 @@ public class TouchControlsView extends View {
         super(ctx);
         this.overlay = overlay;
         this.openSettings = openSettings;
-        try (InputStream in = ctx.getAssets().open("controls_layout.json")) {
+        try (InputStream in = ctx.getAssets().open("tf_controls_layout.json")) {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
@@ -159,7 +159,7 @@ public class TouchControlsView extends View {
         @Override
         public void run() {
             try {
-                applyControlMode(GameActivity.nativeControlMode());
+                applyControlMode(FrontHost.get().controlMode());
             } catch (UnsatisfiedLinkError e) {
                 return; // no engine (layout preview): keep the configured buttons
             }
@@ -388,7 +388,7 @@ public class TouchControlsView extends View {
 
     private void send() {
         try {
-            GameActivity.nativeSetTouchPad(mask & ~(GEAR | MAPBTN | ZOOMBTN));
+            FrontHost.get().setTouchPad(mask & ~(GEAR | MAPBTN | ZOOMBTN));
         } catch (UnsatisfiedLinkError ignored) {
             // layout preview without the engine
         }

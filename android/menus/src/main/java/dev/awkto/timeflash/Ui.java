@@ -1,5 +1,6 @@
 package dev.awkto.timeflash;
 
+import dev.awkto.timeflash.menus.R;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
@@ -246,7 +247,7 @@ final class Ui {
         r.addView(chev);
         r.setBackground(ripple(null, rounded(Color.WHITE, dp(10), 0, 0)));
         final int[] cur = { Math.max(0, selected) };
-        r.setOnClickListener(v -> new AlertDialog.Builder(a, R.style.TfDialog)
+        r.setOnClickListener(v -> new AlertDialog.Builder(a, R.style.tf_Dialog)
                 .setTitle(title)
                 .setSingleChoiceItems(items, cur[0], (d, which) -> {
                     cur[0] = which;
@@ -284,7 +285,7 @@ final class Ui {
         final boolean[] cur = checked.clone();
         r.setOnClickListener(v -> {
             final boolean[] work = cur.clone();
-            new AlertDialog.Builder(a, R.style.TfDialog)
+            new AlertDialog.Builder(a, R.style.tf_Dialog)
                     .setTitle(title + ": tick several for a random one each time")
                     .setMultiChoiceItems(items, work, (d, which, on) -> work[which] = on)
                     .setPositiveButton("OK", (d, w) -> {

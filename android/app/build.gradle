@@ -9,6 +9,10 @@ plugins {
 def prop = { String k -> project.findProperty(k) ?: System.getenv(k) }
 def tfKeystore = prop('TF_KEYSTORE')
 
+dependencies {
+    implementation project(':menus')
+}
+
 android {
     namespace 'dev.awkto.timeflash'
     ndkVersion '26.3.11579264'
@@ -18,8 +22,8 @@ android {
         applicationId 'dev.awkto.timeflash'
         minSdk 26
         targetSdk 34
-        versionCode 913
-        versionName '0.9.13'
+        versionCode 914
+        versionName '0.9.14-beta1'
         externalNativeBuild {
             cmake {
                 // RETRO_DISABLE_PLUS=ON as for every shared build (engine/LICENSE.md)

@@ -153,7 +153,7 @@ debug key. An APK signed with a different key cannot update one signed with the 
   still get more than half the screen. Landscape (setting) uses 424x240, pillarboxed, controls overlaid.
   Scaling is the engine's sharp bilinear (`ScalingMode=2`). VSync is off and the engine keeps a 60 Hz schedule itself with a 1 ms sleep, so 90/120 Hz
   phones do not run the game fast (`RetroEngine.cpp`, Android branch).
-- **Buttons** (one table, `android/app/src/main/assets/controls_layout.json` `actions`: jump | past | present | future | start | none).
+- **Buttons** (one table, `android/menus/src/main/assets/tf_controls_layout.json` `actions`: jump | past | present | future | start | none).
   The gamepad uses the same face buttons as the screen; **A is the only jump** (see Play modes: in Modern / Free / Rings B, X and Y never jump):
 
   | On screen | Label | Action | Gamepad | Keyboard |

@@ -1,0 +1,19 @@
+<resources>
+    <style name="tf_AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/tf_accent</item>
+        <item name="android:colorPrimary">@color/tf_surface</item>
+        <item name="android:colorPrimaryDark">@color/tf_bg</item>
+        <item name="android:textColorPrimary">@color/tf_text</item>
+        <item name="android:textColorSecondary">@color/tf_text_dim</item>
+        <item name="android:windowBackground">@color/tf_bg</item>
+        <item name="android:statusBarColor">@color/tf_bg</item>
+        <item name="android:navigationBarColor">@color/tf_bg</item>
+    </style>
+    <!-- single-choice pickers -->
+    <style name="tf_Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/tf_accent</item>
+        <item name="android:colorBackground">@color/tf_surface</item>
+        <item name="android:textColorPrimary">@color/tf_text</item>
+        <item name="android:textColorAlertDialogListItem">@color/tf_text</item>
+    </style>
+</resources>

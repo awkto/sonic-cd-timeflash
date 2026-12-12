@@ -216,7 +216,7 @@ public final class Prefs {
     }
 
     // ---- storage
-    private static File file(Context c) { return new File(c.getFilesDir(), "timeflash.properties"); }
+    private static File file(Context c) { return new File(c.getFilesDir(), FrontHost.get().prefsName()); }
 
     private static synchronized Properties load(Context c) {
         Properties p = new Properties();
@@ -299,9 +299,7 @@ public final class Prefs {
 
     // ---- game folder: Android/data/dev.awkto.timeflash/files/game (visible over USB, no storage permission needed)
     public static File gameDir(Context c) {
-        File base = c.getExternalFilesDir(null);
-        if (base == null) base = c.getFilesDir();
-        File dir = new File(base, "game");
+        File dir = FrontHost.get().gameDir(c);
         if (!dir.exists()) dir.mkdirs();
         return dir;
     }

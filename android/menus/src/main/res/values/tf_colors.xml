@@ -1,0 +1,12 @@
+<resources>
+    <!-- TimeFlash UI palette, the same values as Ui.java -->
+    <color name="tf_bg">#FF0D0F1E</color>
+    <color name="tf_surface">#FF181B32</color>
+    <color name="tf_surface_hi">#FF222646</color>
+    <color name="tf_outline">#FF30355C</color>
+    <color name="tf_accent">#FFFFC429</color>
+    <color name="tf_accent_deep">#FFFF8C1A</color>
+    <color name="tf_blue">#FF4D8DFF</color>
+    <color name="tf_text">#FFF0F1FA</color>
+    <color name="tf_text_dim">#FF969BBE</color>
+</resources>

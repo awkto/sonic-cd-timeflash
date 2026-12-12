@@ -49,9 +49,9 @@ public final class GameFiles {
 
     private static String stamp(Context c) {
         try {
-            return BuildConfig.VERSION_CODE + "-" + c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
+            return FrontHost.get().versionCode() + "-" + c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
         } catch (Exception e) {
-            return String.valueOf(BuildConfig.VERSION_CODE);
+            return String.valueOf(FrontHost.get().versionCode());
         }
     }
 

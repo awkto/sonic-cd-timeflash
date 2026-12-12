@@ -30,7 +30,7 @@ final class CdArt {
 
     private CdArt() {}
 
-    static File dir(Context c) { return new File(c.getFilesDir(), "cdart"); }
+    static File dir(Context c) { return new File(FrontHost.get().artDir(c), "cdart"); }
 
     private static String key(Context c) {
         File d = Prefs.dataFile(c);
