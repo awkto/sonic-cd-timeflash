@@ -16,7 +16,7 @@ last() { tail -1 "$1/trace.txt" | awk '{print $1}'; }
 loadat() { awk -v s="$2" 'NR>1 && $4==s {print $1; exit}' "$1/trace.txt"; }
 gp() { grep "TH: gprint .* $2=" "$1/run.log" | tail -1 | sed 's/.*=//'; }
 edump() { grep '^TF: slots last=\|^TF: slot [1-8] ' "$1/run.log" | sed 's/^TF: //'; }
-jdump() { java android/app/src/main/java/dev/awkto/timeflash/SaveSlots.java game "$@"; }
+jdump() { java android/menus/src/main/java/dev/awkto/timeflash/SaveSlots.java game "$@"; }
 slot() { local b=$(( $1 <= 4 ? ($1 - 1) * 8 : 4096 + ($1 - 5) * 8 )); od -An -w32 -t d4 -j $((b * 4)) -N 32 game/SData.bin | tr -s ' ' | sed 's/^ //'; }
 command -v java >/dev/null || { echo "  FAIL: no java (apt install openjdk-17-jdk-headless)"; exit 1; }
 I=shots/nf_in; mkdir -p $I

@@ -77,18 +77,18 @@ T=shots/fu_s1; RSDK_TF_NATIVESTART="newlevel 3 future R12A" play $T 1800 $I/end.
 [ "$(slot 3 | awk '{print $4}')" = 9 ] && ok "slot 3 saved at the R13 position 8 (+1)" || bad "slot 3 = $(slot 3)"
 T=shots/fu_s2; RSDK_TF_NATIVESTART="continue 3" play $T 100
 grep -q "continue slot 3, mode future -> stage list 1 position 8 (R13C)" $T/run.log && ok "continue in Future: R13C" || bad "continue future: $(grep 'front end:' $T/run.log)"
-java android/app/src/main/java/dev/awkto/timeflash/SaveSlots.java game mode 3 classic >/dev/null
+java android/menus/src/main/java/dev/awkto/timeflash/SaveSlots.java game mode 3 classic >/dev/null
 T=shots/fu_s3; RSDK_TF_NATIVESTART="continue 3" play $T 100
 grep -q "continue slot 3, mode classic -> stage list 1 position 8 (R13C)" $T/run.log && ok "switched to Classic: R13C (Good, the first act 3 entry), mode classic" || bad "continue classic: $(grep 'front end:' $T/run.log)"
 rm -f game/SData.bin game/TimeFlashSaves.ini
 T=shots/fu_s4; RSDK_TF_NATIVESTART="newlevel 4 classic R12A" play $T 1800 $I/end.input
 s=$(stages $T)
-java android/app/src/main/java/dev/awkto/timeflash/SaveSlots.java game mode 4 future >/dev/null
+java android/menus/src/main/java/dev/awkto/timeflash/SaveSlots.java game mode 4 future >/dev/null
 T=shots/fu_s5; RSDK_TF_NATIVESTART="continue 4" play $T 100
 echo "        classic R12A ended as: $s"
 grep -q "continue slot 4, mode future -> stage list 1 position \(6\|8\|9\) " $T/run.log && ok "a Classic slot switched to Future continues in a Good Future: $(grep 'front end:' $T/run.log | sed 's/.*-> //')" || bad "continue future: $(grep 'front end:' $T/run.log)"
 T=shots/fu_s6; RSDK_TF_NATIVESTART="newlevel 5 free R12A" play $T 2400 $I/end.input
-java android/app/src/main/java/dev/awkto/timeflash/SaveSlots.java game mode 5 future >/dev/null
+java android/menus/src/main/java/dev/awkto/timeflash/SaveSlots.java game mode 5 future >/dev/null
 T=shots/fu_s7; RSDK_TF_NATIVESTART="continue 5" play $T 100
 grep -q "continue slot 5, mode future -> stage list 1 position 8 (R13C)" $T/run.log && ok "a Free slot at act 3 switched to Future: R13C" || bad "free -> future: $(grep 'front end:' $T/run.log)"
 

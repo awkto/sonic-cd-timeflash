@@ -12,7 +12,7 @@ ok()  { echo "  ok:   $1"; }
 bad() { echo "  FAIL: $1"; fail=1; }
 play() { tools/play.sh "$@" >/dev/null; [ "$(wc -l < "$1/trace.txt" 2>/dev/null || echo 0)" -gt 1 ] || tools/play.sh "$@" >/dev/null; }
 gp() { grep "TH: gprint .* $2=" "$1/run.log" | tail -1 | sed 's/.*=//'; }
-jdump() { java android/app/src/main/java/dev/awkto/timeflash/SaveSlots.java game "$@"; }
+jdump() { java android/menus/src/main/java/dev/awkto/timeflash/SaveSlots.java game "$@"; }
 edump() { grep '^TF: slots last=\|^TF: slot [1-8] ' "$1/run.log" | sed 's/^TF: //'; }
 I=shots/ru_in; mkdir -p $I
 cp tools/settings.dev.ini game/settings.ini
