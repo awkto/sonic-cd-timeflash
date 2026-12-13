@@ -13,7 +13,7 @@ play() { tools/play.sh "$@" >/dev/null; [ "$(wc -l < "$1/trace.txt" 2>/dev/null 
 stages() { awk 'NR>2 && $4!=p {printf "%s ", $4; p=$4}' "$1/trace.txt" | sed 's/ $//'; }
 slot() { local b=$(( $1 <= 4 ? ($1 - 1) * 8 : 4096 + ($1 - 5) * 8 )); od -An -w32 -t d4 -j $((b * 4)) -N 32 game/SData.bin | tr -s ' ' | sed 's/^ //'; }
 gp() { grep "TH: gprint .* $2=" "$1/run.log" | tail -1 | sed 's/.*=//'; }
-jdump() { java android/app/src/main/java/dev/awkto/timeflash/SaveSlots.java game "$@"; }
+jdump() { java android/menus/src/main/java/dev/awkto/timeflash/SaveSlots.java game "$@"; }
 I=shots/nb_in; mkdir -p $I
 cp tools/settings.dev.ini game/settings.ini
 sed -i 's/^StartStage=.*/StartStage=Title/' game/settings.ini
