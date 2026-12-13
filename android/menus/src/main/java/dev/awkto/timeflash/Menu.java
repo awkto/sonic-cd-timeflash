@@ -82,6 +82,33 @@ final class Menu {
     }
 
     /** a screen: the 2011 heading (black bar, "SONIC THE HEDGEHOG CD", the heading art), a scrolling body, a black footer */
+    /**
+     * Keeps a page clear of the status and navigation bars (and a cut-out). A host app that targets Android 15 (SDK 35) is
+     * drawn edge to edge, under the system bars, so without this the footer (Back, Start game, Save) sat under the navigation
+     * bar. {@code pad} gets the insets on top of its own padding; a window that is not edge to edge gets no insets (no change).
+     */
+    static void fitSystemBars(View listen, View pad) {
+        final int l0 = pad.getPaddingLeft(), t0 = pad.getPaddingTop(), r0 = pad.getPaddingRight(), b0 = pad.getPaddingBottom();
+        listen.setOnApplyWindowInsetsListener((v, in) -> {
+            int l, t, r, b;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                l = i.left;
+                t = i.top;
+                r = i.right;
+                b = i.bottom;
+            } else {
+                l = in.getSystemWindowInsetLeft();
+                t = in.getSystemWindowInsetTop();
+                r = in.getSystemWindowInsetRight();
+                b = in.getSystemWindowInsetBottom();
+            }
+            pad.setPadding(l0 + l, t0 + t, r0 + r, b0 + b);
+            return in;
+        });
+        listen.requestApplyInsets();
+    }
+
     static final class Screen {
         LinearLayout root, body, footRight;
         LinearLayout head;

@@ -125,7 +125,7 @@ debug key. An APK signed with a different key cannot update one signed with the 
     was finished), Mode (the new game screen for the slot's mode and rules), Delete (the game's "DELETE SAVED GAME?" with its YES / NO).
   - **New game**: Player select (Sonic; Tails once the game was finished, the 2011 save's own unlock `SaveRAM[36]`; the save keeps the
     character), the play mode (the time travel modes in one segmented row, the one-period modes as four chips with their period's picture,
-    one fixed line describing the pick), Rules: No boss. Start game: `new N <mode> [tails]`; Free picks its first act in the level select
+    one fixed line describing the pick), Rules: Boss acts (on = act 3 played; off stores No boss). Start game: `new N <mode> [tails]`; Free picks its first act in the level select
     (`newlevel N free <folder> [tails]`).
   - **Level select**: the seven zones (time attack pictures), act 1-3 (title card gears; No boss locks act 3), the period (Past, Present,
     Good Future, Bad Future; act 3 only the futures), each with its picture; GO starts `level N <folder>` (or `newlevel` for a new Free game).

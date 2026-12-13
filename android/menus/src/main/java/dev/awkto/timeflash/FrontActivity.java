@@ -125,6 +125,7 @@ public class FrontActivity extends Activity {
         root.addView(new Px.Backdrop(this), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
         host = new FrameLayout(this);
         root.addView(host, new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
+        Menu.fitSystemBars(root, host); // the backdrop stays full screen, the pages (and their footers) clear the system bars
         setContentView(root);
         show(screen);
     }
@@ -269,7 +270,7 @@ public class FrontActivity extends Activity {
         return m.pill(Prefs.MODE_TITLES[i], MODE_COLORS[i], MODE_FONTS[i]);
     }
 
-    private View noBossPill() { return m.pill("NO BOSS", Color.rgb(255, 107, 107), "so"); }
+    private View noBossPill() { return m.pill("NO ACT 3", Color.rgb(255, 107, 107), "so"); }
 
     private View stones(int bits, float scale) {
         LinearLayout r = m.row();
@@ -427,7 +428,7 @@ public class FrontActivity extends Activity {
                 pills.addView(noBossPill());
             }
             meta.addView(pills, Menu.lpm(Menu.WRAP, Menu.WRAP, m.dp(6)));
-            c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode) + (s.noBoss ? ", no boss" : ""));
+            c.setContentDescription("Slot " + s.index + ", " + s.title() + ", " + modeTitle(s.mode) + (s.noBoss ? ", no act 3" : ""));
         }
         c.addView(pic, Menu.lp(m.dp(132), m.dp(99)));
         c.addView(meta, new LinearLayout.LayoutParams(0, Menu.WRAP, 1f));
@@ -586,8 +587,9 @@ public class FrontActivity extends Activity {
         b.addView(desc, Menu.lp(Menu.MATCH, Menu.WRAP));
         showMode.run();
         b.addView(m.sect("RULES"));
-        b.addView(m.toggleCard(m.spr("egg-dj", 1), "NO BOSS", "Skips act 3 of every zone; the ending follows Metallic Madness 2", ngNoBoss,
-                on -> ngNoBoss = on), Menu.lp(Menu.MATCH, Menu.WRAP));
+        // "Boss acts (act 3)" (the menu font has no brackets): on = act 3 is played; the stored value stays the no-boss flag (ngNoBoss, NoBoss=1 = skip)
+        b.addView(m.toggleCard(m.spr("egg-dj", 1), "BOSS ACTS", "Act 3 of every zone. Off: act 2 leads straight to the next zone, act 3 and its boss are skipped", !ngNoBoss,
+                on -> ngNoBoss = !on), Menu.lp(Menu.MATCH, Menu.WRAP));
         // footer: start (or save the slot's new mode and rules)
         View go = ngEdit ? footBar(m.txt("SAVE", "so", 2)) : footBar(m.spr("l-startgame-hi", 1.5f));
         go.setContentDescription(ngEdit ? "Save" : "Start game");
@@ -655,7 +657,7 @@ public class FrontActivity extends Activity {
             SaveSlots.Slot s = w.slot(ngSlot);
             if (!ngMode.equals(s.mode)) w.setMode(ngSlot, ngMode);
             if (ngNoBoss != s.noBoss) w.setRules(ngSlot, ngNoBoss, s.noFlightAssist);
-            m.toast("Slot " + ngSlot + ": " + modeTitle(ngMode) + (ngNoBoss ? ", no boss" : ""));
+            m.toast("Slot " + ngSlot + ": " + modeTitle(ngMode) + (ngNoBoss ? ", no act 3" : ""));
             back();
             return;
         }
@@ -767,7 +769,7 @@ public class FrontActivity extends Activity {
             FrameLayout g = new FrameLayout(this);
             g.addView(m.spr(dis ? "gear-lock" : "act-" + a, dis ? 1.5f : 1), new FrameLayout.LayoutParams(Menu.WRAP, Menu.WRAP, Gravity.CENTER));
             g.setAlpha(dis ? 0.4f : 1f);
-            g.setContentDescription("Act " + a + (dis ? ", skipped by No boss" : ""));
+            g.setContentDescription("Act " + a + (dis ? ", skipped: boss acts are off" : ""));
             if (!dis) g.setOnClickListener(v -> {
                 lvAct = aa;
                 if (aa == 3 && lvPeriod < 2) lvPeriod = 2;
@@ -931,7 +933,7 @@ public class FrontActivity extends Activity {
         return i >= 0 ? Prefs.MODE_TITLES[i] : mode;
     }
 
-    /** the zones and acts (Prefs.stages without the title); with No boss on, act 3 is left out (#75) */
+    /** the zones and acts (Prefs.stages without the title); with boss acts off (no boss), act 3 is left out (#75) */
     static List<Prefs.Stage> levels(boolean noBoss) {
         List<Prefs.Stage> out = new java.util.ArrayList<>();
         for (Prefs.Stage s : Prefs.stages())
@@ -950,6 +952,7 @@ public class FrontActivity extends Activity {
         t.setTextSize(16);
         t.setGravity(Gravity.CENTER);
         l.addView(t);
+        Menu.fitSystemBars(l, l);
         setContentView(l);
         host = null;
     }
@@ -983,6 +986,7 @@ public class FrontActivity extends Activity {
             startActivityForResult(i, REQ_PICK);
         });
         page.addView(pick, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(68), ui.dp(16)));
+        Menu.fitSystemBars(scroll, scroll);
         setContentView(scroll);
         host = null;
     }

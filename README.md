@@ -58,7 +58,7 @@ game data; each one needs your `Data.rsdk`:
   start, as in Sonic CD itself.
 
 **Rules** (per save slot, any mode): *No boss* skips act 3 of every zone (act 2 leads on to the next zone, the ending follows Metallic
-Madness 2) and *Sidekick flight assist off* keeps Tails on the ground. See [docs/settings.md](docs/settings.md#rules-no-boss-sidekick-flight-assist-off).
+Madness 2; the Android menus show it as the switch *Boss acts*, off = act 3 skipped, and the pill NO ACT 3) and *Sidekick flight assist off* keeps Tails on the ground. See [docs/settings.md](docs/settings.md#rules-no-boss-sidekick-flight-assist-off).
 
 Act 3 of each zone exists only as a Good and a Bad Future: there, Free mode switches between the two and the other modes do not travel.
 
