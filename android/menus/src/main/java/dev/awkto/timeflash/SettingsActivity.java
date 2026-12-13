@@ -55,6 +55,7 @@ public class SettingsActivity extends Activity {
         root.addView(new Px.Backdrop(this), new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
         host = new FrameLayout(this);
         root.addView(host, new FrameLayout.LayoutParams(Menu.MATCH, Menu.MATCH));
+        Menu.fitSystemBars(root, host);
         setContentView(root);
         if (!CdArt.ready(this)) {
             new Thread(() -> {
